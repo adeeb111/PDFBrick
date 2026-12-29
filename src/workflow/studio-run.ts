@@ -15,6 +15,7 @@ import { during } from './active';
 import * as W from './watch';
 import { parkSheet, showTabOf } from '../app/sheet-tabs';
 import { t, tn } from '../i18n/i18n';
+import { may, refused as notAllowed, rightsOf, type What } from '../core/rights';
 
 export interface Input { name: string; bytes: Uint8Array; /** the file open here it came from: read again for Run them again */ doc?: string }
 export interface Dirs { inDir: string; outDir: string }
@@ -48,6 +49,13 @@ export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRe
   const started = Date.now(), run = `by-hand-${started.toString(36)}`, flow = studioFlow(f);
   // a file open here is run as it is now
   inputs = inputs.map(x => (x.doc && controller.list().some(d => d.id === x.doc) ? { ...x, bytes: controller.current(x.doc).bytes } : x));
+  /* (a workflow makes other files out of it) */
+  inputs = inputs.filter(x => {
+    const no = x.doc && (['copy', 'edit'] as What[]).find(w => !may(x.doc!, w));
+    if (no) { const why = `${x.name}: ${notAllowed(no, rightsOf(x.doc!))}`; s.log(why); toast(why, 'bad'); }
+    return !no;
+  });
+  if (!inputs.length) return null;
   s.log(tn(inputs.length, '— {name}: {n} file —', '— {name}: {n} files —', { name: f.name }));
   let items = asItems(inputs, 'i');
   const label = items.map(it => it.sources[0].file), refused: { files: string[]; why: string }[] = [];

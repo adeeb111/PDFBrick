@@ -7,6 +7,7 @@ import { PDFDocument } from 'pdf-lib';
 import { readingOf } from './reading';
 import { t } from '../i18n/i18n';
 import { withoutUnusedObjects } from './gc';
+import { may, needOf, refused, rightsOf, type What } from './rights';
 
 export interface Operation {
   /** Short machine name, e.g. "rotate". */
@@ -22,6 +23,8 @@ export interface Operation {
   /** The only pages this change can make look different (0-based), when it knows them (a drawing saved into its
    *  pages): the page view then draws just those again. Left out, every page may have changed. */
   touched?: number[];
+  /** What the document must allow for it, when its kind does not say (core/rights.ts): highlights alone, say. */
+  needs?: What;
 }
 
 /* changes that leave every page looking as it did */
@@ -88,6 +91,12 @@ export type ControllerEvent =
   | { type: 'failed'; docId: string; message: string };
 
 export class OperationError extends Error {}
+
+/** Throws, in plain words, unless the document allows all of these (core/rights.ts). */
+export function insist(docId: string, ...whats: What[]) {
+  const no = whats.find(w => !may(docId, w));
+  if (no) throw new OperationError(refused(no, rightsOf(docId)));
+}
 
 /** Checks that bytes are a PDF that loads and has pages. Returns the page count. `opening`: a file the person opened,
  *  described as their file (the other wording is for a tool's result), with the parser's own detail kept to the
@@ -246,6 +255,7 @@ export class DocumentController {
    *  stop, and what it ends with is thrown away). */
   async apply(docId: string, op: Operation, stop?: AbortSignal): Promise<Revision> {
     const d = this.get(docId);
+    insist(docId, needOf(op));
     if (this.busy.has(docId)) throw new OperationError(t('Another change to this document is still running.'));
     this.busy.add(docId);
     try {

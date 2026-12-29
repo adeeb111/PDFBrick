@@ -443,3 +443,23 @@ card('collect', 'Collect values from files', 'How do the values in many files be
   [('A file shows no values', 'A scan has no text: make it searchable (OCR) first.'), ('A column is empty', 'That file names it differently: add the name it uses.')],
   [('What is found', '"Label: value" lines, tables of labels and values, form fields, totals, and lists of line items, where one file gives a row for each line.'),
    ('AI only when asked', 'A value from the AI is kept only when the file says it word for word, and it is marked so you can check it.')])
+
+# ================================================================ certificates
+card('cert-lock', 'Lock for certificates', 'How can a file open for certain people without a password?',
+  convert('your PDF', 'their public\ncertificates', 'locked', 'open here', 'one key for each', 'only they open it', 'doc', 'doc'), 'Each person opens it with their own certificate.',
+  ['Choose their\ncertificates', 'Choose what\nis allowed', 'Lock it\nhere', 'Send\nthe copy'], ['protect/cert-lock.ts', 'src/secure/cert-lock.ts', 'src/secure/cert-unlock.ts'], 'Add your own certificate too, or you cannot open the copy yourself.',
+  [('bg', 'The document is locked on this computer.'), NEWFILE],
+  [('A certificate is refused', 'It has expired, or its key is not RSA. Ask the person for a newer one.'), ('Someone cannot open it', 'They need the private certificate file (.p12 or .pfx) that belongs to the one you chose.')],
+  [('What to ask people for', 'Their public certificate: a .cer, .crt or .pem file. It is safe to send by e-mail. The private one never leaves them.'),
+   ('How it is locked', 'AES-256, with the key to the document locked once for each person. This is a standard kind of lock that other PDF readers know too.'),
+   ('What it cannot do', 'A copy cannot be taken back later. For that, use Protect for people.')])
+
+# ================================================================ a rights server
+card('protect-people', 'Protect for people', 'How can a PDF open for some people and not for others?',
+  convert('your PDF', 'the server\nhas the key', 'opened', 'locked with its own key', 'asked each time', 'for people you chose', 'doc', 'doc'), 'The file travels locked; the key stays on your server.',
+  ['Choose\npeople', 'Lock it\nhere', 'Send\nthe copy', 'Take access\naway later'], ['protect/rights.ts', 'src/rights/client.ts', 'src/rights/format.ts', 'src/rights/licence.ts'], 'It opens in PDFBrick, or in a browser on your server\'s page. For other PDF readers, use Add password.',
+  [('bg', 'The document is encrypted on this computer and never sent to the server.'), NEWFILE],
+  [('"The server does not answer"', 'Check the address and the connection. Nothing is saved until the server has the key.'), ('Someone cannot open it', 'They need an account on your server, and access that has not ended.')],
+  [('What the server gets', 'Its title, its key and the names of the people. The document itself stays on your computer and in the copies you send.'),
+   ('Taking access away', 'It counts within about 5 minutes for a copy that is open online. For a person reading without the server it counts when the offline time you allowed ends.'),
+   ('What it cannot do', 'Nothing can take back what a person has already printed, copied or photographed. If the server and its backup are lost, nobody can open the document again.')])

@@ -2,18 +2,25 @@ import { ask } from '../../app/form';
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { whyNotOpened } from '../organize/_shared';
+import { insist } from '../../core/controller';
+import { refusedOf } from '../../core/pdf-rights';
 import { t, tn } from '../../i18n/i18n';
 
 /** PDFium reads damaged files leniently and writes a clean copy with a rebuilt cross-reference table. */
 export async function run(ctx: ToolContext) {
   const files = ctx.docId ? [{ name: ctx.docName(), bytes: ctx.controller.current(ctx.docId).bytes }] : await ctx.pickFiles('application/pdf,.pdf', true);
+  let own = !!ctx.docId;
   if (!ctx.docId && !files.length) return;
   if (ctx.docId && !await ask('Repair the open file? Choose Cancel to pick a damaged file that will not open instead.')) {
+    own = false;
     files.splice(0, files.length, ...(await ctx.pickFiles('application/pdf,.pdf', true)));
     if (!files.length) return;
   }
+  /* (a repaired copy has none of the limits its author set, so it is made only where copying and changing are allowed) */
+  if (own) insist(ctx.docId!, 'copy', 'edit');
   for (const f of files) {
     try {
+      const no = own ? '' : await refusedOf(f.bytes, 'copy', 'edit'); if (no) { ctx.toast(`${f.name}: ${no}`, 'bad'); continue; }
       const fixed = await ctx.renderer.withDoc(f.bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise()));
       const name = f.name.replace(/(\.pdf)?$/i, '-repaired.pdf');
       let check: PDFDocument;

@@ -7,6 +7,9 @@ import type { Field, FormValues } from '../app/form';
 import type { ToolContext } from '../tools/types';
 import { controller, renderer } from '../app/state';
 import { toolById } from '../tools/registry';
+import { insistTool } from '../tools/allowed';
+import { insist } from '../core/controller';
+import { forgetRights, rightsOf, setRights } from '../core/rights';
 
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
@@ -187,6 +190,7 @@ async function lookUp(toolId: string, docId: string | null, /** files for a tool
   const seen: Field[][] = [], gate = { over: false };
   let why = '';
   const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
+  if (docId && copy) setRights(copy, rightsOf(docId));
   const ctx = context(copy, { flags: new Map(), extra, yes: false, say() {}, warn(s) { why = s; } }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
   // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
   // them; with no document it is answered no. Either way no window waits for a person.
@@ -214,7 +218,7 @@ async function lookUp(toolId: string, docId: string | null, /** files for a tool
       const off = () => { if (f.currentAnswers() === guard) f.unattendedAnswers(null); };
       void running.finally(off).catch(() => undefined); setTimeout(off, 30_000);
     }
-    if (copy) { controller.close(copy); void renderer.close(copy); void import('../draw/store').then(m => m.drawings.close(copy)); }
+    if (copy) { controller.close(copy); forgetRights(copy); void renderer.close(copy); void import('../draw/store').then(m => m.drawings.close(copy)); }
   }
 }
 
@@ -258,6 +262,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       return n;
     },
     async pickPdfs(multiple) {
+      if (docId && files) insist(docId, 'copy', 'assemble');
       /* a tool that works on picked files alone (Mix fronts and backs) takes the file it was run on as the first */
       const p = [...(docId && files ? [{ name: controller.get(docId).name, bytes: controller.current(docId).bytes }] : []), ...o.extra.filter(f => /\.pdf$/i.test(f.name))];
       if (multiple) { if (!p.length) need('another PDF'); return p; }
@@ -294,6 +299,7 @@ async function runNow(toolId: string, docId: string | null, o: Options): Promise
   if (!def?.load) throw new Error(`no tool called ${toolId}`);
   if (INTERACTIVE.has(toolId)) throw new Error(`${def.label} is a window to work in, not a step to script: open it with tool ${toolId}`);
   if (def.needsDocument && !docId) throw new Error(`${def.label} works on a PDF: name one, or open one first`);
+  insistTool(toolId, docId, def.needsDocument);
   parse ??= await import('../app/form');
   if (docId) {
     const { drawings } = await import('../draw/store'), { isEmpty } = await import('../draw/model'), { commitDrawings } = await import('../draw/commit');

@@ -68,6 +68,8 @@ export const ABOUT: Record<string, string> = {
   get protect() { return t('Lock the PDF with a password, so only people who know it can open it.'); },
   get 'sign-cert'() { return t('Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept.'); },
   get 'check-signatures'() { return t('Check each digital signature: whether the file changed after signing, and who signed and issued it.'); },
+  get 'protect-people'() { return t('Only the people you choose can open the copy, until the day you choose, and you can take access away later. It needs a rights server of your own and opens in PDFBrick or a browser, not in other PDF readers.'); },
+  get 'cert-lock'() { return t('Save a copy that only the people whose certificates you choose can open, each with their own. There is no password to share, and other PDF readers that know certificates open it too.'); },
   get unlock() { return t('Open a password-protected PDF (you need its password) and save an unlocked copy.'); },
   get 'secure-export'() { return t('Remove metadata, scripts, attached files, hidden layers and old versions before you send a file.'); },
   get compare() { return t('Put two versions side by side and mark what changed.'); },

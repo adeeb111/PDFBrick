@@ -135,6 +135,12 @@ a file.
 
 ## Projects, Live Bricks and Document Fusion
 
+What may be done with an open document is asked in one place, `src/core/rights.ts`: from the PDF's own lock
+(`src/core/pdf-rights.ts`) or from a rights server. The controller holds changes back, `src/tools/allowed.ts` the tools,
+and `src/app/going-out.ts` keeps the limits in what is saved. A document protected for people (`src/rights/`) is encrypted
+here; the server, a project of its own, holds the key and never the document. `src-tauri/src/rights.rs` is the only part
+that speaks to it. Certificate locks are opened and made in `src/secure/cert-unlock.ts` and `src/secure/cert-lock.ts`.
+
 A project (.brick, `src/project/`) holds open documents, workbooks and the Story in one file. A Live Brick is a value or
 chart from a project workbook placed on a page, slide, document or web page; it can be updated when the workbook
 changes. Document Fusion (`src/inspect/fusion.ts`, `src/app/fusion.ts`) puts values found in PDFs and documents into

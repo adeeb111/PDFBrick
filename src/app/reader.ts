@@ -3,17 +3,21 @@
 // the file: a template or a new document opens with the tools as before, and Read (Home toolbar) goes back to it.
 // The last page read is remembered per file on this computer.
 import { state, refresh, controller } from './state';
+import { may } from '../core/rights';
 
 const reading = new Set<string>();
 const TINT = 'pdfbrick.tint', LAST = 'pdfbrick.lastpage';
 export type Tint = 'normal' | 'sepia' | 'night';
 
-export const isReading = () => !state.atStart && !!state.activeDoc && reading.has(state.activeDoc) && state.workspace === 'home';
+/** A file that may not be edited (core/rights.ts) is always in the reading view, and never in Edit or Draw. */
+export const readOnly = (id: string | null) => !!id && !may(id, 'edit');
+export const isReading = () => !state.atStart && !!state.activeDoc && reads(state.activeDoc) && state.workspace === 'home';
 /** Whether the person has this file in the reading view, whatever is in front now. */
-export const reads = (id: string) => reading.has(id);
+export const reads = (id: string) => reading.has(id) || readOnly(id);
 export function startReading(id: string) { reading.add(id); }
 export function readDoc(id = state.activeDoc) { if (!id) return; reading.add(id); state.activeDoc = id; state.atStart = false; state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'status'); }
 export function stopReading(to: 'home' | 'edit' = 'edit') {
+  if (readOnly(state.activeDoc)) return;
   if (state.activeDoc) reading.delete(state.activeDoc);
   void import('../reader/aids').then(A => A.stopAll());
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});

@@ -10,6 +10,8 @@ import { state, controller, renderer } from '../app/state';
 import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES, dropMark, readSeconds } from './model';
 import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
 import { bookCuts } from './book';
+import { insist } from '../core/controller';
+import { refusedOf } from '../core/pdf-rights';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { forPage } from '../app/photo';
 import { PHOTO_ACCEPT } from '../formats/registry';
@@ -232,9 +234,11 @@ async function addPages() {
   let id = String(v.doc), temp = false, count: number;
   if (id === 'file') {
     const [f] = await pickPdfs(false); if (!f) return;
+    const no = await refusedOf(f.bytes, 'copy'); if (no) { toast(`${f.name}: ${no}`, 'bad'); return; }
     id = `story-${Date.now()}`; temp = true;
     try { count = (await renderer.sync(id, 1, f.bytes)).doc.pages.length; } catch (e) { toast(t('{name} could not be opened: {why}', { name: f.name, why: (e as Error).message }), 'bad'); return; }
   } else {
+    try { insist(id, 'copy'); } catch (e) { toast((e as Error).message, 'bad'); return; }
     // drawings and documents typed in PDFBrick are laid onto the pages first, so they show
     const { drawings } = await import('../draw/store');
     if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); }

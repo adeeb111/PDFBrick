@@ -25,6 +25,7 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
   ]],
   ['export', t('What leaves, only when you choose'), [
     t('Phone to PC: files go straight from the phone to your PC, encrypted. A small service on Cloudflare introduces the two. It sees their internet addresses, but never a file or its name.'),
+    t('Protect for people: a document stays on your device. The rights server you type gets its title, its key and the names of the people, and the name of this computer when someone opens it. It is your own server or that of the person who sent you the file.'),
     t("Print counter: a customer's file goes straight from their phone to the shop's PC the same way. PDFBrick deletes it there within 10 minutes of printing, or after 3 hours if it is not paid for."),
     t('Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.'),
     t('Donate opens PayPal. Source code opens GitHub. Those sites have their own privacy policies.'),

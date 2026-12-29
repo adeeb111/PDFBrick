@@ -14,11 +14,13 @@ import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
 import { Renderer } from '../engine/pdfium';
 import { terms } from './terms';
-import { pdfMarks, MARKS_V, LOCKED } from './marks';
+import { pdfMarks, MARKS_V, DRM } from './marks';
 
 type Entry = store.Entry;
 type Listed = store.Listed;
 /** A file a folder has (index.rs list_search_files). `cloud`: only in the cloud, so listed by its name, never read. */
+/** A larger file is listed by its name alone (index.rs reads none above it). */
+const READ_MAX = 100 * 1024 * 1024;
 interface Found { path: string; size: number; modified: number; cloud?: boolean }
 /** The most files listed in one folder (MAX_FILES, src-tauri/src/index.rs). */
 const MOST = 20_000;
@@ -63,14 +65,16 @@ export async function readAgain(path: string): Promise<void> {
   const base = { path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size };
   const put = async (e: Entry) => { await store.save(e, await sumsOf(e), still); };
   await summariesReady();
+  let marks: number | undefined;
+  const keepMarks = async () => { if (marks !== undefined && still()) await store.setSums('marks', [[f.path, { v: MARKS_V, x: marks }]]); };
   try {
-    if (f.cloud || NAMED_ONLY.test(f.path)) { await put({ ...base, units: [], ...(f.cloud ? { cloud: true } : {}) }); return; }
+    if (f.cloud || f.size > READ_MAX || NAMED_ONLY.test(f.path)) { await put({ ...base, units: [], ...(f.cloud ? { cloud: true } : {}) }); return; }
     const pdf = /\.pdf$/i.test(f.path), buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
-    const marks = pdf ? pdfMarks(buf) : undefined, until = Date.now() + FILE_LIMIT;
+    marks = pdf ? pdfMarks(buf) : undefined; const until = Date.now() + FILE_LIMIT;
     const units = pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
     await put({ ...base, units: [...units], ...(pages ? { pages } : {}) });
-    if (marks !== undefined && still()) await store.setSums('marks', [[f.path, { v: MARKS_V, x: marks }]]);
-  } catch { await put({ ...base, units: [], unread: true }); }
+    await keepMarks();
+  } catch { await put({ ...base, units: [], unread: true }); await keepMarks(); }
   finally { indexChanged(); }
 }
 
@@ -463,7 +467,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       /* (one listed by name while in the cloud is read once Read files kept in the cloud is on) */
       const same = (f: Found) => { const o = have.get(f.path); return !!o && !o.unread && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-      const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
+      const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || f.size > READ_MAX || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
          only, so one huge file never holds the window */
       /* (small files first, newest first among them, then the large ones: on a slow PC one 1,000-page book took minutes
@@ -528,9 +532,10 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           /* damaged or locked file: tried again next time, and said; one that changed since it was read keeps only its
              name meanwhile, so its old words are not found as if they were its words now (GPT check 2026-12-14) */
           else {
-            failed++;
-            /* (a PDF locked with a password is listed by its name, with its lock shown, rather than left out) */
-            if ((old && !old.unread) || (marks !== undefined && marks & LOCKED)) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], unread: true }, no); await keepMarks(); }
+            if (!((marks ?? 0) & DRM)) failed++;
+            /* (one that cannot be read is listed by its name all the same, with its lock shown: left out, it looked as if
+               the file were not there) */
+            await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], unread: true }, no); await keepMarks();
           }
         }
         if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));

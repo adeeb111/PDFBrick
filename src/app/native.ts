@@ -310,6 +310,8 @@ export const DESKTOP_SAYS = () => [
   t('The entry pdfbrick.desktop in your own settings was not made by PDFBrick, so it was left as it is. Change it there, or in the desktop\'s settings.'),
   t('This desktop shows no tray icons, so PDFBrick cannot stay in the tray.'),
   t('There is no settings folder on this computer.'),
+  t('The file is no longer there.'),
+  t('Acrobat was not found on this PC.'),
   t('Sent to the printer.'),
   t('The printer is stopped: the job waits in its queue.'),
   t('The printer does not answer, so nothing was sent. Check that it is switched on.'),

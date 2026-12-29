@@ -14,6 +14,7 @@ export const NEWS: Record<string, Item[]> = {
     { get title() { return t('Workspaces'); }, get text() { return t('Every version of a document is kept in a folder, and changed copies are brought together.'); } },
     { get title() { return t('Phone to PC'); }, get text() { return t('Scan a code and send any file from the phone. The PC asks before it takes it.'); } },
     { get title() { return t('Anything to Markdown'); }, get text() { return t('A document, a mail or a page becomes Markdown, with its pictures and videos. Find it in Tools.'); } },
+    { get title() { return t('Protect'); }, get text() { return t('A tab of its own for passwords, certificates, signing and redacting. A PDF locked for your certificate opens with your certificate file.'); } },
   ],
   '1.3.0': [
     { get title() { return t('Your files'); }, get text() { return t('Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document\'s versions and what changed.'); } },

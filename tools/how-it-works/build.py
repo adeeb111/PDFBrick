@@ -40,7 +40,9 @@ for a in A:
     parts = [f'<figure>{fig}<figcaption>{e(cap)}</figcaption></figure>' for fig, cap in a['figs']]
     parts.append(f'<figure>{steps(a["steps"])}</figure>')
     if a['note']: parts.append(f'<p class="note">{e(a["note"])}</p>')
-    parts.append(f'<figure class="dev">{device()}<figcaption>On your device. Nothing uploaded.</figcaption></figure>')
+    # (a rights server is told the title, the key and the names: said as it is)
+    if a['id'] == 'protect-people': parts.append('<p class="note">The document stays on your device. Your server gets its title, its key and the names.</p>')
+    else: parts.append(f'<figure class="dev">{device()}<figcaption>On your device. Nothing uploaded.</figcaption></figure>')
     more = ''.join(f'\n### {h}\n\n{p}\n' for h, p in (a.get('more') or []))
     runs = ''.join(f'- {line}\n' for _, line in RUN.get(a['id'], []))
     fails = ''.join(f'- **{p}**: {f}\n' for p, f in FAIL.get(a['id'], []))

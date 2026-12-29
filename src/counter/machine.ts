@@ -25,6 +25,7 @@ export async function printed(printer: string, job: string, tell: (n: number) =>
 export const machine: Machine = {
   async toPdf(name, bytes) {
     const { asPdf } = await import('../workflow/inputs'), r = await asPdf({ name, bytes });
+    if (typeof r !== 'string' && await (await import('../core/pdf-rights')).refusedOf(r.bytes, 'print')) return 'locked';
     if (typeof r === 'string') return /\.(docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|png|jpe?g|webp|gif|bmp)$/i.test(name) ? 'damaged' : 'kind';
     try { const pages = await renderer.withDoc(r.bytes, async (_e, d) => d.pages.length); return pages ? { pdf: r.bytes, pages } : 'damaged'; }
     catch (e) { return /password/i.test(String((e as Error)?.message ?? e)) ? 'locked' : 'damaged'; }

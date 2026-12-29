@@ -11,14 +11,19 @@ import { t } from '../i18n/i18n';
 /** Unlocked copies of files that needed a password to open: no crash copy is kept of these (it would be the file
  *  without its password, readable by anyone using this PC). */
 export const passwordOpened = new WeakSet<Uint8Array>();
+/** Unlocked copies of files opened with the password that changes their permissions: nothing is held back in them. */
+export const ownerOpened = new WeakSet<Uint8Array>();
 
 /** An encrypted PDF without its locks, as a copy: undefined when it is not encrypted (or cannot be read at all; that
  *  error comes later), null when `pw` (none: no password) does not open it. The one way in for the window, the command
  *  line, the AI door and the Terminal. */
 async function unlockedCopy(bytes: Uint8Array, pw?: string): Promise<Uint8Array> {
   return renderer.withDoc(bytes, async (e, doc) => {
+    const owner = await e.isOwnerUnlocked(doc).toPromise();
     await e.removeEncryption(doc).toPromise();
-    return new Uint8Array(await e.saveAsCopy(doc).toPromise());
+    const out = new Uint8Array(await e.saveAsCopy(doc).toPromise());
+    if (owner) ownerOpened.add(out);
+    return out;
   }, pw);
 }
 export async function withoutLocks(bytes: Uint8Array): Promise<Uint8Array | null | undefined> {

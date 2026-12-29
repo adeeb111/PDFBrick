@@ -3,6 +3,8 @@ import { controller, renderer } from '../app/state';
 import { esc, toast, readFiles, openPicker } from '../app/dom';
 import { textUnits } from '../search/extract';
 import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
+import { insist } from '../core/controller';
+import { refusedOf } from '../core/pdf-rights';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 interface Src { name: string; bytes: Uint8Array; lines: string[]; cut: string[]; drawing: boolean }
@@ -46,8 +48,15 @@ export async function fileCanon(name: string, bytes: Uint8Array, withPositions =
   return capped(new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/));
 }
 
+/** Comparing writes a file's words out, on screen and in the report. `id`: an open file, whose bytes no longer say what its author allows. */
+async function mayCompare(f: { name: string; bytes: Uint8Array; id?: string }) {
+  if (f.id) { insist(f.id, 'copy'); return; }
+  const no = f.bytes[0] === 0x25 && f.bytes[1] === 0x50 ? await refusedOf(f.bytes, 'copy') : ''; if (no) throw new Error(`${f.name}: ${no}`);
+}
+
 /** Starts Compare files with these files (the first is the base), as when they were picked by hand. */
 export async function compareThese(list: { name: string; bytes: Uint8Array }[]) {
+  for (const f of list.slice(0, MAX_FILES)) await mayCompare(f);
   files = await Promise.all(list.slice(0, MAX_FILES).map(async f => ({ ...f, ...(await fileCanon(f.name, f.bytes)) })));
   base = 0; pick = 1; at = -1; expanded.clear();
 }
@@ -68,7 +77,7 @@ function empty(body: HTMLElement) {
 
 function wire(body: HTMLElement) {
   body.querySelector('[data-add]')?.addEventListener('click', () => choose(body));
-  body.querySelector('[data-open]')?.addEventListener('click', () => void add(body, controller.list().slice(0, MAX_FILES).map(d => ({ name: d.name, bytes: controller.current(d.id).bytes }))));
+  body.querySelector('[data-open]')?.addEventListener('click', () => void add(body, controller.list().slice(0, MAX_FILES).map(d => ({ name: d.name, bytes: controller.current(d.id).bytes, id: d.id }))));
   body.ondragover = e => { e.preventDefault(); };
   body.ondrop = e => { e.preventDefault(); e.stopPropagation(); void readFiles([...(e.dataTransfer?.files ?? [])]).then(f => add(body, f)); };
 }
@@ -80,12 +89,12 @@ function choose(body: HTMLElement) {
   openPicker(input);
 }
 
-async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array }[]) {
+async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array; id?: string }[]) {
   if (!picked.length) return;
   const room = MAX_FILES - files.length;
   if (picked.length > room) toast(tn(room, 'Up to {max} files at once. The first {n} was added.', 'Up to {max} files at once. The first {n} were added.', { max: MAX_FILES }));
   for (const f of picked.slice(0, room)) {
-    try { files.push({ name: f.name, bytes: f.bytes, ...(await fileCanon(f.name, f.bytes)) }); }
+    try { await mayCompare(f); files.push({ name: f.name, bytes: f.bytes, ...(await fileCanon(f.name, f.bytes)) }); }
     catch (e) { toast((e as Error).message, 'bad'); }
   }
   if (files.length < 2) { toast(t('Add one more file to compare with.')); empty(body); return; }

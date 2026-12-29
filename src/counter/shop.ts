@@ -23,6 +23,8 @@ const X = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fi
 
 let el: HTMLElement | null = null, desk: Desk | null = null, saved: { keys: ShopKeys; settings: ShopSettings } | null = null, list: NativePrinter[] = [];
 export const counterOpen = () => !!desk;
+/** A counter was set up on this PC: only then is it on the start screen. Everyone else finds it in Print. */
+export const counterSet = () => counterReady() && (!!desk || !!read(KEY));
 export const counterWaiting = () => desk?.orders.waiting.length ?? 0;
 
 export async function openCounter() {
@@ -77,7 +79,7 @@ function setup() {
   const s: ShopSettings = { ...EMPTY, lang: currentLang(), money: currentLang() === 'bn' ? '৳' : '$', ...saved?.settings }, def = list.find(p => p.isDefault)?.name ?? list[0]?.name ?? '', col = list.find(p => p.colour)?.name ?? '';
   const pick = (id: string, now: string, l: NativePrinter[]) => `<select name="${id}">${l.map(p => `<option value="${esc(p.name)}"${p.name === now ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
   const field = (l: string, h: string, hint = '') => `<label><span>${esc(l)}</span>${h}${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
-  el!.innerHTML = `<form class="ctr-setup"><h1 tabindex="-1">${esc(t('Print counter'))}</h1><p class="ctr-lead">${esc(t('Customers scan a poster, send a file from their phone and pay you. You press Print.'))}</p>
+  el!.innerHTML = `<header class="ctr-top"><button type="button" class="secondary press ctr-back" data-back aria-label="${esc(t('Back'))}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button><h1 tabindex="-1">${esc(t('Print counter'))}</h1></header><form class="ctr-setup"><p class="ctr-lead">${esc(t('Customers scan a poster, send a file from their phone and pay you. You press Print.'))}</p>
     ${list.length ? '' : `<p class="ctr-why" role="alert">${esc((onLinux() ? t('No printer was found on this computer. Add one in its settings, then open the counter again.') : t('No printer was found on this PC. Add one in Windows, then open the counter again.')))}</p>`}
     <fieldset><legend>${esc(t('Shop'))}</legend>${field(t('Shop name'), `<input name="name" maxlength="60" required value="${esc(s.name)}">`)}${field(t('Customers\' language'), `<select name="lang">${LANGS.map(([c, l]) => `<option value="${c}"${c === s.lang ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}</fieldset>
     <fieldset><legend>${esc(t('Price of a page'))}</legend>${field(t('Currency sign'), `<input name="money" maxlength="6" required value="${esc(s.money)}">`)}${field(t('Black and white'), `<input name="bw" type="number" min="0" max="100000" step="0.01" required value="${s.bw || ''}">`)}${field(t('Colour'), `<input name="colour" type="number" min="0" max="100000" step="0.01" value="${s.colour ?? ''}">`, t('Leave empty for no colour printing'))}</fieldset>
@@ -87,7 +89,7 @@ function setup() {
     <div class="row">${saved ? `<button type="button" class="secondary press" data-new>${esc(t('New poster code'))}</button>` : ''}<span></span><button type="button" class="secondary press" data-back>${esc(t('Cancel'))}</button><button class="primary press">${esc(saved ? t('Save') : t('Open the counter'))}</button></div></form>`;
   const f = el!.querySelector('form')!, val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim(); let fresh = false;
   const back = () => { f.remove(); if (saved && desk) { el!.innerHTML = ''; draw(); } else close(); };
-  f.querySelector('[data-back]')!.addEventListener('click', back);
+  el!.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
   f.querySelector('[data-new]')?.addEventListener('click', async () => { if (await (await import('../app/form')).ask(t('The poster on your counter stops working, and you print a new one. Do this when someone misuses the code.'), t('New poster code'))) { fresh = true; f.requestSubmit(); } });
   const picture = (h: string) => { s.pay = h; f.querySelector('.ctr-pay > div')!.innerHTML = h ? `<img src="${esc(h)}" alt="">` : ''; };
   f.querySelector('[data-nopay]')?.addEventListener('click', () => picture(''));

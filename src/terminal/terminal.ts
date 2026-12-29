@@ -21,6 +21,8 @@ import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
 import { pageTextRead } from '../text/page-text';
 import { plainPath } from '../core/paths';
+import { insist } from '../core/controller';
+import { refusedOf } from '../core/pdf-rights';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
 type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
@@ -55,6 +57,7 @@ export function forgetClosed<T>(cache: Map<string, T>, open: Iterable<string>) {
   for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
 }
 async function pageTexts(id: string) {
+  insist(id, 'copy');
   forgetClosed(textCache, controller.list().map(d => d.id));
   await settled(id);
   const rev = controller.current(id), hit = textCache.get(id);
@@ -72,7 +75,7 @@ const openFiles: OpenFiles = {
   size(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes.length : 0; },
   // when the document last changed in PDFBrick (opened, or its last edit)
   time(name) { const id = fileNames().get(name); return id ? controller.current(id).at : 0; },
-  bytes(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes : null; },
+  bytes(name) { const id = fileNames().get(name); if (id) insist(id, 'copy'); return id ? controller.current(id).bytes : null; },
   dirty(name) { const id = fileNames().get(name); return !!id && (controller.isDirty(id) || drawings.isDirty(id)); },
 };
 // a save the computer will not keep throws, so the change is undone and the command says so
@@ -89,7 +92,7 @@ const mounted: Mounted = {
   names: () => mounts().map(m => m.name),
   async files(name) { const m = mountNamed(name); if (!m) return null; try { return (await listMount(m)).map(f => f.name); } catch { return null; } },
   async stat(name, file) { const m = mountNamed(name); if (!m) return null; try { const f = (await listMount(m)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; } },
-  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
+  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); if (/\.pdf$/i.test(file)) { const no = await refusedOf(b, 'copy'); if (no) { note(`${file}: ${no}`); return null; } } return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
   async bytes(name, file) { const m = mountNamed(name); if (!m) return null; try { return await readMount(m, file); } catch { return null; } },
   write: (name, file, text) => intoMount(name, file, new TextEncoder().encode(text)),
   writeBytes: (name, file, bytes) => intoMount(name, file, bytes),
@@ -143,11 +146,12 @@ const ofFile = (files: string[], id: string) => (files.length ? ` of ${controlle
 async function bytesNamed(w: string, sh: Shell): Promise<{ name: string; bytes: Uint8Array; pages: number }[]> {
   const m = splitMount(sh.path(w));
   if (m?.file) {
-    const f = await (await import('../app/cli')).opened({ name: m.file, bytes: await readMount(m.m, m.file) }, s => note(s));
+    const bytes = await readMount(m.m, m.file), no = await refusedOf(bytes, 'copy', 'assemble'); if (no) throw new ShError(`${m.file}: ${no}`);
+    const f = await (await import('../app/cli')).opened({ name: m.file, bytes }, s => note(s));
     return [{ name: f.name, bytes: f.bytes, pages: await renderer.withDoc(f.bytes, async (_e, doc) => doc.pages.length) }];
   }
   const out: { name: string; bytes: Uint8Array; pages: number }[] = [];
-  for (const id of docNamed(w, sh)) { await settled(id); const c = controller.current(id); out.push({ name: controller.get(id).name, bytes: c.bytes, pages: c.pageCount }); }
+  for (const id of docNamed(w, sh)) { insist(id, 'copy', 'assemble'); await settled(id); const c = controller.current(id); out.push({ name: controller.get(id).name, bytes: c.bytes, pages: c.pageCount }); }
   return out;
 }
 /** -o NAME, taken out of the words: the name of a new tab, so no folder in it. */
@@ -208,7 +212,7 @@ def('extract', 'extract pages [file] [-o name.pdf]', 'Copies pages of the file i
   const { name: given, rest } = takeName(a), { pages, files } = pageWords(rest, 'extract'), spec = pages.join(' ');
   if (files.length > 1) throw new ShError('extract takes one file at a time');
   if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');
-  if (!files.length) await settled(active());
+  if (!files.length) { insist(active(), 'copy', 'assemble'); await settled(active()); }
   const from = files.length ? await bytesNamed(files[0], sh) : [{ name: controller.get(active()).name, bytes: controller.current(active()).bytes, pages: controller.current(active()).pageCount }];
   if (from.length > 1) throw new ShError('extract takes one file at a time');
   let p: number[]; try { p = parsePages(spec, from[0].pages); } catch (e) { throw new ShError((e as Error).message); }
@@ -253,7 +257,7 @@ def('save', 'save [name.pdf]', 'Saves the file in view (like Ctrl+S); with a nam
   if ((await import('../office/hidden-slides')).hiddenSlides(id).length) throw new ShError('this deck has hidden slides: use Save as (Ctrl+Shift+S), which leaves them out');
   const d = controller.get(id), bytes = controller.current(id).bytes;
   if (await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), bytes)) io.err('this file is signed; with your changes, its signatures no longer match it\n');
-  const to = await (await import('../app/native')).keepFile(name, bytes, 'application/pdf');
+  const to = await (await import('../app/native')).keepFile(name, await (await import('../app/going-out')).goingOut(id, bytes), 'application/pdf');
   if (!to) { io.err('not saved\n'); return 1; }
   io.out(`saved a copy as ${to === 'download' ? `${name} (in your downloads)` : to}; ${d.name} is still the file in view\n`); return 0;
 });

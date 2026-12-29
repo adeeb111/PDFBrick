@@ -3,6 +3,9 @@
 // you mounted (/mnt/NAME/…); several files run one after another. Results open as tabs, or go where -o says: a
 // mounted folder (mount pick --write), or ~ for text. --dry-run works on a copy and only says what would change.
 import { controller } from '../app/state';
+import { insist } from '../core/controller';
+import { FULL, rightsOf, setRights } from '../core/rights';
+import { pdfRights } from '../core/pdf-rights';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
 import { parseFlags, runUnattended, settingsOf, describe, schemaOf, samplePdf, INTERACTIVE, type Output } from './unattended';
@@ -44,6 +47,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
   }
   const bytesOf = async (w: string, sh: Shell): Promise<Output> => {
     const r = await resolve(w, sh);
+    if (r.kind === 'doc') insist(r.id, 'copy');
     return r.kind === 'doc' ? { name: controller.get(r.id).name, bytes: controller.current(r.id).bytes } : { name: r.name, bytes: r.bytes };
   };
 
@@ -118,7 +122,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         const src = r.kind === 'mnt' ? { name: r.name, bytes: r.bytes } : { name: controller.get(id!).name, bytes: controller.current(id!).bytes };
         /* (a file locked against changes opens as the window opens it: a working copy without its locks) */
         const f = r.kind === 'mnt' ? await (await import('../app/cli')).opened(src, s => io.err(`${s}\n`)) : src;
+        const rights = r.kind === 'mnt' ? (f.bytes === src.bytes ? FULL : await pdfRights(src.bytes)) : rightsOf(id!);
         id = await controller.open(f.name, f.bytes); temp = true;
+        setRights(id, rights);
       }
       const label = id ? controller.get(id).name : def.label;
       // with --json each file is one line of JSON and nothing else, so a script reads the output line by line
@@ -143,7 +149,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         }
         const made = [...res.outputs];
         // a change to the file itself goes to -o when -o names a place
-        if (res.changed && id && (out || r.kind === 'mnt')) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
+        if (res.changed && id && (out || r.kind === 'mnt')) made.push({ name: controller.get(id).name, bytes: await (await import('../app/going-out')).goingOut(id, controller.current(id).bytes) });
         const quiet: Io = json ? { ...io, out: s => { log.push(s.trim()); } } : io;
         if (made.length) await deliver(made, out, many, quiet, sh);
         else if (res.changed && id && !temp && !json) io.out(`changed ${label} (not saved yet: save, or undo)\n`);
@@ -208,6 +214,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const want = rest[0], byName = loadFlows().find(w => w.name.toLowerCase() === want.toLowerCase());
     let flow = byName;
     if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }
+    if (rest.length < 2 && activeDoc()) insist(activeDoc()!, 'copy', 'edit');
     const words = rest.slice(1), inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc() ? [{ name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes }] : [];
     if (!inputs.length) throw new ShError('name the files, or open one first');
     const failed = new Map<number, string>();

@@ -46,7 +46,7 @@ function drawn(h: import('../tools/how').How) {
     h.fail.length ? fold('fail', t('If it fails'), `<dl class="hw-fails">${h.fail.map(([what, fix]) => `<dt>${esc(hereWords(what))}</dt><dd>${esc(hereWords(fix))}</dd>`).join('')}</dl>`) : '',
     h.more?.length ? fold('more', t('Read more'), `${h.more.map(([head, text]) => `<h3>${esc(hereWords(head))}</h3><p>${esc(hereWords(text))}</p>`).join('')}${codeLinks(h.code)}`) : '',
   ].join('');
-  return `${figs}<figure class="hw-steps">${hereDrawing(h.steps)}</figure>${h.note && !(onLinux() && h.note === 'Windows app only.') ? `<p class="hw-note">${esc(hereWords(h.note))}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${folds ? `<div class="hw-folds">${folds}</div>` : ''}`;
+  return `${figs}<figure class="hw-steps">${hereDrawing(h.steps)}</figure>${h.note && !(onLinux() && h.note === 'Windows app only.') ? `<p class="hw-note">${esc(hereWords(h.note))}</p>` : ''}${device(h.code[0].endsWith('/protect/rights.ts') ? t('The document stays on your device. Your server gets its title, its key and the names.') : t('On your device. Nothing uploaded.'), h.code[0])}${folds ? `<div class="hw-folds">${folds}</div>` : ''}`;
 }
 
 /** The card for a tool whose drawings are not made yet: its tools/learn.ts text, as before, in the same card. */

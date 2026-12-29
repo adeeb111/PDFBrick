@@ -6,6 +6,8 @@ import { esc, $, toast, download } from '../app/dom';
 import { kit } from '../app/kit';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
+import { insist } from '../core/controller';
+import { rightsOf } from '../core/rights';
 import { t, tn, currentLang, timeOfDay, dateTime } from '../i18n/i18n';
 import { emptyDrop, dropBox } from '../ui/drop';
 
@@ -73,7 +75,7 @@ function overview(body: HTMLElement) {
 /** Opens Smart compare with two sources already chosen (Time Machine uses this). */
 /* "Now" is what is on screen: drawings and typing not in the file yet count too */
 async function withNow(a: { name: string; bytes: Uint8Array }, docId: string) {
-  try { compareWith(a, { name: t('Now'), bytes: await (await import('../draw/commit')).bytesOnScreen(docId) }); }
+  try { insist(docId, 'copy'); compareWith(a, { name: t('Now'), bytes: await (await import('../draw/commit')).bytesOnScreen(docId) }); }
   catch (e) { toast(t('That did not work: {reason}', { reason: (e as Error).message }), 'bad'); }
 }
 
@@ -164,6 +166,8 @@ function compare(body: HTMLElement) {
   body.querySelector('[data-go]')?.addEventListener('click', () => {
     const a = controller.get((body.querySelector('[data-a]') as HTMLSelectElement).value), b = controller.get((body.querySelector('[data-b]') as HTMLSelectElement).value);
     if (a.id === b.id) { toast(t('Pick two different files.')); return; }
+    /* (the comparison writes out the words of both) */
+    try { insist(a.id, 'copy'); insist(b.id, 'copy'); } catch (e) { toast((e as Error).message, 'bad'); return; }
     void runCompare(body, { name: a.name, bytes: controller.current(a.id).bytes }, { name: b.name, bytes: controller.current(b.id).bytes });
   });
   if (compareSrc.a && compareSrc.b) void runCompare(body, compareSrc.a, compareSrc.b);
@@ -287,7 +291,10 @@ async function savedVersions(body: HTMLElement, bytes: Uint8Array, name: string,
   sec.addEventListener('click', async e => {
     const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-vcmp]')?.dataset.vcmp, o = el.closest<HTMLElement>('[data-vopen]')?.dataset.vopen;
     if (c != null) await withNow({ name: t('Save {n}', { n: +c + 1 }), bytes: cut(+c) }, state.activeDoc!);
-    if (o != null) { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${stem} (${t('save {n}', { n: +o + 1 })}).pdf`, bytes: cut(+o) }]); }
+    if (o != null) {
+      const rights = rightsOf(state.activeDoc!); try { if (rights.source === 'server') insist(state.activeDoc!, 'copy'); } catch (x) { toast((x as Error).message, 'bad'); return; }
+      const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${stem} (${t('save {n}', { n: +o + 1 })}).pdf`, bytes: cut(+o), ...(rights.source === 'pdf' ? { rights: { ...rights } } : {}) }]);
+    }
   });
   for (let i = 0; i < all.length; i++) {
     const el = sec.querySelector<HTMLImageElement>(`[data-vthumb="${i}"]`);

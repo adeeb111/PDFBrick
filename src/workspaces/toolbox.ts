@@ -2,6 +2,8 @@
 import { state, refresh, saveUi } from '../app/state';
 import { esc, $ } from '../app/dom';
 import { TOOLS, findTools, toolById, visible } from '../tools/registry';
+import { offered } from '../tools/allowed';
+import { refused, rightsOf } from '../core/rights';
 import { GROUPS, type ToolDef } from '../tools/types';
 import { toolIcon } from '../ui/tool-icons';
 import { runTool } from '../app/actions';
@@ -78,6 +80,8 @@ function tile(tool: ToolDef, prefix: string) {
 }
 
 function section(id: string, label: string, tools: ToolDef[]) {
+  /* (what the file in front does not allow is not shown) */
+  tools = tools.filter(x => offered(x, state.activeDoc));
   if (!tools.length) return '';
   // questions show their answers as tiles
   const look = state.toolView === 'list' ? 'list' : 'tiles';
@@ -91,7 +95,8 @@ export function renderSections() {
   root.querySelectorAll('[data-sort]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.sort === state.toolSort)));
   const q = state.toolQuery.trim();
   if (q) {
-    const found = findTools(q);
+    const all = findTools(q), found = all.filter(x => offered(x, state.activeDoc));
+    if (all.length && !found.length) { box.innerHTML = `<p class="hint">${esc(refused('edit', rightsOf(state.activeDoc!)))}</p>`; return; }
     // a tool of a pack that is off is not listed, but the search says where it is
     const hidden = found.length ? [] : TOOLS.filter(x => x.pack && !visible(x) && [x.label, ...x.keywords].some(s => s.toLowerCase().includes(q.toLowerCase())));
     box.innerHTML = found.length ? section('found', esc(t('Matching “{words}”', { words: q })), found)

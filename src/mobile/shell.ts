@@ -19,6 +19,8 @@ import { drawings } from '../draw/store';
 import { flowFrame } from '../draw/model';
 import { refresh, decks, writes, shownName } from '../app/state';
 import { t, tn, LANGS, currentLang, dateTime } from '../i18n/i18n';
+import { may, refused, rightsOf } from '../core/rights';
+import { offered } from '../tools/allowed';
 
 /** A phone held either way: narrow, or short with a finger for a pointer (a phone on its side). */
 export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
@@ -71,6 +73,8 @@ const ON_THIS = ['fill-form', 'compress', 'rotate', 'ocr', 'protect', 'unlock', 
 
 let root: HTMLElement;
 let shownRev = '', lastHome = '';
+/** What the viewer shows: the file, its version and what may be done with it (its buttons follow that). */
+const viewKey = (id: string, rev: number) => `${id}@${rev}${JSON.stringify(rightsOf(id))}`;
 /** The viewer's page loader: let go when the viewer is drawn again, so old pages are not kept alive. */
 let pageSeen: IntersectionObserver | null = null;
 
@@ -272,7 +276,12 @@ async function cardAct(b: HTMLElement) {
   /* (a PDF opens to be read: Edit goes on to its pens; the others open in the part they are typed in) */
   if (r.kind !== 'pdf') return;
   for (let i = 0; i < 80 && (root.hidden || root.dataset.screen !== 'viewer'); i++) await new Promise(f => setTimeout(f, 50));
-  if (root.dataset.screen === 'viewer' && !root.hidden) (await import('./pageedit')).openPageEdit('mark');
+  if (root.dataset.screen === 'viewer' && !root.hidden) await markPages();
+}
+/** The pens over the page, for a file that may be marked. */
+async function markPages() {
+  const id = state.activeDoc; if (id && !may(id, 'annotate')) { toast(refused('annotate', rightsOf(id)), 'bad'); return; }
+  (await import('./pageedit')).openPageEdit('mark');
 }
 /** ⋯ on a file: share it, open it, or take it off the phone. */
 function fileSheet(b: HTMLElement) {
@@ -357,7 +366,7 @@ const isWritten = (id: string) => { try { return !!flowFrame(drawings.page(id, 0
 
 
 function showViewer(id: string, atPage?: number, within = 0) {
-  const d = controller.get(id), rev = d.revisions[d.cursor], key = `${id}@${rev.id}`;
+  const d = controller.get(id), rev = d.revisions[d.cursor], key = viewKey(id, rev.id);
   if (root.dataset.screen === 'viewer' && shownRev === key) return;
   const keepTop = atPage != null ? -1 - atPage : root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
   root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
@@ -365,7 +374,7 @@ function showViewer(id: string, atPage?: number, within = 0) {
   root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name" dir="auto">${esc(d.name)}</b><button class="mb-icon press" data-m="find" aria-label="${esc(t('Search'))}">${I.find}</button>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
     <main class="mb-pages" aria-label="${esc(t('Pages'))}">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="${esc(t('Page {n}', { n: i + 1 }))}"></div>`).join('')}</main>
     <button class="mb-count press" data-m="goto" aria-label="${esc(t('Go to page'))}"><span aria-live="polite" dir="ltr">1 / ${rev.pageCount}</span></button>
-    <nav class="mb-bar">${bar('sign', I.sign, t('Sign'))}${bar('mark', I.mark, t('Mark'))}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
+    <nav class="mb-bar">${may(id, 'fill') ? bar('sign', I.sign, t('Sign')) : ''}${may(id, 'annotate') ? bar('mark', I.mark, t('Mark')) : ''}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
   void renderPages(id, rev.id, rev.bytes, keepTop, within);
   paintReading();
 }
@@ -404,7 +413,7 @@ const kindOne = (k: string): string => (({ invoice: t('Bill'), receipt: t('Recei
  *  of the way down it. */
 async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number, within = 0) {
   const l = await renderer.sync(id, revId, bytes);
-  const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== `${id}@${revId}`) return;
+  const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== viewKey(id, revId)) return;
   drawnWidth = list.clientWidth; pageSizes = l.doc.pages.map(p => p.size);
   const width = list.clientWidth - 24;
   // each page is sized before its picture arrives, so the list does not jump while it fills in
@@ -424,7 +433,7 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
     for (const e of es) {
       if (!e.isIntersecting) continue;
       const box = e.target as HTMLElement, i = +box.dataset.i!; seen.unobserve(box);
-      void renderer.page(id, i, scale(i)).then(u => { if (shownRev === `${id}@${revId}`) box.querySelector('img')!.src = u; }).catch(() => {});
+      void renderer.page(id, i, scale(i)).then(u => { if (shownRev === viewKey(id, revId)) box.querySelector('img')!.src = u; }).catch(() => {});
     }
   }, { root: list, rootMargin: '100% 0px' });
   list.querySelectorAll('.mb-page').forEach(b => seen.observe(b));
@@ -543,7 +552,7 @@ async function onClick(e: MouseEvent) {
   if (m === 'open') await a.openFiles();
   else if (m === 'home') document.querySelector<HTMLElement>('.hometab')?.click();
   else if (m === 'sign') signSheet();
-  else if (m === 'mark') (await import('./pageedit')).openPageEdit('mark');
+  else if (m === 'mark') await markPages();
   else if (m === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
   else if (m === 'theme') (await import('../ui/settings')).flipTheme();
   else if (m === 'share') await share();
@@ -651,7 +660,7 @@ function saveSheet() {
 }
 
 function toolsSheet() {
-  const rows = ON_THIS.map(id => toolById(id)).filter(Boolean).map(tool => `<button class="mb-row press" data-k="${tool!.id}">${toolIcon(tool!.icon)}<span><b>${esc(tool!.label)}</b></span></button>`).join('');
+  const rows = ON_THIS.map(id => toolById(id)).filter(x => x && offered(x, state.activeDoc)).map(tool => `<button class="mb-row press" data-k="${tool!.id}">${toolIcon(tool!.icon)}<span><b>${esc(tool!.label)}</b></span></button>`).join('');
   sheet(t('Tools for this PDF'), `<div class="mb-scroll">${rows}</div>`, (s, close) => s.addEventListener('click', async e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
     await (await import('../app/actions')).runTool(k);
@@ -662,7 +671,7 @@ function toolsSheet() {
  *  shown here. The viewer comes first, so the screen opens over the file it works on. */
 export async function phoneScreen(id: string): Promise<boolean> {
   if (!document.body.classList.contains('mobile') || !state.activeDoc) return false;
-  const go = id === 'organize' ? pagesSheet : id === 'sign' ? signSheet : id === 'annotate' ? async () => (await import('./pageedit')).openPageEdit('mark') : null;
+  const go = id === 'organize' ? pagesSheet : id === 'sign' ? signSheet : id === 'annotate' ? markPages : null;
   if (!go) return false;
   if (root.dataset.screen !== 'viewer' || root.dataset.viewing !== state.activeDoc) showViewer(state.activeDoc);
   await go();
@@ -678,6 +687,7 @@ function pagesSheet() {
       <button class="press" data-k="up">${I.up}<span>${esc(t('Earlier'))}</span></button><button class="press" data-k="down">${I.down}<span>${esc(t('Later'))}</span></button>
       <button class="press" data-k="delete">${I.trash}<span>${esc(t('Remove'))}</span></button></div>`, (s, close) => {
     const grid = s.querySelector<HTMLElement>('.mb-thumbs')!;
+    if (!may(id, 'assemble')) s.querySelectorAll<HTMLElement>('.mb-pgacts [data-k]:not([data-k="show"])').forEach(b => { b.hidden = true; });
     const acts = () => {
       const n = controller.current(id).pageCount;
       s.querySelector<HTMLButtonElement>('[data-k="show"]')!.disabled = picked.size !== 1;
@@ -723,6 +733,7 @@ function pagesSheet() {
 
 /** Sign: draw with a finger (or reuse the saved signature), then place it on the page. */
 async function signSheet() {
+  if (state.activeDoc && !may(state.activeDoc, 'fill')) { toast(refused('fill', rightsOf(state.activeDoc)), 'bad'); return; }
   const { KEY, trimmed } = await import('../app/sign');
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
   sheet(t('Sign'), `${saved ? `<button class="mb-row press" data-k="saved"><img class="mb-sigprev" src="${saved.src}" alt="${esc(t('Your saved signature'))}"><span><b>${esc(t('Use my signature'))}</b><small>${esc(t('Saved on this phone'))}</small></span></button><h3 class="mb-sub">${esc(t('Or sign again'))}</h3>` : ''}

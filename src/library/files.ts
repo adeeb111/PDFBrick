@@ -18,7 +18,7 @@ import { fingerprint } from '../search/store';
 import { terms } from '../search/terms';
 import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
 import { shelf, shelve, unshelve, reshelve, clearShelf, suggestName, nameProblem } from './shelf';
-import { LOCKED, SIGNED, FORM, ATTACHED } from '../search/marks';
+import { LOCKED, SIGNED, FORM, ATTACHED, DRM } from '../search/marks';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CAT_ICON: Record<Cat, string> = {
@@ -86,6 +86,12 @@ const MARK_ICON = {
   due: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
 };
 /** A PDF whose pages have no words (a scan): it can be made searchable. */
+/** A PDF its publisher protected opens in Acrobat, or in another program the person chooses (Windows asks which). */
+const publisher = (f: Filed) => !!(marksOf(f) & DRM);
+let acrobat = false;
+const elsewhere = () => isTauri() && !onLinux();
+const outLabel = () => (acrobat ? t('Open in Acrobat') : t('Another app…'));
+const openOut = async (f: Filed, chooser = !acrobat) => { const P = await import('../app/protected'); await (chooser ? P.openWith(f.e.path) : P.openInAcrobat(f.e.path)); };
 const needsOcr = (f: Filed) => /\.pdf$/i.test(f.e.name) && (f.e.pages ?? 0) > 0 && !f.e.words && !f.e.unread && !f.e.ocr && !(marksOf(f) & LOCKED);
 const dueSoon = (f: Filed) => { if (!f.s.facts.due) return false; const days = (localDay(f.s.facts.due) - Date.now()) / 864e5; return days >= 0 && days <= 30; };
 /** Ready-made collections at the side: shown when they have files. */
@@ -393,6 +399,7 @@ function focusKept(page: HTMLElement): () => void {
 }
 async function drawList(page: HTMLElement) {
   const mine = ++drawing, all = await sortedFiles();
+  if (all.some(publisher) && elsewhere()) acrobat = await (await import('../app/protected')).acrobatHere();
   everyFile = all;
   const n = (id: string) => all.filter(f => inSel(f, id)).length;
   const customs = customCats(), stars = starred();
@@ -437,7 +444,7 @@ async function drawList(page: HTMLElement) {
       <label class="yfchk" title="${esc(t('Select'))}"><input type="checkbox" data-yfsel="${i}"${sel.has(f.e.path) ? ' checked' : ''} aria-label="${esc(t('Select {name}', { name: f.e.name }))}"></label>
       <button class="yfthumb press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}"><span class="yfth" data-thumb="${i}">${svg(tileIcon(f))}<i>${esc(ext(f.e.name))}</i></span></button>
       <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${aboutIt(f) ? `<small class="yfpgs">${esc(aboutIt(f))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${markIcons(f)}${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
-      <div class="yftools">${OPENS.test(f.e.name) ? `<button class="secondary press yfo" data-yfopen="${i}">${esc(t('Open'))}</button>` : `<button class="secondary press yfo yfshow" data-yfshow="${i}" aria-label="${esc(t('Show in folder'))}" title="${esc(t('PDFBrick does not open this kind of file: its folder opens, with the file chosen'))}">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Show in folder'))}</span></button>`}<span class="spacer"></span>
+      <div class="yftools">${publisher(f) && elsewhere() ? `<button class="secondary press yfo" data-yfout="${i}">${esc(outLabel())}</button>` : OPENS.test(f.e.name) && !publisher(f) ? `<button class="secondary press yfo" data-yfopen="${i}">${esc(t('Open'))}</button>` : `<button class="secondary press yfo yfshow" data-yfshow="${i}" aria-label="${esc(t('Show in folder'))}" title="${esc(t('PDFBrick does not open this kind of file: its folder opens, with the file chosen'))}">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Show in folder'))}</span></button>`}<span class="spacer"></span>
         <button class="iconbtn press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}" title="${esc(t('Preview'))}">${svg(ICONS.eye)}</button>
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
         <button class="iconbtn press" data-yfmore="${i}" aria-label="${esc(t('More for {name}', { name: f.e.name }))}" aria-haspopup="menu" title="${esc(t('More'))}">${svg(ICONS.more)}</button></div></div>`;
@@ -541,7 +548,7 @@ async function preview(page: HTMLElement, i: number, quick = false) {
   wrap.innerHTML = `<div class="dialog yfprev" role="dialog" aria-modal="true" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}">
     <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc([catName(f.s.cat), pagesText(f.e.pages), readTime(f.e.words), sizeText(f.e.size), plainPath(f.e.path)].filter(Boolean).join(' · '))}</small></div><span class="spacer"></span>
       <button class="iconbtn press" data-pv="prev" aria-label="${esc(t('Previous file'))}"${i ? '' : ' disabled'}>${svg('<path d="M15 6l-6 6 6 6"/>', 'ico dirarrow')}</button><button class="iconbtn press" data-pv="next" aria-label="${esc(t('Next file'))}"${i < shown.length - 1 ? '' : ' disabled'}>${svg('<path d="m9 6 6 6-6 6"/>', 'ico dirarrow')}</button>
-      <button class="iconbtn press" data-pv="del" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>${OPENS.test(f.e.name) ? `<button class="primary press" data-pv="open">${esc(t('Open'))}</button>` : `<button class="primary press" data-pv="show">${esc(t('Show in folder'))}</button>`}<button class="iconbtn press" data-pv="x" aria-label="${esc(t('Close (Esc)'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
+      <button class="iconbtn press" data-pv="del" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>${publisher(f) && elsewhere() ? `<button class="primary press" data-pv="out">${esc(outLabel())}</button>` : OPENS.test(f.e.name) && !publisher(f) ? `<button class="primary press" data-pv="open">${esc(t('Open'))}</button>` : `<button class="primary press" data-pv="show">${esc(t('Show in folder'))}</button>`}<button class="iconbtn press" data-pv="x" aria-label="${esc(t('Close (Esc)'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
     <div class="yfprevbody" tabindex="0"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div></div>`;
   document.body.append(wrap);
   /* its page pictures are let go with it (the tiles' thumbnails are kept) */
@@ -559,18 +566,20 @@ async function preview(page: HTMLElement, i: number, quick = false) {
     const el = e.target as HTMLElement, a = el.closest<HTMLElement>('[data-pv]')?.dataset.pv;
     if (el === wrap || a === 'x') close();
     else if (a === 'open') { close(); await (await import('../search/folders')).openIndexed(f.e.path); }
+    else if (a === 'out') { close(); await openOut(f); }
     else if (a === 'show') { close(); await (await import('../app/native')).showInFolder(f.e.path); }
     else if (a === 'prev') { close(); await preview(page, i - 1); }
     else if (a === 'next') { close(); await preview(page, i + 1); }
     else if (a === 'del') { if (await remove(page, f)) close(); }
   });
-  (quick ? wrap.querySelector<HTMLElement>('.yfprevbody') : wrap.querySelector<HTMLElement>('[data-pv="open"], [data-pv="show"]'))?.focus();
+  (quick ? wrap.querySelector<HTMLElement>('.yfprevbody') : wrap.querySelector<HTMLElement>('[data-pv="open"], [data-pv="out"], [data-pv="show"]'))?.focus();
   const body = wrap.querySelector<HTMLElement>('.yfprevbody')!;
   try { body.innerHTML = await previewHtml(f); }
   catch { body.innerHTML = `<p class="hint">${esc(t('This file could not be shown. Open it instead.'))}</p>`; }
 }
 async function previewHtml(f: Filed): Promise<string> {
   const name = f.e.name;
+  if (publisher(f)) return `<p class="hint">${esc(t('{name} is protected by its publisher (DRM), and PDFBrick has no key to it. It opens in the program the publisher chose. The file is not damaged.', { name }))}</p>`;
   if (/\.(png|jpe?g|webp|hei[cf]|hif)$/i.test(name)) { const got = await thumbOf(f, true); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
   const { readIndexed } = await import('../search/folders');
   if (/\.pdf$/i.test(name)) {
@@ -625,7 +634,7 @@ function menu(page: HTMLElement, btn: HTMLElement, i: number) {
   const had = page.querySelector('.yfmenu'); closeMenu(page); if (had?.parentElement === btn.parentElement) return;
   const m = document.createElement('div');
   m.className = 'yfmenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<button role="menuitem" class="press" data-yfmove="${i}">${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h5M13 11l2 2-2 2"/>', 'ico sm')}${esc(t('Move to another category'))}</button><button role="menuitem" class="press" data-yfhist="${i}">${svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 'ico sm')}${esc(t('History and versions'))}</button><button role="menuitem" class="press" data-yfinfo="${i}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', 'ico sm')}${esc(t('Details, related files and versions'))}</button>`;
+  m.innerHTML = `${elsewhere() && /\.pdf$/i.test(shown[i]?.e.name ?? '') ? `<button role="menuitem" class="press" data-yfwith="${i}">${svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 'ico sm')}${esc(t('Another app…'))}</button>` : ''}<button role="menuitem" class="press" data-yfmove="${i}">${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h5M13 11l2 2-2 2"/>', 'ico sm')}${esc(t('Move to another category'))}</button><button role="menuitem" class="press" data-yfhist="${i}">${svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 'ico sm')}${esc(t('History and versions'))}</button><button role="menuitem" class="press" data-yfinfo="${i}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', 'ico sm')}${esc(t('Details, related files and versions'))}</button>`;
   btn.parentElement!.append(m);
   m.querySelector<HTMLElement>('button')!.focus();
 }
@@ -766,6 +775,7 @@ async function onClick(e: Event, page: HTMLElement, leave: () => void) {
   }
   if (d.yfcat) { cat = d.yfcat as typeof cat; try { localStorage.setItem(SHOWN, cat); } catch { /* not kept */ } await drawList(page); page.querySelector<HTMLElement>(`[data-yfcat="${cat}"]`)?.focus(); return; }
   if (!el.closest('.yfmenu') && d.yfmore === undefined) closeMenu(page);
+  if (d.yfout || d.yfwith) { closeMenu(page); const f = shown[Number(d.yfout ?? d.yfwith)]; if (f) await openOut(f, d.yfwith ? true : undefined); return; }
   if (d.yfopen) { const f = shown[Number(d.yfopen)]; if (f) await F.openIndexed(f.e.path); return; }
   if (d.yfprev) { await preview(page, Number(d.yfprev)); return; }
   if (d.yfshow) { const f = shown[Number(d.yfshow)]; if (f) await (await import('../app/native')).showInFolder(f.e.path); return; }
@@ -852,7 +862,7 @@ const wide = () => matchMedia('(min-width: 1100px)').matches;
 function markIcons(f: Filed): string {
   const m = marksOf(f), out: string[] = [];
   const one = (icon: string, label: string) => out.push(`<span class="yfmark" role="img" aria-label="${esc(label)}" title="${esc(label)}">${svg(icon, 'ico sm')}</span>`);
-  if (m & LOCKED) one(MARK_ICON.locked, t('Locked with a password'));
+  if (m & LOCKED) one(MARK_ICON.locked, m & DRM ? t('Protected by its publisher') : t('Locked with a password'));
   if (m & SIGNED) one(MARK_ICON.signed, t('Digitally signed'));
   if (m & FORM) one(MARK_ICON.form, t('Has form fields'));
   if (m & ATTACHED) one(MARK_ICON.attached, t('Has attached files'));
@@ -916,7 +926,7 @@ async function showInPane(page: HTMLElement, i: number) {
   page.querySelectorAll('.yftile.seen').forEach(x => x.classList.remove('seen'));
   page.querySelector(`[data-yftile="${i}"]`)?.classList.add('seen');
   pane.innerHTML = `<div class="yfpanehead"><div><b>${esc(f.e.name)}</b><small class="hint">${esc([catName(f.s.cat), aboutIt(f)].filter(Boolean).join(' · '))}</small></div>
-    ${OPENS.test(f.e.name) ? `<button class="primary press" data-yfopen="${i}">${esc(t('Open'))}</button>` : ''}
+    ${publisher(f) && elsewhere() ? `<button class="primary press" data-yfout="${i}">${esc(outLabel())}</button>` : OPENS.test(f.e.name) && !publisher(f) ? `<button class="primary press" data-yfopen="${i}">${esc(t('Open'))}</button>` : ''}
     <button class="iconbtn press" data-yfpanex aria-label="${esc(t('Close the preview'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
     <div class="yfpanebody"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div>`;
   const body = pane.querySelector<HTMLElement>('.yfpanebody')!;

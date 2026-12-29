@@ -20,6 +20,8 @@ import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
+import { readOnly } from './reader';
+import { refused, rightsOf } from '../core/rights';
 import { topLayer, wireLayers } from './layers';
 import { frontSheet, parkSheet, sheetTabs, showSheet } from './sheet-tabs';
 import { slideshowFrom, guardReload } from './reload';
@@ -443,6 +445,8 @@ export function mountShell(app: HTMLElement) {
   });
 
   onRefresh(parts => {
+    /* a file that may not be edited is read, whatever led to Edit or Draw (another tab picked there, a lesson, the Terminal) */
+    if (inEditor(state.workspace) && readOnly(state.activeDoc)) { state.workspace = 'home'; for (const p of ['chrome', 'workspace', 'doc'] as const) parts.add(p); }
     if (parts.has('chrome')) { renderChrome(app); viewChip(app); langChip(app); }
     if (parts.has('chrome') || parts.has('workspace') || parts.has('doc')) void import('./reader').then(m => m.apply());
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
@@ -595,7 +599,8 @@ function renderChrome(app: HTMLElement) {
       <button class="iconbtn" data-close-sheet="${x.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: x.name() }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join(''));
   if (again) strip.querySelector<HTMLElement>(again)?.focus();
   windowTitle();
-  app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
+  const only = !atStart && readOnly(state.activeDoc);
+  app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => { t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)); if (inEditor(t.dataset.ws as Workspace)) t.hidden = only; });
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
   /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
   if (rm) rm.hidden = !state.activeDoc;
@@ -768,6 +773,7 @@ async function readMode() {
   readDoc(id);
 }
 
+const inEditor = (ws: Workspace) => ws === 'edit' || ws === 'draw';
 async function goTo(next: Workspace) {
   keepTyping();
   const id = state.activeDoc, from = state.workspace;
@@ -775,5 +781,7 @@ async function goTo(next: Workspace) {
     const { commitDrawings } = await import('../draw/commit');
     await commitDrawings(id, 'editable', true);
   }
+  /* (pressed on the start screen, where both tabs show) */
+  if (id && inEditor(next) && readOnly(id)) { toast(refused('edit', rightsOf(id))); next = 'home'; }
   state.workspace = next; state.atStart = false; refresh('chrome', 'workspace', 'doc', 'search');
 }

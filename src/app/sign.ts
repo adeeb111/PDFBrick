@@ -3,6 +3,7 @@
 import { keepTyping } from './typing';
 import { toast, esc } from './dom';
 import { t } from '../i18n/i18n';
+import { may, refused, rightsOf } from '../core/rights';
 import { state, controller, refresh, renderer } from './state';
 import { drawings } from '../draw/store';
 import type { Brick } from '../draw/bricks';
@@ -40,6 +41,8 @@ function inView(page: number) {
 export function openSign() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open the PDF to sign first.')); return; }
+  /* (a drawn signature is a picture put on the page; signing with a certificate is filling in) */
+  if (!may(id, 'edit')) { toast(refused('edit', rightsOf(id)), 'bad'); return; }
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
@@ -127,7 +130,8 @@ export async function shareBytes(id: string): Promise<Uint8Array | null> {
   keepTyping();
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return null; }
   const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id);
-  return hid.length ? H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
+  const out = hid.length ? await H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
+  return (await import('./going-out')).goingOut(id, out);
 }
 export async function shareActive() {
   const id = state.activeDoc; if (!id) return;

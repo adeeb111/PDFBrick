@@ -3,11 +3,12 @@ import { ask } from '../app/form';
 import { controller } from '../app/state';
 import { toast } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
-import { drawings } from './store';
+import { besideRemarks, drawings } from './store';
 import { saveDrawingsOp, statesToKeep } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
-import { emptyPage, isEmpty, type DPage } from './model';
+import { emptyPage, isEmpty, normalizePage, type DPage } from './model';
+import { may, type What } from '../core/rights';
 import { isDeck } from '../office/hidden-slides';
 import type { Operation } from '../core/controller';
 
@@ -272,6 +273,19 @@ export async function bytesOnScreen(docId: string): Promise<Uint8Array> {
   return saveDrawingsOp(all, 'editable', await layoutPages(all), [], { slides: isDeck(docId) }).run(bytes, new AbortController().signal);
 }
 
+/** What putting the drawings in needs, in a document that may not be edited: highlights and notes can still be allowed,
+ *  and pages moved with the drawings on them change where those stand, not what they are. */
+async function needsFor(docId: string, all: Map<number, DPage>): Promise<What> {
+  const { readDrawings } = await import('./pdf'), had = await readDrawings(controller.current(docId).bytes);
+  const same = (what: (p?: DPage) => string) => [...new Set([...had.keys(), ...all.keys()])].every(i => what(had.get(i)) === what(all.get(i)));
+  if (same(besideRemarks)) return 'annotate';
+  /* (each drawn page is one the file has, on whichever page it now stands) */
+  const among = (what: (p?: DPage) => string) => { const left = [...had.values()].map(what).filter(Boolean); return [...all.values()].map(what).filter(Boolean).every(w => { const at = left.indexOf(w); if (at >= 0) left.splice(at, 1); return at >= 0; }); };
+  const whole = (p?: DPage) => (!p || isEmpty(p) ? '' : JSON.stringify(normalizePage(structuredClone(p))));
+  if (!may(docId, 'assemble') || !among(besideRemarks)) return 'edit';
+  return among(whole) ? 'assemble' : 'annotate';
+}
+
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
   // what is put in is this version; a change made while it is laid out stays unsaved
   const version = drawings.version(docId), all = new Map(drawings.allPages(docId));
@@ -289,7 +303,9 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     // the revision the drawings come back with is held from before the flatten runs (trimming happens as it lands)
     if (mode === 'flatten') base.keep = true;
     /* (a deck's speaker notes stay with it, off its slides) */
-    try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) })); }
+    const op = saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) });
+    if (!may(docId, 'edit') && mode === 'editable') op.needs = await needsFor(docId, all);
+    try { await controller.apply(docId, op); }
     catch (e) { if (mode === 'flatten') base.keep = kept; throw e; }
     if (mode === 'flatten') { watchUndo(); if (moved.get(before)?.docId === docId) moved.delete(before); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty });
       while (flattened.size > 40) { const k = flattened.keys().next().value as number; flattened.delete(k); lateDrawn.delete(k); }

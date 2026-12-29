@@ -12,6 +12,8 @@ import { currentProject } from '../project/project';
 import { t, tn, dateTime, locale } from '../i18n/i18n';
 import { harvest, columns, table, keyOf, sideBySide, currencyOf, type CollectSource, type Harvest, type Row, type Doubt } from '../inspect/collect';
 import { readNumber } from '../inspect/amount';
+import { insist } from '../core/controller';
+import { may } from '../core/rights';
 
 /* files added here (a spreadsheet or CSV read as it is; other kinds open as documents and are read from there) */
 const added: CollectSource[] = [];
@@ -44,6 +46,7 @@ const remember = (keys: string[]) => { try { localStorage.setItem(KEPT, JSON.str
 
 // ---------------------------------------------------------------- reading the files
 async function fromDocument(id: string): Promise<CollectSource> {
+  insist(id, 'copy');
   const name = controller.get(id).name;
   const frame = flowFrame(drawings.page(id, 0));
   if (frame) {
@@ -345,7 +348,7 @@ async function fillWithAi(src: CollectSource[], got: Harvest[], rows: Row[], pic
     const listed = new Set(got.find(h => h.id === s.id)?.lists.flatMap(l => l.keys) ?? []);
     const own = rows.find(r => r.file === s.id);
     return { s, want: own ? pick.filter(k => !own.values.has(k) && !listed.has(k)) : [], text: textOf(s) };
-  }).filter(x => x.want.length && x.text.trim());
+  }).filter(x => x.want.length && x.text.trim() && may(x.s.id, 'ai'));
   try {
     for (const { s, want, text } of todo) {
       toast(t('Asking the AI about {name} ({n} of {total})…', { name: s.name, n: ++done, total: todo.length }));

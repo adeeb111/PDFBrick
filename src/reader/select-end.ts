@@ -23,3 +23,9 @@ export function hookSelection(viewer: HTMLElement) {
 }
 document.addEventListener('selectionchange', moved);
 for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, () => setTimeout(clear, 0), true);
+/** Whether any words of a page are in what is selected, wherever the selection starts (Ctrl+A starts outside the page). */
+export function pageWordsSelected(): boolean {
+  const sel = getSelection(); if (!sel || sel.isCollapsed) return false;
+  const layers = [...document.querySelectorAll('.tlayer')];
+  return Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i)).some(r => layers.some(l => r.intersectsNode(l)));
+}

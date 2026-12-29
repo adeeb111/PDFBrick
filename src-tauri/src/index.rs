@@ -435,7 +435,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
             walk(&p, depth + 1, out, until);
         } else if ft.is_file() && ext_ok(&p) {
             if let Ok(m) = e.metadata() {
-                if m.len() <= MAX_BYTES && !hidden(&m) { out.push(found(&p, &m)); }
+                /* (one too large to read is listed all the same: the page keeps it by its name) */
+                if !hidden(&m) { out.push(found(&p, &m)); }
             }
         }
     }
@@ -453,7 +454,7 @@ pub async fn look_search_file(app: AppHandle, path: String) -> Result<Option<Pla
     crate::files::off_thread(move || Ok(allowed(&app, Path::new(&path)).and_then(|real| placed(&roots(&app), &real)))).await
 }
 fn placed(roots: &[PathBuf], real: &Path) -> Option<Placed> {
-    let m = std::fs::symlink_metadata(real).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES && !hidden(m) && ext_ok(real))?;
+    let m = std::fs::symlink_metadata(real).ok().filter(|m| m.is_file() && !hidden(m) && ext_ok(real))?;
     let folder = roots.iter().find(|r| r.canonicalize().is_ok_and(|r| real.starts_with(r)))?;
     let mut file = found(real, &m);
     if remote_drive(real) { file.cloud = true; }

@@ -8,6 +8,7 @@ import { toast, esc, replaceMenu } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
+import { may } from '../core/rights';
 import { cleanStyles } from '../draw/model';
 import type { DPage, HFSet, DNoteText, DComment, DSect, DStyle, DSource, PageFmt } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
@@ -264,6 +265,8 @@ export function newMenu(anchor: HTMLElement) {
     if (n === 'xls') void newSpreadsheet();
     if (n === 'make') { void (await import('./make-ui')).openMake(); return; }
     if (n === 'tpl') { (await import('./templates')).pickTemplate(); return; }
+    /* (Draw itself opens on the file in front, which may not allow it) */
+    if (n === 'draw' && state.activeDoc && !may(state.activeDoc, 'edit')) { void (await import('../workspaces/draw')).newBlankDrawing(); return; }
     if (n === 'draw') { state.workspace = 'draw'; refresh('chrome', 'workspace'); const b = document.querySelector<HTMLElement>('[data-blank]'); b?.click(); }
   });
 }

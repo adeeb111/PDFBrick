@@ -4,6 +4,7 @@
    ribbon buttons open Ask and start the action there. */
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
+import { may, refused, rightsOf } from '../core/rights';
 
 export type Action = 'write' | 'improve' | 'grammar' | 'summarize' | 'translate' | 'continue' | 'facts' | 'ask';
 export const ICONS: Record<Action, string> = {
@@ -92,6 +93,9 @@ const aimedAt = async (text: string) => { const { aimedAtAI } = await import('..
 /** The model's text for an action; null when the person chose not to send it, or it was stopped (`stop`, or a newer
  *  writing request). `short`: the model stopped at its limit. */
 export async function write(action: Action, spot: Spot | null, o: { lang?: string; ask?: string } = {}, stop?: AbortSignal): Promise<{ text: string; short: boolean } | { problem: string } | null> {
+  /* (the text comes from the file in front) */
+  const { state } = await import('../app/state');
+  if (spot && state.activeDoc && !may(state.activeDoc, 'ai')) return { problem: refused('ai', rightsOf(state.activeDoc)) };
   const { target, complete } = await import('./client');
   if (!target()) return { problem: 'Writing needs a model. Choose one at the top of Ask.' };
   const q = request(action, spot, o);

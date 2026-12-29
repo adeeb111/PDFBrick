@@ -11,7 +11,7 @@ import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
 import { pairReady } from '../pair/link';
-import { counterOpen, counterReady, openCounter } from '../counter/shop';
+import { counterOpen, counterReady, counterSet, openCounter } from '../counter/shop';
 import { t, tn, locale } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -162,7 +162,7 @@ export function mountStart(el: HTMLElement) {
         <button class="secondary press stfiles" data-files>${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}<span>${esc(t('Open Your files'))}</span><small class="stfn"></small></button>
         <button class="secondary press stfiles stpair" data-together>${svg('<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.5c0 5 6 4 6 9M18 7.5c0 5-6 4-6 9"/>')}<span>${esc(t('Workspaces'))}</span></button>
         ${pairReady() ? `<button class="secondary press stfiles stpair" data-pair>${svg('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>')}<span>${esc(t('From my phone'))}</span></button>` : ''}
-        ${counterReady() ? `<button class="secondary press stfiles stpair" data-counter>${svg('<path d="M7 9V3h10v6M7 17H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3M7 14h10v7H7z"/>')}<span>${esc(t('Print counter'))}</span><small class="stfn"></small></button>` : ''}
+        ${counterReady() ? `<button class="secondary press stfiles stpair" data-counter${counterSet() ? '' : ' hidden'}>${svg('<path d="M7 9V3h10v6M7 17H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3M7 14h10v7H7z"/>')}<span>${esc(t('Print counter'))}</span><small class="stfn"></small></button>` : ''}
       </section>
     </div>
     <footer class="stfoot dropzone"><span>${esc(t('Drop files anywhere to open them. Nothing leaves this computer.'))}</span>

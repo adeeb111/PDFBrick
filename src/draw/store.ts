@@ -1,6 +1,20 @@
 // Drawing state per document and page, with its own undo history. Each change is one undo step
 // (as in TopoDraw). Drawings reach the PDF only through the Document Controller when saved.
-import { emptyPage, normalizePage, type DPage } from './model';
+import { emptyPage, isEmpty, normalizePage, type DPage } from './model';
+import { insist } from '../core/controller';
+import { may } from '../core/rights';
+
+/** What is on a page beside highlights and notes, as text ('' for nothing): in a file that may not be edited those two
+ *  can still be allowed. */
+export function besideRemarks(p?: DPage): string {
+  const q = normalizePage(structuredClone(p ?? emptyPage()));
+  q.notes = []; q.ink = q.ink.filter(k => k.kind !== 'hl');
+  return isEmpty(q) ? '' : JSON.stringify(q);
+}
+/** Stops a change the document does not allow before it is made: left in, the file could not be saved any more. */
+function allowed(docId: string, before: DPage | undefined, after: DPage) {
+  if (!may(docId, 'edit')) insist(docId, besideRemarks(before) === besideRemarks(after) ? 'annotate' : 'edit');
+}
 
 interface DocDrawings { /** how many of the undo steps were made before the pages were last moved */ floor?: number; /** counts the new changes, not undo and redo */ fresh?: number; pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean; states: DrawState[];
   /** Counts the changes, so marking saved can be limited to the version that was written. */
@@ -105,6 +119,7 @@ export class DrawStore {
   /** Applies one change as one undo step. */
   change(docId: string, index: number, fn: (p: DPage) => void) {
     const d = this.doc(docId);
+    if (!may(docId, 'edit')) { const p = normalizePage(structuredClone(d.pages.get(index) ?? emptyPage())); fn(p); allowed(docId, d.pages.get(index), p); }
     this.newStep(d);
     d.undo.push(this.snapPage(d, index));
     this.trimUndo(d);
@@ -119,6 +134,7 @@ export class DrawStore {
   /** Changes several pages as one undo step (Line up on a deck, rehearsed times). */
   changeMany(docId: string, indexes: number[], fn: (p: DPage, index: number) => void) {
     if (!indexes.length) return;
+    insist(docId, 'edit');
     const d = this.doc(docId);
     this.newStep(d); d.undo.push(this.snapshot(d)); this.trimUndo(d);
     d.redo = []; d.wasDirty = d.dirty;

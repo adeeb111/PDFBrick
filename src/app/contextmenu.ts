@@ -7,6 +7,7 @@ import { hooks } from './hooks';
 import { placeItems } from './menus';
 import { onLinux } from '../core/system';
 import { t } from '../i18n/i18n';
+import { may } from '../core/rights';
 
 export interface Item { label: string; keys?: string; off?: boolean; /** a line above it */ rule?: boolean; run: () => void | Promise<void> }
 let menu: HTMLElement | null = null;
@@ -84,9 +85,10 @@ function items(target: HTMLElement): Item[] {
   }
   const page = target.closest<HTMLElement>('.viewer:not(.editstage) .page');
   if (page) {
-    copy();
+    const copies = !state.activeDoc || may(state.activeDoc, 'copy');
+    if (copies) copy();
     more(target, out);
-    out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
+    if (copies) out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
     out.push({ label: t('Select all text on this page'), off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
     if ('__TAURI_INTERNALS__' in window && state.activeDoc) {
       const id = state.activeDoc;

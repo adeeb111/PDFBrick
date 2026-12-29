@@ -2276,7 +2276,7 @@ pub(crate) fn question(app: &tauri::AppHandle, text: impl Into<String>) -> tauri
 
 /// A path as Windows' own dialogs and Explorer take it: they ignore one written "\\?\C:\Work" (how files opened from Explorer
 /// come), and showed C:\ instead of the file's folder.
-fn dialog_dir(dir: &str) -> PathBuf {
+pub(crate) fn dialog_dir(dir: &str) -> PathBuf {
     match dir.strip_prefix(r"\\?\") {
         Some(rest) if rest.to_lowercase().starts_with(r"unc\") => PathBuf::from(format!(r"\\{}", &rest[4..])),
         Some(rest) => PathBuf::from(rest),

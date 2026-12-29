@@ -4,6 +4,7 @@
 import { renderer } from '../app/state';
 import { t, tn } from '../i18n/i18n';
 import { runReader } from './run-reader';
+import { refusedOf } from '../core/pdf-rights';
 import { VIDEOS, VIDEO_MOST, videoStills, clock } from './video';
 import { DATA, PICTURES, odpMarkdown, dataMarkdown, plainPicture, neverText, isText, leftSaid } from './to-markdown-more';
 import { Pics, without, linked, inStyle, mark, type MdPic, type PicStyle } from './md-pictures';
@@ -93,6 +94,7 @@ export function zeros(words: { s: string; y: number; h: number }[]) {
 /** `pages`: each page's text by itself too, for stills of a video, where a few scraps are never words. */
 async function pdf(f: In, step: (s: string) => void, pages?: string[], stop?: AbortSignal): Promise<Md> {
   const [{ extract, unseenSaid }, { toMarkdown }, { withoutLocks }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('../app/unlock')]);
+  const no = await refusedOf(f.bytes, 'copy'); if (no) throw new Error(no);
   const open = await withoutLocks(f.bytes); if (open === null) throw new Error(t('it needs a password: open it in PDFBrick and save it without one'));
   const page = (i: number, n: number) => { if (stop?.aborted) throw new Error(t('Stopped.')); step(n > 1 ? `${t('Reading {name}…', { name: f.name })} ${i + 1}/${n}` : t('Reading {name}…', { name: f.name })); };
   const pics = new Pics(); let bytes = open ?? f.bytes; const o = { pictures: true, pageImages: false, seen: true, page }, notes: string[] = [];

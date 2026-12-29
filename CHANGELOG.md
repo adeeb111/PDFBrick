@@ -17,6 +17,13 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Phone to PC: any file by a code on the screen, allowed on the PC. A print counter for shops
 - Mermaid colours on the page in Draw and in PowerPoint, Visio and draw.io files; sequence diagrams and groups in Visual notes
 - Phone: new Home, Write, Slides, Sheets and Scan
+- A Protect tab: Password, Certificates, Sign, Redact, Clean copy and For people
+- PDFs locked for people's certificates (Adobe.PubSec) open with the person's own .p12 or .pfx file, and can be made
+  (AES-256, RSA certificates). Elliptic-curve certificates are not supported yet
+- What a PDF's author does not allow (printing, copying, editing, comments, forms, pages) is kept to in the window, the
+  Terminal, the command line and for AI. The password that changes its permissions lifts it. Reading always works
+- Protect for people (experimental): a copy that chosen people or groups open, until a day, with the reader's name on the
+  pages, and access that can be taken away. It needs a rights server of your own. The document never goes to the server
 
 ### Fixed
 - Damaged JPEGs are shown past the damage, in PDFs too
@@ -27,6 +34,9 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - The names of the main tabs stay on one line in a narrow window and on a phone
 - Ask: a question about the invoice on screen is answered from it. With folders indexed, the open file was left out, and
   the total of another invoice could be given
+- A PDF under a publisher's DRM is said to be protected, and by which system. It could be called damaged. Open in Acrobat
+  is offered when Acrobat is on the PC, and otherwise another app
+- Your files lists PDFs PDFBrick cannot read, and files over 100 MB, by name. They were left out
 
 ## 1.3.0 (December 2026)
 

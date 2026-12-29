@@ -5,6 +5,10 @@
 // Exit codes: 0 done, 1 a file could not be done (the others still are), 2 the command line was wrong.
 import { controller } from './state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
+import { pdfRights, refusedOf } from '../core/pdf-rights';
+import { may, setRights, type What } from '../core/rights';
+import { insist } from '../core/controller';
+import { readsOut } from '../tools/allowed';
 
 export interface CliJob {
   /** 'run' a tool, list the 'tools', show a tool's settings ('help'), 'check' files against conditions,
@@ -66,6 +70,12 @@ export async function opened(f: File, warn: (s: string) => void): Promise<File> 
   warn(lockedSaid(f.name));
   return { name: f.name, bytes };
 }
+/** Opens a file for a tool, with what its author allows (`given`: the file as it was, before its locks were left off). */
+async function openFor(name: string, bytes: Uint8Array, given: Uint8Array): Promise<string> {
+  const id = await controller.open(name, bytes);
+  if (bytes !== given) setRights(id, await pdfRights(given));
+  return id;
+}
 /** The tool named exactly: its id, or its name. A near miss is said, never run (a script must not run another tool). */
 export function toolNamed(name: string) {
   const def = toolById(name) ?? TOOLS.find(t => t.load && t.label.toLowerCase() === name.toLowerCase());
@@ -102,6 +112,8 @@ export function wrongEnding(made: File, outName: string | null | undefined): str
 
 export async function runCli(job: CliJob) {
   let out = '', err = '', code = 0;
+  /* what a file must allow for its words to be given out here */
+  const reads: What[] = job.forAi ? ['copy', 'ai'] : ['copy'];
   const say = (s: string) => { out += `${s}\n`; }, warn = (s: string) => { err += `${s}\n`; };
   const fail = () => { code = Math.max(code, 1); };
   const write = (f: { name: string; bytes: Uint8Array }, i: number) => invoke<string>('cli_output', f.bytes, { 'x-name': encodeURIComponent(fileName(f.name)), 'x-index': String(i) });
@@ -153,10 +165,12 @@ export async function runCli(job: CliJob) {
         try {
           const f = await read('in', i, job.inputs[i]);
           if (want.find) {
+            const no = isPdf(f.bytes) ? await refusedOf(f.bytes, ...reads) : ''; if (no) throw new Error(no);
             const r = await R.findWords(f, want.find, undefined, job.inputs.length > 1 ? 15_000 : 150_000, hidden);
             if (json) await tell(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
             if (!isPdf(f.bytes)) throw new Error(/\.(docx?|xlsx?|xlsm|pptx?)$/i.test(f.name) ? `not a PDF: ${job.forAi ? 'read_office' : 'pdfbrick office read'} reads Word, Excel and PowerPoint files` : `not a PDF. For words in a text file, ${job.forAi ? 'use search_files' : 'use pdfbrick read --find WORDS'}`);
+            const no = await refusedOf(f.bytes, ...reads); if (no) throw new Error(no);
             const locks: string[] = [], plain = await opened(f, s => locks.push(s)), r = await R.readPages(plain, want);
             for (const s of locks) if (job.forAi) say(`PDFBrick-note: ${s}`); else if (!json) warn(s);
             if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(plain.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
@@ -200,12 +214,13 @@ export async function runCli(job: CliJob) {
       if (job.mode === 'help' && job.flags.includes('--json')) {
         /* as data, read from the file given (what a form asks for, say) */
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
-        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await U.samplePdf() } : null;
+        let raw: Uint8Array | undefined;
+        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (raw = x.bytes, TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await U.samplePdf() } : null;
         const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
-        const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
+        const id = f && !asFile ? await openFor(f.name, f.bytes, raw ?? f.bytes) : null;
         const withs = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
         const settings = (await U.settingsOf(def.id, id, asFile ? [f, ...withs] : withs)).flatMap(x => U.schemaOf(x, !job.inputs.length));
-        const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
+        const fields = def.id === 'form-data' && f && job.inputs.length && !await refusedOf(raw ?? f.bytes, ...reads) ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
         say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
@@ -214,8 +229,8 @@ export async function runCli(job: CliJob) {
           // the settings are found by starting the tool on a file: the one given, or a small sample
           let id: string | null = null;
           if (def.needsDocument) {
-            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await U.samplePdf() };
-            id = await controller.open(f.name, f.bytes);
+            const g = job.inputs.length ? await read('in', 0, job.inputs[0]) : { name: 'blank.pdf', bytes: await U.samplePdf() }, f = await opened(g, warn);
+            id = await openFor(f.name, f.bytes, g.bytes);
             if (job.inputs.length > 1) say(`  (the settings were read from ${job.inputs[0]}; the other files are not used for --help)`);
           }
           try {
@@ -262,9 +277,10 @@ export async function runCli(job: CliJob) {
               const f = t.bytes ? { name: t.name, bytes: t.bytes } : await read('in', t.index, t.name);
               if (!isPdf(f.bytes)) throw new Error(`${t.name} is not a PDF`);
               const plain = await opened(f, s => { if (json) warned.push(s); else warn(s); });
-              id = await controller.open(plain.name, plain.bytes);
+              id = await openFor(plain.name, plain.bytes, f.bytes);
               given = f.bytes; locked = plain !== f;
             }
+            if (id && job.forAi && readsOut(def.id)) insist(id, 'ai');
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed; done = !r.failed;
             /* (a form that did not take an answer: what those fields take, so that the next call can give it) */
@@ -274,7 +290,9 @@ export async function runCli(job: CliJob) {
             if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(locked && id ? controller.current(id).bytes : given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
             if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
-            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, /* (a locked file goes out as its working copy, as the window saves it) */ bytes: r.changed || locked || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
+            /* (nor is one whose author limits it handed back without those limits) */
+            const copyOut = locked && !!id && may(id, 'edit');
+            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, /* (a locked file goes out as its working copy, as the window saves it) */ bytes: r.changed || copyOut || !given ? await (await import('./going-out')).goingOut(id, controller.current(id).bytes) : given } : null, r.changed, r.failed, !!job.outFile);
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
@@ -284,7 +302,7 @@ export async function runCli(job: CliJob) {
             try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
             /* (the files that were written are named even when a later one could not be) */
             finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }
-            if (unchanged && !locked && !json) say('the file did not change; it was written unchanged');
+            if (unchanged && !copyOut && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
             if (inOrder && id && ok) flags.set(first, String(Number(flags.get(first) ?? 1) + controller.current(id).pageCount));

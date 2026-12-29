@@ -68,6 +68,12 @@ export async function modelAnswer(question: string, src: Sources, summary = fals
   if (front && !sums && (own || /\b(this|it|here|open)\b/i.test(question)) && !found.some(p => p.path === front.path)) {
     found = [...near(front.units, src.here!.current).map(u => ({ path: front.path, name: front.name, modified: front.modified, where: u.where, page: u.page, text: u.text.slice(0, 2500), score: 0 })), ...found].slice(0, n + 4) as typeof found;
   }
+  /* nor does a file whose author does not let an AI read it (one in your folders: read as it is on disk now) */
+  if (src.read) {
+    const { refusedOf } = await import('../core/pdf-rights'), shut = new Map<string, boolean>();
+    for (const p of found) if (!shut.has(p.path)) shut.set(p.path, /\.pdf$/i.test(p.path) && !/^(open|tab|pack|pin):/.test(p.path) && !!await src.read(p.path).then(b => refusedOf(b, 'ai'), () => ''));
+    found = found.filter(p => !shut.get(p.path));
+  }
   /* text a reader cannot see, and lines written to an AI tool, never reach a model */
   const clean = found.map(p => ({ ...p, text: p.text.split(/(?<=[.!?])\s+|\n+/).filter(x => !aimedAtAI(x)).join('\n').trim() })).filter(p => p.text);
   const flags = await hiddenIn(clean, src.read, src.attached);

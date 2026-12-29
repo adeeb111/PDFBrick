@@ -3187,6 +3187,7 @@ img.devico, img.myic { object-fit: contain; }
 .stfiles .stfn { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stfiles .stfn:empty { display: none; }
 .stfiles { position: relative; }
+.stfiles[hidden] { display: none; }
 .stfiles.stdot::after { content: ''; position: absolute; top: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .yfhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .yfhead h2 { margin: 0; font-size: 20px; display: inline-flex; align-items: center; gap: 6px; }
@@ -4106,6 +4107,14 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .visitopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0; } .visitopts + .visitrow { border-top: 1px solid var(--line); } .visitopt { min-height: 62px; border: 0; border-radius: 12px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; } .visitopt[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); } .visitsum { display: flex; align-items: baseline; justify-content: space-between; color: var(--muted); } .visitsum b { color: var(--text); font-size: 34px; letter-spacing: -.02em; }
 .visitno { text-align: center; } .visitno h1 { margin: 0; font-size: 19px; color: var(--muted); } .visitno output { display: block; font-size: 120px; line-height: 1.1; font-weight: 700; letter-spacing: -.04em; } .visitno p { margin: 4px 0 0; font-size: 19px; font-weight: 600; } .visitpay { width: 220px; max-height: 300px; margin: 0 auto; object-fit: contain; border-radius: 12px; background: #fff; }
 /* Workspaces: versions of a document, and copies brought together (src/together) */
+.tgt-first h2 { margin: 12px 0 0; font-size: 26px; } .tgt-first > div:last-child, .tgt-start { display: flex; justify-content: center; } .tgt-first h2 { text-align: center; }
+.tgt-pic { display: flex; align-items: center; justify-content: center; padding: 26px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); } .tgt-pic > div { display: flex; flex-direction: column; gap: 12px; }
+.tgt-pic span { min-height: 40px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); font-weight: 500; text-align: center; } .tgt-pic .end { border-color: var(--accent); }
+.tgt-way { flex: none; color: var(--muted); } [dir=rtl] .tgt-way { transform: scaleX(-1); }
+.tgt-first ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; } .tgt-first li { display: flex; flex-direction: column; gap: 6px; } .tgt-first li span { color: var(--muted); line-height: 1.5; }
+.tgt-first li i { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; font-style: normal; font-weight: 600; font-size: 14px; }
+@media (max-width: 760px) { .tgt-pic { display: none; } .tgt-first ol { grid-template-columns: minmax(0, 1fr); } }
+.counter .ctr-back { width: auto; margin: 0; padding: 8px 10px; } [dir=rtl] .ctr-back svg { transform: scaleX(-1); }
 .tgt { z-index: 70; } .tgt .tgt-back { padding: 8px 10px; } .tgt button { width: auto; margin: 0; } .tgt-page { width: min(760px, 100%); box-sizing: border-box; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 20px; }
 .tgt-list, .tgt-docs, .tgt-tree ol { list-style: none; margin: 0; padding: 0; } .tgt-list { display: flex; flex-direction: column; gap: 10px; } .tgt-list li { display: flex; gap: 8px; align-items: stretch; } .tgt-list .tgt-x { padding: 0 12px; }
 .tgt .tgt-space, .tgt-docs button { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; } .tgt-space span, .tgt-docs span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .tgt-space b, .tgt-docs b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tgt small { color: var(--muted); font-size: 13px; }

@@ -12,6 +12,8 @@ import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { fromDesktop, isTauri } from './native';
 import { onLinux } from '../core/system';
+import { counterReady, openCounter } from '../counter/shop';
+import { may, refused, rightsOf } from '../core/rights';
 import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, textOver, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter, PaperPlan } from '../print/native';
@@ -50,13 +52,17 @@ export async function snapshot(id: string): Promise<Uint8Array> {
 export async function printActive() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open a file to print it.')); return; }
+  if (!may(id, 'print')) { toast(refused('print', rightsOf(id)), 'bad'); return; }
   if (document.querySelector('.printdlg')) return;
   if (busy) { toast(t('Print Studio is opening…')); return; }
   /* the file's own tests first: a failing one stops it unless the person says to print anyway */
   if (!(await (await import('./doc-tests')).mayPublish(id, 'print'))) return;
   busy = true;
   try {
-    const bytes = await snapshot(id);
+    let bytes = await snapshot(id);
+    /* (a rights server can ask for the reader's name on what is printed, as on the screen) */
+    const mark = rightsOf(id).mark;
+    if (mark) bytes = await (await import('../tools/edit/watermark')).applyWatermark(bytes, { text: [mark, new Date().toLocaleDateString()].join('  '), layout: 'tile', size: 24, opacity: 22, color: '#808080' }, null);
     const pc = await import('../core/page-color');
     const { PDFDocument } = await import('pdf-lib');
     const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
@@ -251,6 +257,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     <div class="row pfoot">
       <select name="preset" aria-label="${esc(t('Saved settings'))}"><option value="">${t('Saved settings…')}</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">${t('Save these settings…')}</option><option value="-">${t('Delete saved settings…')}</option></select>
       ${native ? `<button type="button" class="secondary press" data-queue>${t('Queue')}</button>` : ''}
+      ${counterReady() ? `<button type="button" class="secondary press" data-counter>${t('Print counter')}</button>` : ''}
       <span class="grow"></span>
       <button type="button" class="secondary press" data-save>${t('Save as PDF')}</button>
       <button type="button" class="secondary press" data-x>${t('Cancel')}</button><button type="button" class="primary press" data-go>${t('Print')}</button>
@@ -775,6 +782,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const keys = (e: KeyboardEvent) => { if (studioEscape(e)) { e.preventDefault(); done(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]').addEventListener('click', done);
+  wrap.querySelector('[data-counter]')?.addEventListener('click', () => { done(); void openCounter(); });
   wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
   const stem = job.name.replace(/\.pdf$/i, '');
   $('[data-save]').addEventListener('click', async () => {
@@ -783,7 +791,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const b = $('[data-save]') as HTMLButtonElement; b.disabled = true;
     try {
       // part of a page: the saved copy holds only what shows, so nothing outside the part can be copied out of it
-      const pdf = o.area ? await picturesOnly(await fullPdf()) : await fullPdf(), name = `${stem} (print layout).pdf`;
+      /* (it keeps the limits its author set, as Save does) */
+      const pdf = await (await import('./going-out')).goingOut(job.id, o.area ? await picturesOnly(await fullPdf()) : await fullPdf()), name = `${stem} (print layout).pdf`;
       if (isTauri()) { const { saveAsPath } = await import('./native'); const p = await saveAsPath(name, pdf); if (p) toast(t('Print layout saved.')); }
       else { download(name, pdf); toast(t('Print layout saved.')); }
     } catch (e) { toast(t('Not saved: {error}', { error: (e as Error).message }), 'bad'); }

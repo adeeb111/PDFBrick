@@ -1,11 +1,15 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
+import { rightsOf } from '../../core/rights';
+import { limited } from '../../app/going-out';
 import { t, currentLang } from '../../i18n/i18n';
 
 /** Signs with a certificate file (.p12 / .pfx). The signature is added as an update to the file, so earlier
  *  signatures stay valid. Offline: the certificate and its password never leave this computer. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
+  /* (its limits are put back when it is saved, which writes the file anew after it was signed) */
+  if (rightsOf(id).source === 'pdf' && limited(rightsOf(id))) { ctx.toast(t('The author of this PDF limits what may be done with it. PDFBrick keeps those limits when it saves, and that would break your signature, so it cannot sign this file yet.'), 'bad'); return; }
   const [file] = await ctx.pickFiles('.p12,.pfx,application/x-pkcs12', false);
   if (!file) return;
   const v = await ctx.form(t('Sign with {name}', { name: file.name }), [

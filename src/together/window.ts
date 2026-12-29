@@ -53,11 +53,22 @@ const top = (h: string, buttons: string, small = '') => `<header class="ctr-top"
 const press = (k: string, l: string, first = false, more = '') => `<button class="${first ? 'primary' : 'secondary'} press" data-t="${k}"${more}>${l}</button>`;
 function put(h: string) { if (!el) return; el.innerHTML = h; el.scrollTop = 0; /* (with no title, while it waits, the window itself: Escape is heard only inside it) */ (el.querySelector<HTMLElement>('h1') ?? el).focus(); }
 
+const NEW = (folders: boolean) => press('new', esc(folders ? t('Choose a folder') : t('New workspace')), true);
+/** What a workspace is, for someone who opens it the first time: a picture, three steps, and the button to begin. */
+function first(folders: boolean): string {
+  const way = (d: string) => `<svg class="tgt-way" aria-hidden="true" width="56" height="96" viewBox="0 0 56 96" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>`;
+  const step = (n: number, h: string, p: string) => `<li><i aria-hidden="true">${n}</i><b>${esc(h)}</b><span>${esc(p)}</span></li>`;
+  return `<div class="tgt-page tgt-first"><h2>${esc(t('Work on a document together and keep every version'))}</h2>
+    <div class="tgt-pic"><span>${esc(t('Your document'))}</span>${way('<path d="M0 48c28 0 28-26 56-26M0 48c28 0 28 26 56 26"/>')}<div><span>${esc(t('Your changes'))}</span><span>${esc(t('Their changes'))}</span></div>${way('<path d="M0 22c28 0 28 26 56 26M0 74c28 0 28-26 56-26"/>')}<span class="end">${esc(t('One new version'))}</span></div>
+    <ol>${folders ? step(1, t('Choose a folder'), t('Any folder on this computer. Pick a shared one to work with others.')) : step(1, t('New workspace'), t('Here it is kept in this browser, on this device only.'))}${step(2, t('Add a document'), t('A PDF, a Word file or any other file. Anyone can change a copy.'))}${step(3, t('Bring the copies together'), t('PDFBrick joins the changes and asks you where two of them differ.'))}</ol>
+    <div>${NEW(folders)}</div></div>`;
+}
+
 async function list() {
   ws = null; merge = null; shown = ''; const my = ++turn, S = store(), all = await S.list(); if (!el || my !== turn) return;
-  put(`${top(waiting ? t('Send {name} to a workspace', { name: waiting.name }) : t('Workspaces'), press('new', esc(S.folders ? t('Choose a folder') : t('New workspace')), true))}
-    <div class="tgt-page"><p class="ctr-lead">${esc(t('Every version is kept. Send copies back from anywhere, and bring them together here.'))} ${esc(S.folders ? (onLinux() ? t('Put it on a shared drive to work with others.') : t('A workspace is a folder: put it in OneDrive or on a shared drive to work with others.')) : t('Here it is kept in this browser, on this device only.'))}</p>
-    ${all.length ? `<ul class="tgt-list">${all.map((s, i) => `<li><button class="tgt-space press" data-t="open" data-n="${i}">${I.folder}<span><b dir="auto">${esc(s.name)}</b><small data-about="${i}"></small></span></button><button class="secondary press tgt-x" data-t="forget" data-n="${i}" aria-label="${esc(t('Remove {name} from the list', { name: s.name }))}">${svg('<path d="m6 6 12 12M18 6 6 18"/>')}</button></li>`).join('')}</ul>` : `<p class="ctr-none">${esc(t('No workspace yet.'))}</p>`}</div>`);
+  put(`${top(waiting ? t('Send {name} to a workspace', { name: waiting.name }) : t('Workspaces'), all.length ? NEW(S.folders) : '')}
+    ${all.length ? `<div class="tgt-page"><p class="ctr-lead">${esc(t('Every version is kept. Send copies back from anywhere, and bring them together here.'))} ${esc(S.folders ? (onLinux() ? t('Put it on a shared drive to work with others.') : t('A workspace is a folder: put it in OneDrive or on a shared drive to work with others.')) : t('Here it is kept in this browser, on this device only.'))}</p>
+    <ul class="tgt-list">${all.map((s, i) => `<li><button class="tgt-space press" data-t="open" data-n="${i}">${I.folder}<span><b dir="auto">${esc(s.name)}</b><small data-about="${i}"></small></span></button><button class="secondary press tgt-x" data-t="forget" data-n="${i}" aria-label="${esc(t('Remove {name} from the list', { name: s.name }))}">${svg('<path d="m6 6 12 12M18 6 6 18"/>')}</button></li>`).join('')}</ul></div>` : first(S.folders)}`);
   /* (a folder on a drive that is away is said on its own line, the others are read all the same) */
   await Promise.all(all.map(async (s, i) => {
     let w = ''; try { const d = (await new Workspace(s, S).load()).docs, n = d.filter(x => x.ends.length > 1).length; w = d.length ? tn(d.length, '{n} document', '{n} documents') + (n ? `, ${tn(n, '{n} to bring together', '{n} to bring together')}` : '') : t('Empty'); } catch (e) { w = why(e); }
@@ -74,9 +85,9 @@ const title = (s: string) => s.replace(/\.[a-z0-9]{1,8}$/i, '');
 function draw() {
   if (!ws || !el) return; if (merge) return drawMerge();
   const S = store(), d = ws.doc(shown) ?? ws.docs[0]; shown = d?.id ?? '';
-  put(`${top(ws.space.name, (ws.space.path ? press('folder', esc(t('Show the folder'))) : '') + press('look', esc(t('Look again'))) + press('add', esc(t('Add a file')), true))}
+  put(`${top(ws.space.name, (ws.space.path ? press('folder', esc(t('Show the folder'))) : '') + press('look', esc(t('Look again'))) + (ws.docs.length ? press('add', esc(t('Add a file')), true) : ''))}
     ${ws.docs.length ? `<div class="tgt-two"><nav aria-label="${esc(t('Documents'))}"><ul class="tgt-docs">${ws.docs.map(x => `<li><button class="press" data-t="doc" data-id="${x.id}"${x.id === shown ? ' aria-current="true"' : ''}><i>${esc(kind(x))}</i><span><b dir="auto">${esc(title(x.title))}</b><small>${esc(x.ends.length > 1 ? tn(x.ends.length, '{n} copy to bring together', '{n} copies to bring together') : when(x.versions[x.versions.length - 1].at))}</small></span></button></li>`).join('')}</ul></nav><main>${history(d!)}</main></div>`
-    : `<div class="tgt-page"><p class="ctr-none">${esc(t('Add a PDF, a Word file or any other file. Then work on it anywhere and send it back.'))}</p></div>`}`);
+    : `<div class="tgt-page"><p class="ctr-none">${esc(t('Add a PDF, a Word file or any other file. Then work on it anywhere and send it back.'))}</p><div class="tgt-start">${press('add', esc(t('Add a file')), true)}</div></div>`}`);
   if (!S.folders) el.querySelector('[data-t="look"]')?.remove();
 }
 const HOW: Record<Version['how'], () => string> = { new: () => t('Put in'), sent: () => t('Copy sent'), merged: () => t('Brought together'), back: () => t('Went back') };

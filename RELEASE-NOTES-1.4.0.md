@@ -27,9 +27,14 @@ open it. It needs a Linux from 2022 or newer (glibc 2.35), and FUSE, which most 
   also `pdfbrick --markdown FILE` in a terminal
 - **Workspaces:** every version of a document is kept in a folder, and changed copies are brought together
 - **Phone to PC:** scan a code and send any file, with nothing installed on the phone. The PC asks before it takes it
-- **Print counter:** customers of a shop send a file from their phone and collect the print
+- **Print counter:** customers of a shop send a file from their phone and collect the print. The button is in Print
 - **Diagrams:** Mermaid colours stay on the page in Draw and in PowerPoint, Visio and draw.io files. Visual notes draw
   sequence diagrams and groups
+- **Protect tab:** passwords, certificates, signing, redacting and clean copies in one place
+- **Certificates:** a PDF locked for your certificate opens with your .p12 or .pfx file. You can lock one for other people
+  too, without a password to share
+- **Protect for people (experimental):** choose who can open a PDF and until when, and take access away later. It needs a
+  small rights server of your own; the document itself never goes there
 - **On the phone:** a new Home, Write, Slides, Sheets and Scan
 
 ## Fixed
@@ -39,10 +44,17 @@ open it. It needs a Linux from 2022 or newer (glibc 2.35), and FUSE, which most 
 - The Open window lists TIFF pictures, OpenDocument slides, and text and code files
 - A workflow where a file failed stays in front with the reason
 - Damaged JPEGs are shown past the damage, in PDFs too
+- A PDF under a publisher's DRM is no longer called damaged. PDFBrick names the protection, lists
+  the file in Your files and offers Acrobat or another app
+- If a PDF's author does not allow editing, copying or printing, PDFBrick keeps to that. Reading still works
 - Sheets and Notes follow a change of language at once
 
 ## Known
 - While PDFBrick reads new files into Your files, Ask can take 15 seconds and miss some of them
 - Linux was tried with a virtual printer only, and not yet on a real Raspberry Pi
+- Protect for people has not been checked by an outside security reviewer yet. Do not rely on it for secrets
+- Certificates with elliptic-curve keys do not open or lock PDFs yet
+- A PDF whose author limits what may be done with it cannot be signed with a certificate yet
+- Nothing can stop a person who may read a page from photographing it
 - Some very new or damaged photos do not open. PDFBrick says so
 - A computer without a password store (some Raspberry Pi systems) keeps an AI key only until PDFBrick closes

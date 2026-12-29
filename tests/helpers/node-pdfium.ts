@@ -19,9 +19,9 @@ function engine(): Promise<E> {
 /** What Rebuild and the scan tools ask of the app's Renderer, on a real engine. */
 export function nodeRenderer() {
   return {
-    async withDoc<T>(bytes: Uint8Array, fn: (e: never, doc: PdfDocumentObject) => Promise<T>): Promise<T> {
+    async withDoc<T>(bytes: Uint8Array, fn: (e: never, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
       const e = await engine();
-      const doc = await e.openDocumentBuffer({ id: `t-${Math.random()}`, content: bytes.slice().buffer }).toPromise();
+      const doc = await e.openDocumentBuffer({ id: `t-${Math.random()}`, content: bytes.slice().buffer }, password === undefined ? undefined : { password }).toPromise();
       try { return await fn(e as never, doc); } finally { await e.closeDocument(doc).toPromise().catch(() => {}); }
     },
     async pixels(e: E, doc: PdfDocumentObject, index: number, scale: number) {

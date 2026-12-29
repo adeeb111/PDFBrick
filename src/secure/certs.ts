@@ -208,7 +208,16 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
 /** A signing identity from a .p12 or .pfx file. */
 export interface Identity { key: forge.pki.rsa.PrivateKey; cert: forge.pki.Certificate; chain: forge.pki.Certificate[]; info: Cert }
 
-export function readIdentity(p12: Uint8Array, password: string): Identity {
+/** Whether a certificate's own words let its key do this (0x80: sign, 0x20: open documents); one that says nothing may do both. */
+export function mayUse(cert: Cert, bits: number): boolean {
+  const use = /\x06\x03\x55\x1d\x0f(?:\x01\x01\xff)?\x04[\x04\x05]\x03[\x02\x03][\0-\x07]([\0-\xff])/.exec(bin(cert.tbs));
+  return !use || !!(use[1].charCodeAt(0) & bits);
+}
+
+/** The one to sign with. */
+export function readIdentity(p12: Uint8Array, password: string): Identity { const all = readIdentities(p12, password); return all.find(i => mayUse(i.info, 0xc0)) ?? all[0]; }
+/** Every key in the file with its certificate: some hold one for signing and another for opening documents. */
+export function readIdentities(p12: Uint8Array, password: string): Identity[] {
   let parsed: forge.pkcs12.Pkcs12Pfx;
   try { parsed = forge.pkcs12.pkcs12FromAsn1(asn1.fromDer(bin(p12)), false, password); }
   catch (e) {
@@ -218,19 +227,23 @@ export function readIdentity(p12: Uint8Array, password: string): Identity {
   }
   const keyBags = [...(parsed.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] ?? []), ...(parsed.getBags({ bagType: forge.pki.oids.keyBag })[forge.pki.oids.keyBag] ?? [])];
   const certBags = parsed.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] ?? [];
-  const key = keyBags.find(b => b.key)?.key as forge.pki.rsa.PrivateKey | undefined;
-  if (!key) {
+  const keys = keyBags.map(b => b.key).filter(Boolean) as forge.pki.rsa.PrivateKey[];
+  if (!keys.length) {
     // forge reads RSA keys only: an elliptic-curve key comes back without one
     if (keyBags.length || certBags.some(b => !b.cert)) throw new Error(t('This certificate uses an elliptic-curve key. PDFBrick can sign with RSA certificates for now (it can check both kinds)'));
     throw new Error(t('There is no private key in this file, so it cannot sign'));
   }
   const certs = certBags.map(b => b.cert).filter((c): c is forge.pki.Certificate => !!c);
-  const pub = forge.pki.setRsaPublicKey(key.n, key.e);
-  const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(pub.n));
   if (!certs.length) throw new Error(t('There is no certificate in this file'));
   /* (signed with another key's certificate, every signature would be found false) */
-  if (!cert) throw new Error(t('The certificate in this file does not belong to its private key, so it cannot sign'));
-  return { key, cert, chain: certs.filter(c => c !== cert), info: readCert(bytes(asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes())) };
+  const ids = keys.flatMap(key => {
+    const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(key.n)); if (!cert) return [];
+    /* (another key's own certificate is no part of this one's chain) */
+    const others = certs.filter(c => c !== cert && !keys.some(k => k !== key && (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(k.n)));
+    return [{ key, cert, chain: others, info: readCert(bytes(asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes())) }];
+  });
+  if (!ids.length) throw new Error(t('The certificate in this file does not belong to its private key, so it cannot sign'));
+  return ids;
 }
 
 /** A detached CMS signature (adbe.pkcs7.detached) over the given bytes, with the signer's chain included. */

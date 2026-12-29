@@ -1,6 +1,6 @@
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
 import { linesOf, type Box } from '../reader/mark-boxes';
-import { hookSelection } from '../reader/select-end';
+import { hookSelection, pageWordsSelected } from '../reader/select-end';
 import type { Item } from '../app/contextmenu';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, replaceMenu } from '../app/dom';
@@ -8,6 +8,7 @@ import { icons } from '../ui/icons';
 import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
+import { may, refused, rightsOf, type What } from '../core/rights';
 import { runSearch, gotoHit, closeSearch } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
@@ -56,6 +57,7 @@ const READBAR = () => `<div class="readbar" role="toolbar" aria-label="${t('Read
   <button class="rbtn press" data-r="print" aria-label="${t('Print')}" title="${t('Print ({key})', { key: 'Ctrl+P' })}">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
   <button class="rbtn press" data-r="full" aria-label="${t('Full screen')}" title="${t('Full screen ({key})', { key: 'F11' })}">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
   <button class="rbtn press" data-r="ask" aria-label="${t('Ask PDFBrick')}" title="${t('Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})', { key: 'Ctrl+.' })}">${ICO('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>')}<span>${t('Ask')}</span></button>
+  <button class="primary press" data-r="fill" hidden>${t('Fill in the form')}</button>
   <button class="primary press redit" data-r="edit" title="${t('Bring out the tools: edit, sign, fill, organise, convert')}">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${t('Edit')}</button>
 </div>`;
 
@@ -132,7 +134,7 @@ export function mountHome(el: HTMLElement) {
     scrollToPage(i);
     refresh('pages', 'status');
   });
-  thumbs.addEventListener('dragstart', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb'); if (t) dragFrom = Number(t.dataset.i); });
+  thumbs.addEventListener('dragstart', e => { if (!allows('assemble')) { e.preventDefault(); return; } const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb'); if (t) dragFrom = Number(t.dataset.i); });
   thumbs.addEventListener('dragover', e => {
     e.preventDefault();
     thumbs.querySelectorAll('.drop-before').forEach(x => x.classList.remove('drop-before'));
@@ -151,7 +153,7 @@ export function mountHome(el: HTMLElement) {
     void runTool('', reorder(order, t('Moved page {n}', { n: moved + 1 })));
   });
   thumbs.addEventListener('keydown', e => {
-    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selection.length) void runTool('remove-pages');
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selection.length && allows('assemble')) void runTool('remove-pages');
     // arrows (and Home/End) move between page pictures and show that page
     const all = [...thumbs.querySelectorAll<HTMLButtonElement>('.thumb')], at = all.indexOf(document.activeElement as HTMLButtonElement);
     const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
@@ -216,15 +218,16 @@ function pageMenu(target: HTMLElement, out: Item[]) {
   if (!thumb) {
     const boxes = target.closest('.page') ? selectionBoxes() : null; if (!boxes) return;
     const text = (selectedText() ?? '').trim(), then = (run: () => void) => () => { selPop?.close(); getSelection()?.removeAllRanges(); run(); };
-    out.push({ label: t('Highlight'), rule: true, run: then(() => void highlight(boxes, HL[0][0])) }, { label: t('Note…'), run: then(() => void addNote(boxes, text)) },
-      { label: t('Read the selection aloud'), run: then(() => void import('../app/aloud').then(m => m.say(text))) });
+    if (allows('annotate')) out.push({ label: t('Highlight'), rule: true, run: then(() => void highlight(boxes, HL[0][0])) }, { label: t('Note…'), run: then(() => void addNote(boxes, text)) });
+    out.push({ label: t('Read the selection aloud'), run: then(() => void import('../app/aloud').then(m => m.say(text))) });
     return;
   }
   const i = Number(thumb.dataset.i);
   /* (the page is not gone to: the scrolling would close the menu) */
   if (!state.selection.includes(i)) { state.selection = [i]; refresh('pages', 'status'); }
   const tool = (id: string, label: string, rule = false): Item => ({ label, rule, run: () => void runTool(id) });
-  out.push(tool('rotate', t('Rotate…')), tool('extract-pages', t('Save as a new PDF…')), tool('add-blank', t('Add a blank page…')), { ...tool('remove-pages', t('Remove…'), true), keys: 'Delete' });
+  if (!allows('assemble')) return;
+  out.push(tool('rotate', t('Rotate…')), ...(allows('copy') ? [tool('extract-pages', t('Save as a new PDF…'))] : []), tool('add-blank', t('Add a blank page…')), { ...tool('remove-pages', t('Remove…'), true), keys: 'Delete' });
 }
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
@@ -578,15 +581,19 @@ async function textLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
     return `<span data-nl="${nl ? 1 : 0}" style="left:${r.rect.origin.x}px;top:${r.rect.origin.y}px;font-size:${h}px;line-height:${h}px;transform:scaleX(${(w / natural).toFixed(4)})">${esc(r.text.replace(/[\r\n]+$/, ''))}</span>`;
   }).join('');
   pg.append(layer);
-  if (!copyHooked) { copyHooked = true; document.addEventListener('copy', copyText); }
+  if (!copyHooked) { copyHooked = true; document.addEventListener('copy', copyText); document.addEventListener('dragstart', e => { if (!allows('copy') && (e.target as Node | null)?.parentElement?.closest('.tlayer')) e.preventDefault(); }); }
 }
 let copyHooked = false;
+/** What the file in front allows (core/rights.ts). */
+const allows = (what: What) => !state.activeDoc || may(state.activeDoc, what);
+
 const runCache = new Map<string, Awaited<ReturnType<typeof renderer.textRuns>>>();
 /** Copies selected page text with its line breaks and word spaces (the runs sit apart on the page, not in a sentence). */
 function copyText(e: ClipboardEvent) {
   const t = selectedText();
-  if (t === null) return;
-  e.clipboardData?.setData('text/plain', t);
+  if (t === null && (allows('copy') || !pageWordsSelected())) return;
+  if (!allows('copy')) { e.clipboardData?.setData('text/plain', ''); e.preventDefault(); toast(refused('copy', rightsOf(state.activeDoc!)), 'bad'); return; }
+  e.clipboardData?.setData('text/plain', t!);
   e.preventDefault();
 }
 
@@ -633,6 +640,7 @@ function wireReadbar() {
     if (r === 'zfit') fit('page');
     if (r === 'hand') setHand(!hand);
     if (r === 'annot') setMarking(!marking);
+    if (r === 'fill') void runTool('fill-form');
     if (r === 'edit') void import('../app/aloud').then(m => { m.stop(); void import('../app/reader').then(x => x.stopReading('edit')); });
   });
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
@@ -747,7 +755,21 @@ function updateReadbar() {
   for (const [sel, off] of [['[data-r="zout"]', state.zoom <= 0.25], ['[data-r="zin"]', state.zoom >= 4]] as const) { const b = bar.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
   for (const [sel, off] of [['[data-act="zoom-out"]', state.zoom <= 0.25], ['[data-act="zoom-in"]', state.zoom >= 4]] as const) { const b = root?.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
   bar.querySelector('.rside')!.textContent = { pages: t('Pages'), contents: t('Contents'), none: t('No sidebar') }[side];
+  /* what the file does not allow is not shown. Its form can still be filled in when Edit is not there */
+  const show = (r: string, on: boolean) => { const b = bar.querySelector<HTMLElement>(`[data-r="${r}"]`); if (b) b.hidden = !on; };
+  show('edit', allows('edit')); show('annot', allows('annotate')); show('print', allows('print'));
+  if (marking && !allows('annotate')) { marking = false; bar.querySelector('[data-r="annot"]')?.setAttribute('aria-pressed', 'false'); }
+  if (allows('edit') || !allows('fill')) show('fill', false);
+  else { const id = state.activeDoc; void hasForm(id).then(yes => { if (state.activeDoc === id) show('fill', yes && !allows('edit') && allows('fill')); }); }
   markCurrentSection();
+}
+/** Whether a file has a form to fill in (asked only for one that may not be edited). */
+const forms = new WeakMap<object, Promise<boolean>>();
+function hasForm(id: string): Promise<boolean> {
+  const rev = controller.current(id);
+  let p = forms.get(rev);
+  if (!p) forms.set(rev, p = import('../core/pages-tools').then(async m => (await m.formFields(rev.bytes)).length > 0).catch(() => false));
+  return p;
 }
 
 /** The PDF's bookmarks in place of the page pictures; the section being read is marked. */
@@ -929,16 +951,17 @@ function selectionPop() {
   if (had && !closeMenu(had)) had.remove();
   if (!reading() || !state.activeDoc) return;
   const boxes = selectionBoxes(); if (!boxes) return;
-  if (marking) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
+  if (marking && allows('annotate')) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
   const end = [...getSelection()!.getRangeAt(0).getClientRects()].filter(r => r.width > 0).pop(); if (!end) return;
   const pop = document.createElement('div');
   pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', t('Selected text'));
-  pop.innerHTML = `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="${hlNames(n)[0]}" title="${hlNames(n)[1]}"><i style="background:${c}"></i></button>`).join('')}
-    <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}${t('Note')}</button>
-    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}${t('Copy')}</button>
+  const mark = allows('annotate'), copy = allows('copy');
+  pop.innerHTML = `${!mark ? '' : `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="${hlNames(n)[0]}" title="${hlNames(n)[1]}"><i style="background:${c}"></i></button>`).join('')}
+    <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}${t('Note')}</button>`}
+    ${!copy ? '' : `<button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}${t('Copy')}</button>`}
     <button class="press" data-say title="${t('Read the selection aloud')}">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>')}${t('Listen')}</button>
-    <button class="press" data-card title="${t('Make a study card from it')}">${ICO('<rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/>')}${t('Card')}</button>
-    <button class="press" data-clip title="${t('Collect it for a Research Board, with where it came from')}">${ICO('<path d="M6 3h12v18l-6-4-6 4z"/>')}${t('Collect')}</button>
+    ${!copy ? '' : `<button class="press" data-card title="${t('Make a study card from it')}">${ICO('<rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/>')}${t('Card')}</button>
+    <button class="press" data-clip title="${t('Collect it for a Research Board, with where it came from')}">${ICO('<path d="M6 3h12v18l-6-4-6 4z"/>')}${t('Collect')}</button>`}
     <button class="press" data-more aria-haspopup="menu" aria-label="${t('More')}">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
   document.body.append(pop);
   Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
@@ -975,7 +998,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   if (had) { if (!closeMenu(had)) had.remove(); return; }
   const m = document.createElement('div');
   m.className = 'menu selmore'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', t('Quote in a new document'), t('With the book and page'))}</button><button role="menuitem" data-m="sheet">${row('sheet', t('Into a spreadsheet'), t('Each line a row'))}</button><button role="menuitem" data-m="find">${row('search', t('Find in this file'), t('Every place it appears'))}</button>`;
+  m.innerHTML = `${!allows('copy') ? '' : `<button role="menuitem" data-m="write">${row('doc', t('Quote in a new document'), t('With the book and page'))}</button><button role="menuitem" data-m="sheet">${row('sheet', t('Into a spreadsheet'), t('Each line a row'))}</button>`}<button role="menuitem" data-m="find">${row('search', t('Find in this file'), t('Every place it appears'))}</button>`;
   pop.append(m);
   Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
   /* the arrows go through it; Esc closes it, back to More */

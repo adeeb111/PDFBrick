@@ -2,8 +2,9 @@
    password, a digital signature, form fields, attached files. Kept with each file as its 'marks' summary, shown as small
    icons in Your files. Object streams (where newer PDFs pack their dictionaries, compressed) are opened too. */
 import { Unzlib } from 'fflate';
+import { lockInBytes } from '../core/lock-kind';
 
-export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8;
+export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8, /** by its publisher (DRM): no password opens it here */ DRM = 16;
 /** How the marks were made: a file with another `v` is looked at again. */
 export const MARKS_V = 'm1';
 
@@ -43,7 +44,7 @@ export const pdfLocked = (bytes: Uint8Array) => ENCRYPT.test(textOf(bytes));
 export function pdfMarks(bytes: Uint8Array): number {
   const s = textOf(bytes);
   let marks = 0;
-  if (ENCRYPT.test(s)) marks |= LOCKED;
+  if (ENCRYPT.test(s)) { marks |= LOCKED; const kind = lockInBytes(bytes); if (kind && kind !== 'Standard' && kind !== 'Adobe.PubSec') marks |= DRM; }
   /* (a signature's byte range is never packed: it points at places in the file itself) */
   if (/\/ByteRange\s*\[/.test(s)) marks |= SIGNED;
   marks = look(s, marks);

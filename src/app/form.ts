@@ -11,7 +11,8 @@ export type Field =
   | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; maxOfFile?: boolean; step?: number; unit?: string; when?: { id: string; is: string[] } }
   /* raw: the labels (and the options' labels) are the file's own words (a PDF form's field names and choices), shown
      as they are and never translated */
-  | { k: 'select'; id: string; label: string; value: string; options: [string, string][]; raw?: boolean }
+  /* chosen: the person picked this value just now (the form is shown again after a mistake), so the usual one is not put in its place */
+  | { k: 'select'; id: string; label: string; value: string; options: [string, string][]; raw?: boolean; chosen?: boolean }
   | { k: 'check'; id: string; label: string; value: boolean; raw?: boolean }
   | { k: 'color'; id: string; label: string; value: string }
   | { k: 'range'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
@@ -37,7 +38,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     const U = formTool ? Usual : null, tool = formTool;
     const usualOf = new Map<string, string>();
     if (U) fields = fields.map(f => {
-      if (f.k !== 'select' && f.k !== 'range') return f;
+      if ((f.k !== 'select' && f.k !== 'range') || (f.k === 'select' && f.chosen)) return f;
       const u = U.usual(tool, f.id, String(f.value));
       if (u === null || (f.k === 'select' && !f.options.some(o => o[0] === u))) return f;
       if (f.k === 'range' && (Number(u) < f.min || Number(u) > f.max)) return f;

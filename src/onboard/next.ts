@@ -7,6 +7,7 @@ import { t } from '../i18n/i18n';
 import type { PDFPage } from 'pdf-lib';
 import { visibleBox } from '../core/page-size';
 import { registerSuggestions, openSuggestions, type Suggestion } from './suggest';
+import { may } from '../core/rights';
 
 /** A page's size as it is shown, which is the space a drawing is in (draw/pdf.ts): the crop box, turned with the page. */
 export function shownSize(pg: PDFPage) {
@@ -107,7 +108,9 @@ registerSuggestions(async m => {
   if (!m.docId || !(m.workspace === 'home' || m.workspace === 'edit' || m.workspace === 'draw')) return [];
   if (m.dot) return [];
   const kind = await kindOf(m.docId);
-  return STEPS()[kind].filter(s => s.to !== m.workspace).map((s, i): Suggestion => ({ id: `next:${kind}:${i}`, group: 'file', label: s.label, hint: s.hint, icon: NEXT, run: a => s.run(a) }));
+  /* (a file that may not be edited is looked at and sent, not changed) */
+  const steps = STEPS()[kind].filter(s => may(m.docId!, 'edit') || s.to === 'inspect');
+  return steps.filter(s => s.to !== m.workspace).map((s, i): Suggestion => ({ id: `next:${kind}:${i}`, group: 'file', label: s.label, hint: s.hint, icon: NEXT, run: a => s.run(a) }));
 });
 
 /** The old strip's slot is left empty (kept so a layout that reserves it does not jump). */

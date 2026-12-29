@@ -40,6 +40,7 @@ import { indexDocs } from './ask-docs';
 import { openTabDocs, tabOf, TAB } from './open-tabs';
 import { asksWhich, blankFound, blankSaid, inOrder, namesAnother, namesOthers, notAsked, openCite, openFor, planBefore, whereNamed, type OpenFile } from './plan-files';
 import { coverSecret } from './coverage';
+import { may, refused, rightsOf } from '../core/rights';
 import type { Book } from '../notes/askpanel';
 /* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
 let foldersNow: typeof import('../search/folders') | null = null;
@@ -309,6 +310,7 @@ async function readFor(path: string): Promise<Uint8Array> {
   const { controller } = await import('../app/state'), id = tab ?? state.activeDoc;
   const d = id && controller.list().some(x => x.id === id) ? controller.current(id) : undefined;
   if (!d) throw new Error('closed');
+  if (!may(id!, 'ai')) throw new Error(refused('ai', rightsOf(id!)));
   return d.bytes;
 }
 /** The files a question may be about besides the one open now: those in the app's other tabs, then the indexed ones
@@ -323,6 +325,7 @@ async function askCoverage(): Promise<string> {
 const askDocs = async () => [...await openTabDocs().catch(() => []), ...await indexDocs()];
 /** The pages of an attached PDF as text. */
 const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
+  const no = await (await import('../core/pdf-rights')).refusedOf(bytes, 'ai'); if (no) throw new Error(no);
   const { pdfUnits } = await import('../search/folders'), out: string[] = [];
   for (const u of await pdfUnits(`ask:${crypto.randomUUID()}`, bytes)) out[(u.page ?? 1) - 1] = u.text;
   return Array.from(out, x => x ?? '');
@@ -442,12 +445,20 @@ async function booksFor(text: string): Promise<AskBook[]> {
   return booksInOrder(open, out);
 }
 
+/** Why a question about the file on screen is not answered: its author does not let an AI read it. '' when it is. */
+export async function shutHere(text: string): Promise<string> {
+  const id = state.atStart ? null : state.activeDoc; if (!id || may(id, 'ai')) return '';
+  const [{ aboutFront }, { docAsk }] = await Promise.all([import('../mindbot/remote'), import('./here')]);
+  return aboutFront(text) || docAsk(text) ? refused('ai', rightsOf(id)) : '';
+}
+
 const pageCache: { key: string; texts: Map<number, string> } = { key: '', texts: new Map() };
 /** The file open now, for "go to chapter 2" and "summarize this chapter": a PDF (or a book) in the reader. */
 export async function hereNow(): Promise<(Here & { current: number }) | undefined> {
   const [{ state, controller, renderer, refresh, shownName }] = await Promise.all([import('../app/state')]);
   const id = state.activeDoc;
-  if (!id || state.atStart) return undefined;
+  /* (a file no AI may read is not Ask's to read) */
+  if (!id || state.atStart || !may(id, 'ai')) return undefined;
   const doc = controller.list().find(d => d.id === id), rev = controller.current(id);
   if (!doc || !rev) return undefined;
   /* page text is read once for each version of the file */
@@ -934,7 +945,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
       let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined, plain = false;
       const done = preset ? null : await filesCommand(text, sources);
-      const kept = preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, bk ? bk.mark() : await openMark());
+      const shut = preset || done || mine.length || bk ? '' : await shutHere(text);
+      const kept = shut || preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, bk ? bk.mark() : await openMark());
       const differs = bk && !preset && !done && !kept && !mine.length ? await bk.changed(text, got0!.docs) : null;
       /* "no, without the page numbers", "the lease instead": the plan just shown is changed, or called off */
       const fix = !preset && !done && !mine.length && planned ? await (await import('./corrections')).correct(text, planned.plan.steps, now.open) : null;
@@ -944,6 +956,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       } else if (preset) reply = await preset();
       else if (kept) { reply = { kind: 'answer', text: kept.text, cites: [{ path: `pin:${kept.at}`, name: en('Your pinned answer'), where: 'File name' }, ...kept.cites.filter(c => !c.path.startsWith('pin:'))], from: 'files', fixed: [] }; steps.push('You kept this answer for this question.'); }
       else if (done) reply = done;
+      else if (shut) reply = { kind: 'say', text: shut };
       else if (differs) { reply = differs; steps.push('Compared the versions in this notebook.'); }
       else {
         const T = await import('./talk');

@@ -3,6 +3,7 @@
 // own share window opens. All of it is made on the phone.
 import { controller, renderer } from '../app/state';
 import { recovery } from '../core/recovery';
+import { insist } from '../core/controller';
 import { openedAs } from '../app/kept';
 import { toast, esc, download } from '../app/dom';
 import { sheet } from '../mobile/shell';
@@ -35,7 +36,8 @@ export async function pdfOf(f: Shared): Promise<Uint8Array | null> {
 }
 /** The words of a file, page by page. */
 export async function textOf(f: Shared): Promise<string> {
-  const pdf = await pdfOf(f); if (!pdf) return '';
+  const pdf = await pdfOf(f), id = idOf(f); if (!pdf) return '';
+  if (id) insist(id, 'copy');
   return renderer.withDoc(pdf, async (e, doc) => {
     const out: string[] = [];
     for (let i = 0; i < doc.pages.length; i++) out.push((await e.extractText(doc, [i]).toPromise()).replace(/\r\n?/g, '\n').trim());
@@ -43,7 +45,8 @@ export async function textOf(f: Shared): Promise<string> {
   });
 }
 async function picturesOf(f: Shared): Promise<File[]> {
-  const pdf = await pdfOf(f); if (!pdf) return [];
+  const pdf = await pdfOf(f), id = idOf(f); if (!pdf) return [];
+  if (id) insist(id, 'copy');
   return renderer.withDoc(pdf, async (e, doc) => {
     const n = doc.pages.length, out: File[] = []; if (n > MAX_PICTURES) throw new Error(t('Pictures can be made of up to {n} pages.', { n: MAX_PICTURES }));
     for (let i = 0; i < n; i++) {

@@ -417,6 +417,8 @@ async function buildBrick(): Promise<{ p: Project; gen: number; turn: string; na
   const gen = p.gen ?? 0, turn = nextTurn();
   const files: Record<string, Uint8Array> = {};
   const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: p.name, saved: new Date().toISOString(), docs: [] as { file: string; name: string }[], books: [] as { id: string; name: string; file: string }[], story: '' };
+  const { plainAllowed } = await import('../app/going-out'), shut = docs.find(d => !plainAllowed(d.id));
+  if (shut) { toast(t('The project was not saved: {name} is protected, and a project would hold it without its protection. Close it first. Your open files are unchanged.', { name: shut.name }), 'bad'); return null; }
   for (const [i, d] of docs.entries()) {
     // a project that left out drawings would look saved while missing work, so it is not saved at all
     if (!(await placeDrawings(d.id))) { toast(t('The project was not saved: the drawings in {name} could not be put into it. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }

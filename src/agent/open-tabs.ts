@@ -63,9 +63,11 @@ export async function allTabDocs(tabs: Tab[], front: string | null, words: (t: T
 
 /** The files in the app's tabs now, for Ask's sources (chat-ui.ts). */
 export async function openTabDocs(): Promise<TabDoc[]> {
-  const { state, controller } = await import('../app/state');
+  const [{ state, controller }, { may }] = await Promise.all([import('../app/state'), import('../core/rights')]);
   const tabs: Tab[] = [];
   for (const d of controller.list()) {
+    /* (its author does not let an AI read it) */
+    if (!may(d.id, 'ai')) continue;
     try { const r = controller.current(d.id); tabs.push({ id: d.id, name: d.name, rev: r.id, bytes: r.bytes }); } catch { /* still opening */ }
   }
   return allTabDocs(tabs, state.atStart ? null : state.activeDoc, tabWords);

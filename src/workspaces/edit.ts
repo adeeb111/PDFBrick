@@ -87,7 +87,7 @@ export function mountEdit(el: HTMLElement) {
   ];
   const R = rowEnds();
   el.innerHTML = `${phoneTop([...(onPhone() && 'share' in navigator ? [['share', 'share', t('Share'), t('Mail, messages, Files, Drive')] as [string, string, string, string]] : []), ['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
-    <div class="wtrow"><span class="wtlead">${R.lead}</span><div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div><span class="wtright">${R.right}</span></div>
+    <div class="wtrow"><span class="wtlead">${R.lead}</span><div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['protect', t('Protect')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div><span class="wtright">${R.right}</span></div>
     <div class="wribbon${ribbonPlain() ? ' plain' : ''}" role="toolbar" aria-label="${esc(t('Formatting'))}">
       <div class="rgroup" data-g="font" data-tabs="home">
         <div class="rrow">
@@ -284,6 +284,22 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Comments'))}</span>
       </div>
+      <div class="rgroup" data-g="protect" data-tabs="protect">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="tool:protect" title="${esc(t('A copy with a password, and whether printing, copying and changes are allowed. It opens in any PDF reader'))}">${ic('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}${esc(t('Password'))}</button>
+          <button class="tool press" data-cmd="tool:cert-lock" title="${esc(t('Only the people whose certificates you choose can open it, each with their own. No password to share'))}">${ic('<path d="M5 4h14v8"/><path d="M5 4v12h6"/><path d="M8 8h8"/><rect x="13" y="15" width="8" height="6" rx="1"/><path d="M14.5 15v-1.5a2.5 2.5 0 0 1 5 0V15"/>')}${esc(t('Certificates'))}</button>
+          <button class="tool press" data-cmd="tool:sign-cert" title="${esc(t('Sign with your certificate file, so any change made later shows'))}">${ic('<path d="M5 4h14v10H5z"/><circle cx="12" cy="15" r="3"/><path d="m10.5 17.5-1 4 2.5-1.5 2.5 1.5-1-4M8 8h8"/>')}${esc(t('Sign'))}</button>
+          <button class="tool press" data-cmd="tool:redact" title="${esc(t('Take words or pictures out for good'))}">${ic('<path d="M4 6h16M4 18h10"/><rect x="4" y="10" width="16" height="4" fill="currentColor"/>')}${esc(t('Redact'))}</button>
+          <button class="tool press" data-cmd="tool:secure-export" title="${esc(t('A copy without hidden details, attached files and scripts'))}">${ic('<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>')}${esc(t('Clean copy'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Opens in any PDF reader'))}</span>
+      </div>
+      <div class="rgroup" data-g="protectfor" data-tabs="protect">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="tool:protect-people" title="${esc(t('Only the people you choose can open it, and you can take access away later. It needs your own rights server. People read it in PDFBrick or in a browser'))}">${ic('<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-6 6-6 1.5 0 2.800.4 3.800 1.200"/><rect x="14" y="15" width="7" height="5" rx="1"/><path d="M15.5 15v-1.5a2 2 0 0 1 4 0V15"/>')}${esc(t('For people'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Opens in PDFBrick or a browser'))}</span>
+      </div>
       <div class="rgroup" data-g="make" data-tabs="make">
         <div class="rrow big">
           <button class="tool press doconly" data-cmd="rv:toc" title="${esc(t('From the headings, with their page numbers; made again each time the document is saved'))}">${ic('<path d="M4 6h10M4 12h10M4 18h10M18 6h2M18 12h2M18 18h2"/>')}${esc(t('Contents'))}</button>
@@ -301,7 +317,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('When saving'))}</span>
       </div>
-      <div class="rgroup" data-g="save" data-tabs="home insert layout review make table picture textbox">
+      <div class="rgroup" data-g="save" data-tabs="home insert layout review protect make table picture textbox">
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
@@ -1260,6 +1276,8 @@ function run(cmd: string) {
   if (cmd === 'ins:chart') { W.saveSel(); void insertViz(); return; }
   if (/^ins:(eq|cite|bib|live)$/.test(cmd)) { W.saveSel(); applyPop('ccins', cmd.slice(4)); return; }
   if (cmd.startsWith('rv:')) { W.saveSel(); void reviewAction(cmd.slice(3)); return; }
+  /* (words still being typed go into the page first, as for Save) */
+  if (cmd.startsWith('tool:')) { flushEdits(); void import('../app/actions').then(a => a.runTool(cmd.slice(5))); return; }
   if (cmd === 'mk:table') { W.saveSel(); applyPop('table', 'fromtext'); return; }
   if (cmd === 'mk:chart') { void makeChart(); return; }
   if (cmd === 'mk:deck') { void makeDeck(); return; }

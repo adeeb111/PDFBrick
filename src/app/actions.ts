@@ -8,7 +8,9 @@ import { originOf, forgetOrigin, officeCopy, officeAgain } from '../office/origi
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, askUnsaved, setFormTool } from './form';
-import { unlockForOpen, passwordOpened } from './unlock';
+import { unlockForOpen, ownerOpened, passwordOpened } from './unlock';
+import { goingOut, limited } from './going-out';
+import { forgetRights, rightsOf, setRights, type Rights } from '../core/rights';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
@@ -92,7 +94,7 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  never replaces the project mid-open). */
 /** Opens files; gives the ids of the documents it opened, in order, so a caller works on exactly those (never "the last
  *  one in the list", which another opening at the same time could change: review PB-01). */
-type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string; /** opened from a copy kept of this file: Save asks where, starting there */ copyOf?: string }[];
+type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string; /** opened from a copy kept of this file: Save asks where, starting there */ copyOf?: string; /** what its author allowed, for a crash copy (its bytes no longer say it) */ rights?: Rights }[];
 /** `shown`: filled with every PDF this put in front, one that was open already included (a tool page works on that one). */
 export async function openFiles(files?: Opening, inProject = false, shown: string[] = []): Promise<string[]> {
   const turn = { done: () => {} };
@@ -123,7 +125,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
     const found = await trueName(given);
     if (!found) { failed.add(given); continue; }
     let f = found;
-    let repairedCopy = false;
+    let repairedCopy = false, guarded: import('../rights/client').Opened | null = null, byCert: Awaited<ReturnType<typeof import('./cert-open').openCertLocked>> = null;
     // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work.
     // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
     // its network path) are one file
@@ -189,6 +191,21 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       if (!looksPdf(f.bytes)) { failed.add(given); toast(t('{name} could not be opened: it is not a PDF, although its name ends in .pdf.', { name: f.name }), 'bad'); continue; }
       const D = await import('../core/damage');
       f.bytes = D.fromHeader(f.bytes);
+      /* (a file protected with a rights server: what opens is the document inside, once the server says yes) */
+      const sealed = await (await import('../rights/format')).sealedIn(f.bytes);
+      if (sealed) {
+        const o = await (await import('./rights-window')).openRights(f.name, sealed);
+        if (!o) { failed.add(given); continue; }
+        f = { ...f, bytes: o.bytes }; guarded = o;
+      }
+      const lock = await (await import('../core/publisher-lock')).publisherLock(f.bytes);
+      if (lock?.by === 'drm') { failed.add(given); await (await import('./protected')).sayProtected(f.name, lock.system, givenPath); continue; }
+      /* (locked for people's certificates: from here on it is the plain working copy, as with a password) */
+      if (lock?.by === 'certificate') {
+        byCert = await (await import('./cert-open')).openCertLocked(f.name, f.bytes, pickFiles);
+        if (!byCert) { failed.add(given); continue; }
+        f = { ...f, bytes: byCert.bytes };
+      }
       if (await D.checkPdf(f.bytes) === 'damaged') {
         const bytes = f.bytes;
         const best = await D.bestReading(bytes, () => renderer.withDoc(bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(() => null));
@@ -208,10 +225,15 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       // a locked PDF (tax forms often are: anyone may open them, but printing or changing is limited by an owner
       // password) is opened as an unlocked working copy, as other readers open it; one that needs a password to open
       // asks for it. The copy never overwrites the locked original: Save asks where to save it.
-      const unlocked = await unlockForOpen(f);
+      const unlocked = byCert ? byCert.bytes : await unlockForOpen(f);
       if (unlocked === null) { failed.add(given); continue; }
+      /* (read from the file as it came: the unlocked copy no longer says what its author allows) */
+      const limits = byCert ? byCert.rights : unlocked && !ownerOpened.has(unlocked) ? await (await import('../core/pdf-rights')).pdfRights(f.bytes) : (given as Opening[number]).rights;
       const id = await controller.open(f.name, unlocked ?? f.bytes);
+      if (limits) setRights(id, limits);
       opened.push(id); shown.push(id);
+      /* (before anything can be done with it; its plain bytes are kept nowhere on the disk, crash copies included) */
+      if (guarded) { locked.add(id); (await import('./rights-window')).watch(id, guarded); }
       /* (looked at while the first page is drawn: opening does not wait for it) */
       const { name: said, bytes: held } = f;
       void import('../core/damage').then(async D => { const cut = unlocked ? [] : await D.cutPages(held); if (cut.length) toast(tn(cut.length, '{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.', '{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.', { name: said, pages: cut.length > 12 ? `${cut.slice(0, 12).join(', ')}…` : cut.join(', ') }), 'bad'); }).catch(() => undefined);
@@ -219,10 +241,10 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
       /* never for a file opened as a repaired or recounted copy: Save asks where, and the original is never written over (round 2, CODE-1) */
-      if (!unlocked && !repairedCopy && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
+      if (!unlocked && !repairedCopy && from && (f === given || guarded) && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       const copyOf = (given as Opening[number]).copyOf; if (copyOf) recoveredFrom.set(id, copyOf);
       // a file that needs a password to open is never copied in plain form to the crash copies
-      if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
+      if (byCert || (unlocked && passwordOpened.has(unlocked))) locked.add(id);
       if (unlocked) wasEncrypted.add(id);
       if (!isTauri() && f === given && /\.pdf$/i.test(f.name)) openedPdf.add(id);
       /* (drawings, captured states and the deck mark from one reading of the PDF) */
@@ -242,7 +264,8 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       toast(t('{name} could not be opened: {reason}', { name: f.name, reason }), 'bad');
     }
   }
-  rememberRecent(list.filter(f => !failed.has(f)));
+  /* (one that could not be opened is there too: from Recent it can be tried again, or handed to another program) */
+  rememberRecent(list);
   if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return opened;
   if (list.length) { state.workspace = readingOpened || state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
   return opened;
@@ -330,6 +353,7 @@ export async function closeDoc(id: string, force = false) {
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
   savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); fresh.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
+  if (wasRights(id)) void import('./rights-window').then(w => w.forget(id)); else forgetRights(id);
   forgetOrigin(id);
   void import('../office/losses').then(l => l.forgetLosses(id));
   void import('./aloud').then(m => m.closed(id));
@@ -350,6 +374,8 @@ export async function closeDoc(id: string, force = false) {
 const savedAt = new Map<string, string>();
 /** Files opened from an encrypted PDF (as an unlocked working copy): Inspect says so. */
 export const wasEncrypted = new Set<string>();
+/** Whether a tab came from a rights server: what Save writes stays protected. */
+const wasRights = (docId: string) => rightsOf(docId).source === 'server';
 /** Each document's file as it last read or wrote it (from the app): Save hands it back, so a file saved since by another
  *  tab, or changed by another program, is never written over without asking. */
 const stamps = new Map<string, string>();
@@ -388,9 +414,9 @@ class SaveCancelled extends Error {}
 function keepStamp(id: string, stamp: string | undefined) { putBack.delete(id); if (stamp) stamps.set(id, stamp); else stamps.delete(id); }
 
 /** Browser preview writer: validates, then hands the file to the browser's download. */
-const downloadWriter: AtomicWriter = {
-  async writeAtomic(name, bytes, check) { await check(bytes); download(name, bytes); },
-};
+const downloadWriter = (docId: string): AtomicWriter => ({
+  async writeAtomic(name, bytes, check) { await check(bytes); download(name, await goingOut(docId, bytes)); },
+});
 
 /** Tabs whose file was put back to an earlier version from History while it was open here: Save says so, not that another
  *  program changed it. */
@@ -405,8 +431,9 @@ const takesOut = (docId: string, path: string) => import('../secure/redact-hold'
 function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, place?: Place): AtomicWriter {
   return {
     async writeAtomic(name, bytes, check) {
-      const copy = bytes.slice(), turn = nextTurn();
-      await check(copy);
+      const turn = nextTurn();
+      await check(bytes);
+      const out = await goingOut(docId, bytes), copy = out === bytes ? bytes.slice() : out;
       const path = as || place ? undefined : savedAt.get(docId);
       let mine: string | undefined;
       if (path) {
@@ -548,13 +575,15 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   /* a signature no longer matches once anything is changed: said before the file is written, once for each file */
   if (!signedAsked.has(id)) {
     /* (signed before it was opened, or here since) */
-    const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), controller.current(id).bytes);
+    const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), controller.current(id).bytes)
+      /* (the author's limits are put back as it is saved, which writes a signed file anew too) */
+      || (rightsOf(id).source === 'pdf' && limited(rightsOf(id)) && await (await import('../inspect/doc-tests')).isSigned(controller.current(id).bytes));
     if (gone && !(await ask(t('This file is signed. With your changes, its signatures no longer match it.'), t('Save anyway')))) { if (place) void forgetPlace(place); return false; }
     if (gone) signedAsked.add(id);
   }
   // there is an original file only when saving back to the file it came from
   const original = !as && !place && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
-  const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;
+  const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter(id);
   try {
     await controller.save(id, writer);
     /* (saved over the file it holds, with the words taken out: the index and Ask may read that file again) */
@@ -585,7 +614,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
 async function saveShown(id: string, hid: number[], place?: Place): Promise<boolean> {
   const turn = nextTurn();
   try {
-    const bytes = await (await import('../office/hidden-slides')).withoutHidden(id, hid), name = `${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`;
+    const bytes = await goingOut(id, await (await import('../office/hidden-slides')).withoutHidden(id, hid)), name = `${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`;
     const note = tn(hid.length, '{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.', '{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.');
     if (!isTauri()) { download(name, bytes); toast(note); return true; }
     const path = place ? await writePlace(place, bytes, undefined, turn) : await saveAsPath(name, bytes, undefined, 'pdf', undefined, turn);
@@ -859,7 +888,7 @@ export function wireController(copies = true) {
     /* (a phone's Recent: what kind of file it is, and whether it was only opened) */
     const plain = onPhone() && !unsaved(docId), was = wasOf(docId).was;
     const kind = decks.has(docId) || office?.kind === 'pptx' ? 'ppt' as const : was?.write || office?.kind === 'docx' || writes.has(docId) ? 'doc' as const : 'pdf' as const;
-    return recovery.put({ ...(onPhone() ? { kind } : {}), ...(plain ? { plain } : {}), key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
+    return recovery.put({ ...(onPhone() ? { kind } : {}), ...(plain ? { plain } : {}), key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, ...(rightsOf(docId).source === 'pdf' ? { rights: { ...rightsOf(docId) } } : {}), drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
       if (ok && onPhone()) { if (noCopies.has(docId)) await recovery.remove(rkey(docId)); if (plain) await makeRoom(); if (controller.list().some(x => x.id === docId)) await drawFace(docId, kind); keptChanged(); }
       else if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return true; }
@@ -977,7 +1006,7 @@ export async function restoreRecovered(keys?: string[]) {
     if (e.book) { if (!await (await import('./sheet-copies')).openBookCopy(e).catch(() => false)) kept++; continue; }
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
     let ids: string[] = [];
-    try { ids = await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
+    try { ids = await openFiles([{ name: e.name, bytes: e.bytes, ...(e.rights ? { rights: e.rights } : {}) }]); } catch { /* reported by openFiles */ }
     if (ids.length) {
       const d = controller.get(ids[0]);
       if (d) {

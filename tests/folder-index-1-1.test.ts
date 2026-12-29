@@ -15,6 +15,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: { path: 
   if (cmd === 'list_search_files') { if (!io.files) throw new Error('not there'); return io.files; }
   if (io.gate) await io.gate;
   const b = a as { path: string; cloud?: boolean; free?: boolean };
+  if (/fopn/.test(b.path)) return new TextEncoder().encode('%PDF-1.6\n1 0 obj\n<</Type/Catalog>>\nendobj\n9 0 obj\n<</Filter/FOPN_fLock/V 4>>\nendobj\ntrailer\n<</Root 1 0 R/Encrypt 9 0 R>>\n%%EOF').buffer;
+  if (/broken/.test(b.path)) throw new Error('held by another program');
   if (b.free && io.pause) throw new Error(`PAUSE:${io.pause}`);
   io.reads.push(a.path); if (b.free) io.freed.push(a.path); return new TextEncoder().encode(`words of ${a.path}`).buffer;
 } }));
@@ -107,6 +109,15 @@ describe('the index of Your files', () => {
     const after = (await indexed()).filter(e => /nf-/.test(e.path));
     expect(after.every(e => !e.unread && e.words > 0)).toBe(true);
   });
+  it('lists every file, also one that cannot be read: protected by its publisher, held by another program, or very large', async () => {
+    const { LOCKED, DRM } = await import('../src/search/marks');
+    io.files = [{ path: 'E:\\work\\fopn.pdf', size: 90, modified: 9 }, { path: 'E:\\work\\broken.pdf', size: 90, modified: 9 }, { path: 'E:\\work\\large.pdf', size: 300 * 1024 * 1024, modified: 9 }]; io.reads.length = 0;
+    for (let i = 0; i < 2; i++) {
+      await refreshIndex(); const now = await indexed(); expect(now.map(e => e.name).sort()).toEqual(['broken.pdf', 'fopn.pdf', 'large.pdf']);
+      expect(now.find(e => e.name === 'fopn.pdf')!.sum?.marks?.x).toBe(LOCKED | DRM);
+    }
+    expect(io.reads.filter(p => /large/.test(p))).toEqual([]);
+  }, 60_000);
   it('looks by itself every 3 days unless every week is chosen, and says how long ago it looked', async () => {
     const F = await import('../src/search/folders');
     expect(F.recheckMs()).toBe(3 * 24 * 3_600_000);

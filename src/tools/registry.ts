@@ -5,6 +5,7 @@ import { state } from '../app/state';
 import { t as tr } from '../i18n/i18n';
 import { useWords } from './about';
 import { aboutWords } from './about-words';
+import { insistTool } from './allowed';
 
 // the one-line tool descriptions (about.ts has no imports) are read through t() too
 useWords(aboutWords);
@@ -15,6 +16,9 @@ const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef
   const english = d.label, def: ToolDef = { keywords: [], needsDocument: true, ...d };
   def.keywords = [...def.keywords, english];
   Object.defineProperty(def, 'label', { get: () => tr(english), enumerable: true });
+  /* whoever runs it, it starts only on a document that allows it */
+  const load = d.load;
+  if (load) def.load = async () => { const m = await load(); return { run: async ctx => { insistTool(def.id, ctx.docId, def.needsDocument); await m.run(ctx); } }; };
   return def;
 };
 
@@ -103,6 +107,8 @@ export const TOOLS: ToolDef[] = [
   // Protect and share
   t({ id: 'redact', label: 'Redact', group: 'protect', icon: 'redact', keywords: ['black out', 'hide', 'remove', 'censor'], load: () => import('./protect/redact') }),
   t({ id: 'protect', label: 'Add password', group: 'protect', icon: 'lock', keywords: ['encrypt', 'lock'], load: () => import('./protect/protect') }),
+  t({ id: 'cert-lock', label: 'Lock for certificates', group: 'protect', icon: 'certSign', keywords: ['encrypt', 'certificate', 'recipients', 'cer', 'public key'], load: () => import('./protect/cert-lock') }),
+  t({ id: 'protect-people', label: 'Protect for people', group: 'protect', icon: 'shield', keywords: ['rights', 'access', 'expire', 'revoke', 'drm', 'permissions', 'server'], load: () => import('./protect/rights') }),
   t({ id: 'sign-cert', label: 'Sign with certificate', group: 'protect', icon: 'certSign', keywords: ['digital signature', 'p12', 'pfx', 'certificate', 'pades', 'e-sign'], load: () => import('./protect/sign-cert') }),
   t({ id: 'check-signatures', label: 'Check signatures', group: 'protect', icon: 'certCheck', keywords: ['verify', 'validate', 'digital signature', 'certificate', 'tampered'], load: () => import('./protect/check-signatures') }),
   t({ id: 'accessibility', label: 'Check accessibility', group: 'protect', icon: 'a11y', keywords: ['screen reader', 'tags', 'alt text', 'pdf/ua', 'wcag', 'section 508'], load: () => import('./protect/accessibility') }),
