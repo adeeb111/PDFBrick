@@ -24,6 +24,7 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - The library behind certificates and signatures (node-forge) is at 1.6.0: security holes made public on 28 December
 - The Open window on Windows lists TIFF pictures, OpenDocument slides, and text and code files, and opens them
 - A workflow where a file failed stays in front with the reason, when its results open here
+- The names of the main tabs stay on one line in a narrow window and on a phone
 
 ## 1.3.0 (December 2026)
 

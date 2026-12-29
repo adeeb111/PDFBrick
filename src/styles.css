@@ -105,7 +105,7 @@ button:disabled { cursor: default; opacity: .45; }
 .crumbs > span:last-child { color: var(--text); font-weight: 600; }
 /* a drawn chevron, not the › character: it turns round in Arabic by the .dirarrow rule, whatever the names beside it */
 .crumbs .crumb-sep { width: 14px; height: 14px; color: var(--muted); }
-.tab { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-weight: 500; color: var(--text-2); }
+.tab { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-weight: 500; white-space: nowrap; color: var(--text-2); }
 .tab[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
 /* (narrow, so the top row stays calm: Ask and the tabs carry it) */
 .search { position: relative; display: flex; align-items: center; gap: 6px; width: clamp(150px, 20vw, 290px); height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
