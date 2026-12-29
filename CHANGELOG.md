@@ -2,7 +2,7 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 1.4.0 beta 1
+## 1.4.0 (December 2026)
 
 ### New
 - Linux (x64 and ARM64, with Raspberry Pi OS): .deb and AppImage. Printing through CUPS, AI keys in the desktop's password

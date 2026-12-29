@@ -1,5 +1,5 @@
 // Points the website's Linux downloads at a release (pages.yml): the newest finished version that has every Linux file, or,
-// while there is none, the newest beta that has them. With a finished one the pages no longer say "beta".
+// while there is none, the newest beta that has them. The pages say "beta" for a beta, and for 1.4, whose Linux app is one.
 //   node scripts/linux-page.mjs [--releases releases.jsonl] [--now get.html-of-the-site-now] [--dir site]
 // Without --releases (GitHub gave no answer) the site keeps the Linux version it offers now: only a list that was read and
 // has no such release takes the downloads off the page.
@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const FILES = ['PDFBrick-linux-x64.deb', 'PDFBrick-linux-arm64.deb', 'PDFBrick-linux-x64.AppImage', 'PDFBrick-linux-arm64.AppImage', 'PDFBrick-kit.tar.gz'];
+/** Finished versions whose Linux app is still a beta (1.4: not tried on a real Raspberry Pi or printer yet). */
+const LINUX_BETA = /^1\.4\./;
 const VERSION = /^v(\d+(?:\.\d+){1,3})(?:-beta\.(\d+))?$/;
 /** a before b: by numbers, and a beta before the version it becomes. */
 function order(a, b) {
@@ -27,7 +29,7 @@ export const offered = html => /releases\/download\/v(\d+(?:\.\d+){1,3}(?:-beta\
 export function fill(html, v) {
   if (!v) return html.replace(/[^\n]*<!-- linux:files:start[\s\S]*?<!-- linux:files:end -->\n?/, '').replace(/<!-- linux:wait (.*?) -->/, '$1');
   const out = html.replaceAll('__PDFBRICK_LINUX_VERSION__', v);
-  return v.includes('-') ? out : out.replace(/ ?<(\w+)\b[^<>]*\bdata-linux-beta\b[^<>]*>[^<]*<\/\1>/g, '');
+  return v.includes('-') || LINUX_BETA.test(v) ? out : out.replace(/ ?<(\w+)\b[^<>]*\bdata-linux-beta\b[^<>]*>[^<]*<\/\1>/g, '');
 }
 
 function main(args) {

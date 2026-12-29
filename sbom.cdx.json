@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@1.4.0-beta.1",
+      "bom-ref": "pdfbrick@1.4.0",
       "type": "application",
       "name": "pdfbrick",
-      "version": "1.4.0-beta.1",
+      "version": "1.4.0",
       "scope": "required",
       "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
-      "purl": "pkg:npm/pdfbrick@1.4.0-beta.1",
+      "purl": "pkg:npm/pdfbrick@1.4.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9353,7 +9353,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@1.4.0-beta.1",
+      "ref": "pdfbrick@1.4.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",

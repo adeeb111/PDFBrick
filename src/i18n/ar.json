@@ -13645,8 +13645,6 @@
   "This is the Linux app: what is said below of the Windows app is true of it too.": "هذا تطبيق Linux: ما يُذكر أدناه عن تطبيق Windows ينطبق عليه أيضًا.",
   "Linux (beta)": "Linux (تجريبي)",
   "Keep a copy of files that matter. Printing was tried with a virtual printer only, and the app not yet on a real Raspberry Pi. Scanning from a scanner is not there. Without a password store, a key for an AI service is kept only until PDFBrick closes.": "احتفظ بنسخة من الملفات المهمة. جُرّبت الطباعة بطابعة افتراضية فقط، ولم يُجرَّب التطبيق بعد على جهاز Raspberry Pi حقيقي. لا يتوفر المسح من الماسح الضوئي. ومن دون مخزن كلمات مرور، يُحفظ مفتاح خدمة الذكاء الاصطناعي حتى إغلاق PDFBrick فقط.",
-  "A beta": "إصدار تجريبي",
-  "Keep a copy of files that matter, and tell us what goes wrong: Settings, Report a problem.": "احتفظ بنسخة من الملفات المهمة، وأخبرنا بما لا يعمل: الإعدادات، الإبلاغ عن مشكلة.",
   "More kinds of photos": "أنواع أكثر من الصور",
   "iPhone photos (HEIC), AVIF, TIFF, Photoshop and camera RAW open directly, and go into PDFs, notes and drawings.": "تُفتح صور iPhone (HEIC) وAVIF وTIFF وPhotoshop وRAW مباشرة، وتُضاف إلى ملفات PDF والملاحظات والرسومات.",
   "Every version of a document is kept in a folder, and changed copies are brought together.": "يُحفظ كل إصدار من المستند في مجلد، وتُجمع النسخ المعدّلة معًا.",

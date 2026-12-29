@@ -118,10 +118,12 @@ describe('Linux on the download page (scripts/linux-page.mjs)', async () => {
     expect(pick([rel('v1.4.0', 'PDFBrick-linux-arm64.deb'), { ...rel('v1.4.1'), draft: true }, rel('junk')])).toBe('');
   });
   it('the page says beta for a beta, not for a finished version, and links only files a release has', () => {
-    const beta = fill(get, '1.4.0-beta.1'), done = fill(get, '1.4.0');
-    expect(offered(beta)).toBe('1.4.0-beta.1'); expect(offered(done)).toBe('1.4.0'); for (const p of [beta, done]) expect(p).not.toContain('__PDFBRICK_LINUX');
+    const beta = fill(get, '1.4.0-beta.1'), done = fill(get, '1.5.0');
+    expect(offered(beta)).toBe('1.4.0-beta.1'); expect(offered(done)).toBe('1.5.0');
+    /* (1.4 is finished on Windows, and still a beta on Linux) */
+    expect(fill(get, '1.4.0')).toContain('>beta</span></h1>'); expect(fill(home, '1.4.0')).toContain('Linux is a beta.'); for (const p of [beta, done]) expect(p).not.toContain('__PDFBRICK_LINUX');
     expect(beta).toContain('>beta</span></h1>'); expect(done).toContain('<h1>PDFBrick for Linux</h1>'); expect(done).not.toMatch(/\bbeta\b/i);
-    const seen = (h: string) => h.replace(/<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, ''); expect(seen(home)).toContain('Linux is a beta.'); expect(seen(fill(home, '1.4.0'))).not.toMatch(/\bbeta\b/i); expect(fill(home, '1.4.0')).toContain('Linux has its own app, for Ubuntu');
+    const seen = (h: string) => h.replace(/<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, ''); expect(seen(home)).toContain('Linux is a beta.'); expect(seen(fill(home, '1.5.0'))).not.toMatch(/\bbeta\b/i); expect(fill(home, '1.5.0')).toContain('Linux has its own app, for Ubuntu');
     for (const m of beta.matchAll(/download\/v1\.4\.0-beta\.1\/([^"]+)"/g)) expect([...FILES, ...FILES.map(f => `${f}.sha256`)]).toContain(m[1]);
     expect(beta).toContain('tar xzf PDFBrick-kit.tar.gz'); expect(beta).toContain('Node 22');
   });

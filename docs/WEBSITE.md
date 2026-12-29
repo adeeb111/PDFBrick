@@ -53,7 +53,8 @@ FAQPage, BreadcrumbList, ItemList, BlogPosting, TechArticle).
 `site/get.html` links the Linux files and the kit as `__PDFBRICK_LINUX_VERSION__`. `scripts/linux-page.mjs` (run by
 `pages.yml`) fills in the newest finished version that has all of them, or the newest beta while there is none; with
 neither, the page says they are not ready, and when GitHub does not answer it stays as it was. Words that hold only
-while Linux is a beta are in an element marked `data-linux-beta` (get.html, index.html): they go by themselves with the first finished version.
+while Linux is a beta are in an element marked `data-linux-beta` (get.html, index.html): they go by themselves with the first finished version after 1.4,
+whose Linux app is still a beta (`LINUX_BETA` in `scripts/linux-page.mjs`).
 The Windows version is filled in as before, so Linux never holds it back. Visitors on Linux get the Linux files first
 (`site/assets/send.js`, `get.js`).
 

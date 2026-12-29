@@ -1,12 +1,12 @@
 {
   "name": "PDFBrick",
-  "released_version": "1.3.0",
+  "released_version": "1.4.0",
   "release_status": "stable release",
-  "reviewed": "2026-12-23",
-  "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v1.3.0",
+  "reviewed": "2026-12-29",
+  "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v1.4.0",
   "slogan": "Read. Create. Understand. Automate. Publish.",
   "description": "Free, open-source PDF editor and office workspace for Windows, Linux (beta) and the browser: 84 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
-  "requirements": "Windows app: 64-bit Windows 10 or 11, installed for the current user without administrator rights; it uses Microsoft Edge WebView2 and installs it if missing. Linux app (a beta, with its own version number and download at pdfbrick.com/get#linux): Ubuntu 22.04, Debian 12 or Raspberry Pi OS (64-bit), or newer, on a PC or an ARM64 computer such as a Raspberry Pi. PDFBrick Web: a current browser on a PC, Mac, phone or tablet.",
+  "requirements": "Windows app: 64-bit Windows 10 or 11, installed for the current user without administrator rights; it uses Microsoft Edge WebView2 and installs it if missing. Linux app (a beta, at pdfbrick.com/get#linux): Ubuntu 22.04, Debian 12 or Raspberry Pi OS (64-bit), or newer, on a PC or an ARM64 computer such as a Raspberry Pi. PDFBrick Web: a current browser on a PC, Mac, phone or tablet.",
   "operating_systems": ["Windows 10", "Windows 11", "Web browser"],
   "languages": ["English", "French", "Spanish", "Arabic", "Bengali", "Simplified Chinese"],
   "license": "Apache-2.0",
@@ -32,8 +32,8 @@
   "sources": [
     "https://pdfbrick.com/",
     "https://pdfbrick.com/privacy.html",
-    "https://github.com/adeeb111/PDFBrick/blob/v1.3.0/README.md",
-    "https://github.com/adeeb111/PDFBrick/blob/v1.3.0/RELEASE-NOTES-1.3.0.md",
-    "https://github.com/adeeb111/PDFBrick/blob/v1.3.0/src/tools/registry.ts"
+    "https://github.com/adeeb111/PDFBrick/blob/v1.4.0/README.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v1.4.0/RELEASE-NOTES-1.4.0.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v1.4.0/src/tools/registry.ts"
   ]
 }

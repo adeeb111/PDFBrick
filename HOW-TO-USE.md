@@ -1,6 +1,6 @@
 # How to use PDFBrick
 
-*Everything you can do, screen by screen, in short steps. For version 1.3 and the 1.4 beta.*
+*Everything you can do, screen by screen, in short steps. For version 1.4.*
 
 ## The idea
 

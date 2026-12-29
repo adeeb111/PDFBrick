@@ -32,7 +32,7 @@ describe('on Linux', () => {
     const say = (f: string) => partsOf(readFileSync(f, 'utf8'), f === 'CHANGELOG.md').map(([, x]) => hereText(x)).join('\n'), how = say('HOW-TO-USE.md');
     expect(how).not.toMatch(/No Office on the PC\?\s*$/m); expect(how).toContain('pdfbrick run TOOL in.pdf runs a tool with no window'); expect(how).toMatch(/Scan Studio[^\n]*Phone or pictures to PDF$/m);
     expect(how).toContain('pdfbrick --markdown FILE'); expect(say('CHANGELOG.md')).toMatch(/- Anything to Markdown[^\n]*: in Tools and with pdfbrick --markdown\.$/m);
-    expect(say('docs/THEORY-OF-EVERYTHING.md')).toContain('AppImage needs no installing'); expect(say('README.md')).toContain('1.4 is in beta');
+    expect(say('docs/THEORY-OF-EVERYTHING.md')).toContain('AppImage needs no installing'); expect(say('README.md')).toContain('The Linux app is a beta');
   });
   it('a file can have any name Linux takes', () => {
     for (const ok of ['CON.pdf', 'a:b?.pdf', '"x" <1>.pdf']) expect(nameProblem(ok, '.pdf'), ok).toBeNull();

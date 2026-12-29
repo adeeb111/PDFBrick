@@ -1,6 +1,6 @@
 # PDFBrick: The Theory of Everything
 
-*How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.*
+*How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.4.*
 
 ## 1. The idea in one breath
 

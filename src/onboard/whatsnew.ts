@@ -9,9 +9,7 @@ const tile = (id: string) => async () => (await import('../app/start')).runTile(
 const tab = (to: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(to as never);
 
 export const NEWS: Record<string, Item[]> = {
-  /* (named 1.4.0 when that is released: a beta's name sorts after it, and only one of the two is needed) */
-  '1.4.0-beta.1': [
-    { get title() { return t('A beta'); }, get text() { return t('Keep a copy of files that matter, and tell us what goes wrong: Settings, Report a problem.'); } },
+  '1.4.0': [
     { get title() { return t('More kinds of photos'); }, get text() { return t('iPhone photos (HEIC), AVIF, TIFF, Photoshop and camera RAW open directly, and go into PDFs, notes and drawings.'); } },
     { get title() { return t('Workspaces'); }, get text() { return t('Every version of a document is kept in a folder, and changed copies are brought together.'); } },
     { get title() { return t('Phone to PC'); }, get text() { return t('Scan a code and send any file from the phone. The PC asks before it takes it.'); } },

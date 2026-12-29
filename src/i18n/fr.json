@@ -11602,8 +11602,6 @@
   "This is the Linux app: what is said below of the Windows app is true of it too.": "Ceci est l'application Linux : ce qui est dit plus bas de l'application Windows vaut aussi pour elle.",
   "Linux (beta)": "Linux (bêta)",
   "Keep a copy of files that matter. Printing was tried with a virtual printer only, and the app not yet on a real Raspberry Pi. Scanning from a scanner is not there. Without a password store, a key for an AI service is kept only until PDFBrick closes.": "Gardez une copie des fichiers importants. L'impression n'a été essayée qu'avec une imprimante virtuelle, et l'application pas encore sur un vrai Raspberry Pi. La numérisation depuis un scanner n'y est pas. Sans trousseau de mots de passe, la clé d'un service d'IA n'est gardée que jusqu'à la fermeture de PDFBrick.",
-  "A beta": "Une bêta",
-  "Keep a copy of files that matter, and tell us what goes wrong: Settings, Report a problem.": "Gardez une copie des fichiers importants et dites-nous ce qui ne va pas : Paramètres, Signaler un problème.",
   "More kinds of photos": "Plus de types de photos",
   "iPhone photos (HEIC), AVIF, TIFF, Photoshop and camera RAW open directly, and go into PDFs, notes and drawings.": "Les photos d'iPhone (HEIC), AVIF, TIFF, Photoshop et RAW d'appareil photo s'ouvrent directement et vont dans les PDF, les notes et les dessins.",
   "Every version of a document is kept in a folder, and changed copies are brought together.": "Chaque version d'un document est gardée dans un dossier, et les copies modifiées sont réunies.",

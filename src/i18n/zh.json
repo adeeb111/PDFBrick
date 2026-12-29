@@ -10240,8 +10240,6 @@
   "This is the Linux app: what is said below of the Windows app is true of it too.": "这是 Linux 应用：下文关于 Windows 应用的说明同样适用。",
   "Linux (beta)": "Linux（测试版）",
   "Keep a copy of files that matter. Printing was tried with a virtual printer only, and the app not yet on a real Raspberry Pi. Scanning from a scanner is not there. Without a password store, a key for an AI service is kept only until PDFBrick closes.": "重要文件请另存一份。打印只用虚拟打印机试过，应用也尚未在真正的 Raspberry Pi 上试过。不支持从扫描仪扫描。没有密码库时，AI 服务的密钥只保留到 PDFBrick 关闭为止。",
-  "A beta": "测试版",
-  "Keep a copy of files that matter, and tell us what goes wrong: Settings, Report a problem.": "重要文件请另存一份；出问题时请告诉我们：设置，报告问题。",
   "More kinds of photos": "支持更多照片格式",
   "iPhone photos (HEIC), AVIF, TIFF, Photoshop and camera RAW open directly, and go into PDFs, notes and drawings.": "iPhone 照片（HEIC）、AVIF、TIFF、Photoshop 和相机 RAW 可直接打开，并可放入 PDF、笔记和绘图。",
   "Every version of a document is kept in a folder, and changed copies are brought together.": "文档的每个版本都保存在文件夹中，改动过的副本可以合并到一起。",

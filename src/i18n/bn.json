@@ -10931,8 +10931,6 @@
   "This is the Linux app: what is said below of the Windows app is true of it too.": "এটি Linux অ্যাপ: নিচে Windows অ্যাপ সম্পর্কে যা বলা আছে তা এটির জন্যও সত্যি।",
   "Linux (beta)": "Linux (বিটা)",
   "Keep a copy of files that matter. Printing was tried with a virtual printer only, and the app not yet on a real Raspberry Pi. Scanning from a scanner is not there. Without a password store, a key for an AI service is kept only until PDFBrick closes.": "দরকারি ফাইলের একটি কপি রাখুন। ছাপানো শুধু ভার্চুয়াল প্রিন্টারে পরীক্ষা করা হয়েছে, আর অ্যাপটি এখনো আসল Raspberry Pi-তে নয়। স্ক্যানার থেকে স্ক্যান করা যায় না। পাসওয়ার্ড ভান্ডার না থাকলে AI সেবার কি শুধু PDFBrick বন্ধ হওয়া পর্যন্ত থাকে।",
-  "A beta": "বিটা সংস্করণ",
-  "Keep a copy of files that matter, and tell us what goes wrong: Settings, Report a problem.": "দরকারি ফাইলের একটি কপি রাখুন, আর কিছু ভুল হলে জানান: সেটিংস, সমস্যা জানান।",
   "More kinds of photos": "আরও ধরনের ছবি",
   "iPhone photos (HEIC), AVIF, TIFF, Photoshop and camera RAW open directly, and go into PDFs, notes and drawings.": "iPhone-এর ছবি (HEIC), AVIF, TIFF, Photoshop ও ক্যামেরার RAW সরাসরি খোলে, আর PDF, নোট ও ড্রয়িংয়ে যোগ করা যায়।",
   "Every version of a document is kept in a folder, and changed copies are brought together.": "ডকুমেন্টের প্রতিটি সংস্করণ একটি ফোল্ডারে থাকে, আর বদলানো কপিগুলো একসঙ্গে মেলানো হয়।",
