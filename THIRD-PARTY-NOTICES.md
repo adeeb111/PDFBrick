@@ -81,7 +81,7 @@ PDFBrick is made with the packages below (production dependencies, exact version
 | marked | 15.0.12 | MIT |
 | mp4-muxer | 5.2.2 | MIT |
 | node-fetch | 2.7.0 | MIT |
-| node-forge | 1.4.5 | (BSD-3-Clause OR GPL-2.0) |
+| node-forge | 1.6.0 | (BSD-3-Clause OR GPL-2.0) |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | parse5 | 8.1.1 | MIT |

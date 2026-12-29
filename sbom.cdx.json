@@ -3600,14 +3600,14 @@
       ]
     },
     {
-      "bom-ref": "node-forge@1.4.5",
+      "bom-ref": "node-forge@1.6.0",
       "type": "library",
       "name": "node-forge",
-      "version": "1.4.5",
+      "version": "1.6.0",
       "scope": "required",
       "author": "Digital Bazaar, Inc.",
       "description": "JavaScript implementations of network transports, cryptography, ciphers, PKI, message digests, and various utilities.",
-      "purl": "pkg:npm/node-forge@1.4.5",
+      "purl": "pkg:npm/node-forge@1.6.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3617,7 +3617,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.5.tgz"
+          "url": "https://registry.npmjs.org/node-forge/-/node-forge-1.6.0.tgz"
         },
         {
           "type": "vcs",
@@ -3635,7 +3635,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "cf905f3badc5d795435c7d896a2745082942c882cf3482a8cb521ec014cb5de70099018db1219b7a9411fa33a96a6dd05efb3de2f8f554fea3ea2e10b4ea2398"
+          "content": "301fb5eb403c30626c1b4fc6f82ed21ab09612c815c048c44443f92158730108d76633a4c407df008dcf912ed9cd6830477828c6f4a687e002eee765ff54f474"
         }
       ],
       "licenses": [
@@ -9378,7 +9378,7 @@
         "libheif-js@1.23.7",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
-        "node-forge@1.4.5",
+        "node-forge@1.6.0",
         "parse5@8.1.1",
         "pdf-lib@1.17.1",
         "postal-mime@4.2.1",
@@ -9788,7 +9788,7 @@
       ]
     },
     {
-      "ref": "node-forge@1.4.5",
+      "ref": "node-forge@1.6.0",
       "dependsOn": []
     },
     {
