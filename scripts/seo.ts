@@ -184,7 +184,9 @@ const lessons = readToolLessons('content/how-it-works', new Set(TOOLS.map(t => t
 const lessonReview = JSON.parse(readText('geo/lesson-review.json'));
 if (lessonReview.released_version !== F.released_version) throw new Error('Review tool lessons against the new public release first');
 const lessonSource = `https://github.com/adeeb111/PDFBrick/blob/v${F.released_version}/`;
-function lessonHtml(lesson: ReturnType<typeof readToolLessons> extends Map<string, infer V> ? V : never, desktop: boolean) {
+/* needs a server of the person's own, and the app: what the other pages say of accounts and offline is not so here */
+const OWN_SERVER = 'protect-people';
+function lessonHtml(lesson: ReturnType<typeof readToolLessons> extends Map<string, infer V> ? V : never, desktop: boolean, id = '') {
   // The generated device drawing includes a phone even for Windows-only conversions; the page states the real requirement.
   const body = lesson.body.replace(/<figure class="dev">[\s\S]*?<\/figure>/g, '');
   const parts = body.split(/\n## (While it runs|If it fails|Read more)\n/);
@@ -192,7 +194,7 @@ function lessonHtml(lesson: ReturnType<typeof readToolLessons> extends Map<strin
   const folded = [];
   for (let i = 1; i < parts.length; i += 2) folded.push(`<details class="lesson-fold"><summary>${esc(parts[i])}</summary><div>${markdown(parts[i + 1]).html}</div></details>`);
   return `<section class="tool-lesson" id="how" aria-label="How this tool works">${lead}
-<p class="lesson-device">${desktop ? 'Needs the Windows app, with Office or LibreOffice on the PC, or the Linux app (beta), with LibreOffice.' : 'In your browser or the Windows app. Your file stays on your device.'}</p>
+<p class="lesson-device">${id === OWN_SERVER ? 'Experimental. Needs the PDFBrick app for Windows, or for Linux (beta), and a rights server of your own.' : desktop ? 'Needs the Windows app, with Office or LibreOffice on the PC, or the Linux app (beta), with LibreOffice.' : 'In your browser or the Windows app. Your file stays on your device.'}</p>
 ${folded.join('\n')}
 <p class="sources">Checked against PDFBrick ${esc(F.released_version)}: ${lesson.code.map(c => `<a href="${lessonSource}${c}">${esc(c)}</a>`).join(', ')}.</p></section>`;
 }
@@ -207,7 +209,7 @@ const GENERIC: [string, string, string][] = [
 const OTHERS = /\b(Acrobat|Adobe|Microsoft|LibreOffice)\b/;
 const toolCard = (t: typeof TOOLS[number]) => `<li><a class="card" href="/tools/${slugOf(t)}.html"><span class="ci">${svg(toolIcons[t.icon] ?? '')}</span><span><b>${esc(t.label)}</b><span>${esc(ABOUT[t.id] ?? '')}</span></span></a></li>`;
 for (const t of TOOLS) {
-  const about = ABOUT[t.id] ?? '', learn = LEARN[t.id], desktop = DESKTOP_ONLY.has(t.id), slug = slugOf(t);
+  const about = ABOUT[t.id] ?? '', learn = LEARN[t.id], desktop = DESKTOP_ONLY.has(t.id), slug = slugOf(t), own = t.id === OWN_SERVER;
   const lesson = lessons.get(t.id);
   const guides = posts.filter(p => p.tools.includes(t.id));
   const steps = learn ? learn.steps.map(([ic, short, line]) => [ic, short, line] as [string, string, string]) : GENERIC;
@@ -220,6 +222,12 @@ for (const t of TOOLS) {
       ? ['Can I use it in the browser?', 'Not this one: it turns the file into a PDF with Word or LibreOffice on your PC, so it needs the PDFBrick app for Windows, or for Linux (beta).']
       : ['Does it work offline?', t.id === 'ocr' ? 'The Windows app includes OCR language data. PDFBrick Web needs an initial load and downloads a language the first time you use it, then keeps it for offline use.' : 'Yes. PDFBrick Web works offline after its first visit, and can be saved as an app on a phone, Mac or PC. The Windows app works offline.'],
   ];
+  if (own) qa.splice(0, qa.length,
+    ['Is it free?', `Yes. ${t.label} is part of PDFBrick, which is free and open source (Apache-2.0). You run the rights server yourself, and each reader has an account on it.`],
+    ['Is my file uploaded?', 'No. It is encrypted on your PC. The rights server gets its title, its key and the names of the people.'],
+    ['Does it work offline?', 'Protecting a file needs the server. A reader can open it without the server only for the time you allow.'],
+    ['Can I rely on it for secrets?', 'Not yet. It is experimental and has not been checked by an outside security reviewer.'],
+  );
   if (t.id === 'word-count') qa.push(
     ['Why does my PDF show zero words?', 'Word count reads the PDF text layer. A picture-only scan has no text to count. Use Make searchable (OCR), check the recognized text, then count again. A zero count alone does not prove a page is blank.'],
     ['How is PDF reading time estimated?', 'PDFBrick estimates reading time at 230 words per minute. It is an estimate, not a measurement of your reading speed.'],
@@ -235,21 +243,21 @@ for (const t of TOOLS) {
     'remove-duplicates': ['Remove Duplicate PDF Pages on Your Device | PDFBrick', 'Find repeated PDF pages using text and visual fingerprints. Keep the first copy, confirm removal and undo changes. Free in your browser.'],
   };
   const title = searchCopy[t.id]?.[0] ?? `${t.label}: free, on your own device | PDFBrick`;
-  const description = searchCopy[t.id]?.[1] ?? `${about} Free, ${desktop ? "in the app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
+  const description = searchCopy[t.id]?.[1] ?? `${about} Free, ${desktop || own ? "in the app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
   /* the app's own article: its drawings, the longer text, what happens while it runs and what to do when it fails */
   const h = HOW[t.id], ours = (p: string[]) => !OTHERS.test(p.join(' '));
   const drawn = h ? `<h2 id="how">${esc(h.q)}</h2>\n${[...h.figs, [h.steps, ''] as [string, string]].filter(ours).map(([pic, cap]) => `<figure class="how">${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`).join('\n')}\n` : '';
   const list = (title: string, rows: string[][], item: (r: string[]) => string) => { const own = rows.filter(ours); return own.length ? `\n<h3>${title}</h3><ul>${own.map(x => `<li>${item(x)}</li>`).join('')}</ul>` : ''; };
   const more = h ? `${!learn ? (h.more ?? []).filter(ours).map(([a, b]) => `\n<h3>${esc(a)}</h3><p>${esc(b)}</p>`).join('') : ''}${list('While it runs', h.run, x => esc(x[1]))}${list('If it fails', h.fail, x => `<b>${esc(x[0])}</b>: ${esc(x[1])}`)}${!learn && h.code.length ? `\n<h3>Check it yourself</h3><p>The code that does it: ${h.code.map(x => `<a href="${SOURCE}${x}">${esc(x)}</a>`).join(', ')}.</p>` : ''}` : '';
   /* an illustrated lesson (content/how-it-works) is the method where a tool has one; else the app's own article */
-  const howTo = lesson ? lessonHtml(lesson, desktop) : drawn + (learn ? `${h ? '<h3>Step by step</h3>' : '<h2 id="how">How it works</h2>'}
+  const howTo = lesson ? lessonHtml(lesson, desktop, t.id) : drawn + (learn ? `${h ? '<h3>Step by step</h3>' : '<h2 id="how">How it works</h2>'}
 <ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? toolIcons[t.icon] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>
 <h3>The method</h3>${learn.method.map(m => `<p>${esc(m)}</p>`).join('')}
 <div class="note"><p><b>What to expect.</b> ${esc(learn.expect)}</p></div>
 <h3>Check it yourself</h3><p>The code that does it: ${learn.code.map(c => `<a href="${SOURCE}${c}">${esc(c)}</a>`).join(', ')}.</p>`
     : `${h ? '<h3>How to use it</h3>' : '<h2 id="how">How to use it</h2>'}
 <ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>`) + more;
-  const open = desktop
+  const open = desktop || own
     ? `<a class="btn primary" href="/get">${svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}Get the Windows app</a>`
     : `<a class="btn primary" href="/app/#tool=${t.id}">Open ${esc(t.label)}</a><a class="btn plain" href="/get">Windows app</a>`;
   add({

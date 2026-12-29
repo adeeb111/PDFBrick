@@ -12,7 +12,7 @@ export const QUESTIONS: { q: string; tools: string[] }[] = [
   { get q() { return t('I have Word, PowerPoint, pictures or a web page and need a PDF'); }, tools: ['office-to-pdf', 'images-to-pdf', 'html-to-pdf', 'text-to-pdf'] },
   { get q() { return t('It is a scan or a photo of paper'); }, tools: ['ocr', 'clean-scans', 'collate', 'divide-pages', 'paper-to-data', 'remove-blank'] },
   { get q() { return t('I need screenshots, or a how-to with steps'); }, tools: ['screenshots'] },
-  { get q() { return t('I need to hide or lock what is in it before I send it'); }, tools: ['redact', 'secure-export', 'protect', 'flatten-forms', 'remove-annotations', 'metadata'] },
+  { get q() { return t('I need to hide or lock what is in it before I send it'); }, tools: ['redact', 'secure-export', 'protect', 'cert-lock', 'protect-people', 'flatten-forms', 'remove-annotations', 'metadata'] },
   { get q() { return t('I need to sign it, or check who signed it'); }, tools: ['sign', 'sign-cert', 'check-signatures', 'stamp'] },
   { get q() { return t('It will not open, or it is broken'); }, tools: ['repair', 'unlock'] },
   { get q() { return t('What is inside this file?'); }, tools: ['collect', 'chart-data', 'word-count', 'list-links', 'extract-images', 'extract-attachments', 'page-sizes', 'metadata', 'photo-details', 'photo-map'] },

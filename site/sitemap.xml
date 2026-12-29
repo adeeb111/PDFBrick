@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://pdfbrick.com/</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://pdfbrick.com/</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/get</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://pdfbrick.com/demo.html</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://pdfbrick.com/privacy.html</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://pdfbrick.com/privacy.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/web-studio.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/collect-values-from-files.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/document-factory.html</loc><lastmod>2026-12-29</lastmod></url>
@@ -83,13 +83,15 @@
   <url><loc>https://pdfbrick.com/tools/list-links.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/redact-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/password-protect-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/lock-for-certificates.html</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/protect-for-people.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/sign-with-certificate.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/check-signatures.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/check-accessibility.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/remove-pdf-password.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/secure-export.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/compare-two-pdfs.html</loc><lastmod>2026-12-29</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/compress-pdf-for-email.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fill-pdf-form-in-browser.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fix-pdf-page-order-and-rotation.html</loc><lastmod>2026-12-02</lastmod></url>

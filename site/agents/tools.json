@@ -3173,6 +3173,25 @@
    ]
   },
   {
+   "id": "cert-lock",
+   "label": "Lock for certificates",
+   "description": "Save a copy that only the people whose certificates you choose can open, each with their own. There is no password to share, and other PDF readers that know certificates open it too.",
+   "group": "protect",
+   "needsPdf": true,
+   "scriptable": true,
+   "settings": null,
+   "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+  },
+  {
+   "id": "protect-people",
+   "label": "Protect for people",
+   "description": "Only the people you choose can open the copy, until the day you choose, and you can take access away later. It needs a rights server of your own and opens in PDFBrick or a browser, not in other PDF readers.",
+   "group": "protect",
+   "needsPdf": true,
+   "scriptable": true,
+   "settings": []
+  },
+  {
    "id": "sign-cert",
    "label": "Sign with certificate",
    "description": "Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept.",

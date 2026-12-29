@@ -304,40 +304,48 @@
     "lastmod": "2026-12-29"
   },
   "tools/redact-pdf.html": {
-    "hash": "0d07e039798bbcbd9d65cc803534dcf69577c559072c292d52b6cdfe81c22d50",
+    "hash": "dfb762c3d69e0f9d38f3e07cf89408e57c716847a5ab39356e480e5b8dd18795",
     "lastmod": "2026-12-29"
   },
   "tools/password-protect-pdf.html": {
-    "hash": "cda9b7ffa2d307bb75b6bca2982340607cb087f03b2351491cf5d5900b6938f6",
+    "hash": "9609a962b92625f87f1a3f4b7816771b552b09b21c37acb9490ad0e68f6a7782",
+    "lastmod": "2026-12-29"
+  },
+  "tools/lock-for-certificates.html": {
+    "hash": "1fae4102c78ea4c34fd5fb46e8cbe27f16345a3c3b6c3b6c5f142fcf79aab961",
+    "lastmod": "2026-12-29"
+  },
+  "tools/protect-for-people.html": {
+    "hash": "2cb0912e0f038c4d52853202a2dd4aac6832c446f9da3b659f04dc3b47d75920",
     "lastmod": "2026-12-29"
   },
   "tools/sign-with-certificate.html": {
-    "hash": "a0961b06df5cee37d636fa29a50fc5935494048219c54222662364b121b520d4",
+    "hash": "ce9d6148bb53961e76cce103f101645d349a85a365828a11adead5232daa729f",
     "lastmod": "2026-12-29"
   },
   "tools/check-signatures.html": {
-    "hash": "640fc6d0d5ebcd9182370d574dbd60a37cef2ed32d20b219ffede90e0e74c5a6",
+    "hash": "1adb006243bbde8f7446d11f0c822a12b2db807d8e34050f307fe2348190cdc7",
     "lastmod": "2026-12-29"
   },
   "tools/check-accessibility.html": {
-    "hash": "9fb9f07b0a765285974820f4f6e46055555c1774ee6ccd3167d1f4fef9f27bd1",
+    "hash": "865665a68d3d8e2b7b7b2532e9b769162bb08ffa3fa15a71d12569b292472196",
     "lastmod": "2026-12-29"
   },
   "tools/remove-pdf-password.html": {
-    "hash": "9d3e16d77e0bce2cd11a1ccb4cfa236ae4b7effd7105aa9f7c1e09d5ce78a0d8",
+    "hash": "59ab235c864135b3db6a2f9d3c77411fb0d91c66ee328ba61407dfcbee6d0b2b",
     "lastmod": "2026-12-29"
   },
   "tools/secure-export.html": {
-    "hash": "bfb9977ec9562ebbc546719199550a316633319ef9579ed52476a18829123ae6",
+    "hash": "32f3d40f3be0e46084975441d43f13b294c1bebdbfaf659d18720641e1dd2a4b",
     "lastmod": "2026-12-29"
   },
   "tools/compare-two-pdfs.html": {
-    "hash": "82c3334cb3503946373cba8e2c4a22d2f515eed2b89de84eed54406c8b9d6f56",
+    "hash": "31b2ef0aea91a942c429c8a4daa5b0c3fa150b9dcd5b36cf620ffa9ce6044747",
     "lastmod": "2026-12-29"
   },
   "tools/index.html": {
-    "hash": "c4db8320a5f0a34795ef68361a03357b5895202e8aec5f1c0cb7d983ef375220",
-    "lastmod": "2026-12-28"
+    "hash": "0741d96a51f3d2b43fe49dd3c557401839578cd31814def7307863dce2ea8ec0",
+    "lastmod": "2026-12-29"
   },
   "blog/compress-pdf-for-email.html": {
     "hash": "d63bf371a8a54ea217ecee3cd3fba56bc685766d6576722b98735ed592912ca2",
@@ -384,27 +392,27 @@
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
-    "hash": "f857e66ea8452b0f9f2eab1ff8de407ac262dd85dce7ae91e99f2c968b0472da",
+    "hash": "402ee1db24131b346e24a620462c4e51db8305731d91fecf24738337cd9cb6ef",
     "lastmod": "2026-12-29"
   },
   "theory-of-everything.html": {
-    "hash": "a41142f300a4f0c54e082f111df2ce29e27c21bacfade381060f4784f8f77df9",
+    "hash": "b1d9c5f6c41e128e4e03bfc88b38e8de66d3cc567c53408ba52dce3f78135162",
     "lastmod": "2026-12-29"
   },
   "agents/index.html": {
-    "hash": "e64cfed65d4ef690281fff20841f129c1dbc603a810e0a52f6e886d5042200c5",
+    "hash": "910cab5fc2c89a3f821975ada6e7f275076995f46b72f54e9a3c066b6360c307",
     "lastmod": "2026-12-29"
   },
   "product-facts.html": {
-    "hash": "fd4914ab1562272e7909793bc1096a34bbee7b71bd72b8ac8b080b5d0d6b8d44",
+    "hash": "cee7401d0461d5cb2f38d2a317e840c1d1705ad2cd5cde96245e941c6330e36d",
     "lastmod": "2026-12-29"
   },
   "index.html": {
-    "hash": "daa5b5f6e4252f771d51c1123c50516de54290332f22b0360a0bba88b6ce0bf0",
-    "lastmod": "2026-12-28"
+    "hash": "4040aaac8d495d7f8a9d49d34b246e76e3eeb120d839044024032bdde1733135",
+    "lastmod": "2026-12-29"
   },
   "app/": {
-    "hash": "b51be77c3fb93a6ff09063c14415cdd400f15f84974c1fb1243c4dd10607c69e",
+    "hash": "9f8e40bd4a46adaeb6a8ffc02bc745a5f80a32b0cb620f6142bd3f81e5f31da7",
     "lastmod": "2026-12-29"
   },
   "get": {
@@ -416,7 +424,7 @@
     "lastmod": "2026-12-23"
   },
   "privacy.html": {
-    "hash": "a7659026adff41711dacc85c9d1146c2f540bb27b89452d22117852dc93316e7",
-    "lastmod": "2026-12-28"
+    "hash": "b1b7a59b05f40f92155d4f1b97133d471ec5a5043dabca79468045f3d788efcf",
+    "lastmod": "2026-12-29"
   }
 }

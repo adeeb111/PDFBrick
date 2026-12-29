@@ -68,7 +68,7 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 
 ## Tools
 
-84 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
+86 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
 
 1. Open the file.
 2. Pick the tool (or type its name in Search).

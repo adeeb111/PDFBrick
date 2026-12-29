@@ -70,7 +70,7 @@ describe('a stated page count that is wrong (round 1, CODE-2)', () => {
 describe('a recounted or repaired copy is never saved over its original (round 2, CODE-1)', () => {
   it('the save target is recorded only for a file opened as itself', async () => {
     const src = (await import('node:fs')).readFileSync('src/app/actions.ts', 'utf8');
-    expect(src).toContain('if (!unlocked && !repairedCopy && from && f === given');
+    expect(src).toContain('if (!unlocked && !repairedCopy && from && (f === given || guarded)');
     expect(src.split('\n').find(l => l.includes('if (best.countOnly)'))).toContain('repairedCopy = true;');
   });
 });
