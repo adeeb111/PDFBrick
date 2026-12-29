@@ -46,7 +46,7 @@
     "imagetracerjs": "1.2.6",
     "jsqr": "1.4.0",
     "libheif-js": "^1.23.7",
-    "marked": "^15.0.12",
+    "marked": "^18.4.4",
     "mp4-muxer": "^5.2.2",
     "node-forge": "1.6.0",
     "parse5": "^8.1.1",
