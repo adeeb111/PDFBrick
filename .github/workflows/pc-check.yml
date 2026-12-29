@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release download v1.2.0 --pattern PDFBrick-Setup.exe --dir old
+          gh release download v1.3.0 --pattern PDFBrick-Setup.exe --dir old
           gh run download (Get-Content tools/e2e/windows/run.txt).Trim() --name pdfbrick-windows --dir new
           Get-FileHash old/PDFBrick-Setup.exe, new/PDFBrick-Setup.exe | Format-List
       - name: LibreOffice

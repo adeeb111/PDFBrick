@@ -65,10 +65,10 @@ def evil(path):
 def setup():
     old, new = sys.argv[1], sys.argv[2]
     run(old, '/S', timeout=300); until(EXE.exists, 90); time.sleep(5)
-    check('1.2.0 installs without a window', EXE.exists(), version())
+    check('1.3.0 installs without a window', EXE.exists(), version())
     (ROAM / ID).mkdir(parents=True, exist_ok=True); switch('mcp')
-    t = time.time(); run(new, '/S', timeout=300); until(lambda: version().startswith('1.3.0'), 120)
-    check('1.3.0 installs over it', version().startswith('1.3.0'), f'{version()} in {time.time() - t:.0f} s')
+    t = time.time(); run(new, '/S', timeout=300); until(lambda: version().startswith('1.4.0'), 120)
+    check('1.4.0 installs over it', version().startswith('1.4.0'), f'{version()} in {time.time() - t:.0f} s')
     check('settings kept over the update', (ROAM / ID / 'ai-switch').read_text() == 'mcp')
     r = ps("Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Where-Object DisplayName -like 'PDFBrick*' | ForEach-Object { $_.DisplayName + ' ' + $_.DisplayVersion }").stdout.split('\n')
     check('one entry in the list of apps', len([x for x in r if x.strip()]) == 1, [x.strip() for x in r if x.strip()])
@@ -78,7 +78,7 @@ def command_line():
     pdf(W / 'contract.pdf', [['Section 1', 'General terms apply.'], ['Section 2', 'Either party may end this agreement with 30 days notice.'], ['Section 3']])
     scan(W / 'scan.pdf', 1); scan(W / 'long.pdf', 25); evil(W / 'evil.pdf')
     r = ps(f"& '{EXE}' tools --json | Out-String -Width 9999"); lines = [json.loads(l) for l in r.stdout.splitlines() if l.startswith('{')]
-    check('tools --json prints every tool in PowerShell', len(lines) == 83, f'{len(lines)} lines {r.stderr[:200]}')
+    check('tools --json prints every tool in PowerShell', len(lines) == 84, f'{len(lines)} lines {r.stderr[:200]}')
     r = ps(f"& '{EXE}' run ocr '{W}\\scan.pdf' --lang eng -o '{W}\\scan-text.pdf' --json | Out-String -Width 9999; exit $LASTEXITCODE")
     j = json.loads(r.stdout.strip().splitlines()[0]); check('run ocr --json', j['ok'] and j['wrote'] == [str(W / 'scan-text.pdf')], j)
     check('the scan can be read', 'Example Supplies' in PdfReader(W / 'scan-text.pdf').pages[0].extract_text())
