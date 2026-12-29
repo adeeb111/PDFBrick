@@ -14,7 +14,7 @@ import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
 import { Renderer } from '../engine/pdfium';
 import { terms } from './terms';
-import { pdfMarks, MARKS_V, DRM } from './marks';
+import { pdfMarks, marksOld, MARKS_V, DRM, LOCKED, NOCOPY } from './marks';
 
 type Entry = store.Entry;
 type Listed = store.Listed;
@@ -71,7 +71,8 @@ export async function readAgain(path: string): Promise<void> {
     if (f.cloud || f.size > READ_MAX || NAMED_ONLY.test(f.path)) { await put({ ...base, units: [], ...(f.cloud ? { cloud: true } : {}) }); return; }
     const pdf = /\.pdf$/i.test(f.path), buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
     marks = pdf ? pdfMarks(buf) : undefined; const until = Date.now() + FILE_LIMIT;
-    const units = pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
+    /* (words its author does not allow to be taken out are not kept: it is found by its name) */
+    const units = (marks ?? 0) & NOCOPY ? [] : pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
     await put({ ...base, units: [...units], ...(pages ? { pages } : {}) });
     await keepMarks();
   } catch { await put({ ...base, units: [], unread: true }); await keepMarks(); }
@@ -308,7 +309,7 @@ export async function renameIndexed(path: string, name: string): Promise<string>
  *  too slow and very large files are left). Calls `got` after each batch; returns how many were looked at. */
 export async function fillMarks(stop: () => boolean, got: () => void = () => {}): Promise<number> {
   /* (at most 60 MB a file: the file is held whole while it is looked at) */
-  const need = (await indexed()).filter(l => /\.pdf$/i.test(l.path) && l.sum?.marks?.v !== MARKS_V && !l.cloud && !l.slow && l.size <= 60 * 1024 * 1024);
+  const need = (await indexed()).filter(l => /\.pdf$/i.test(l.path) && marksOld(l.sum?.marks) && !l.cloud && !l.slow && l.size <= 60 * 1024 * 1024);
   let n = 0;
   for (let i = 0; i < need.length && !stop(); i += 10) {
     const made: [string, store.Sum][] = [];
@@ -465,7 +466,9 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       /* (a file listed while only in the cloud is read once it is on this PC, with the same size and time; one read
          here and then freed up to the cloud keeps the words it had: nothing to download) */
       /* (one listed by name while in the cloud is read once Read files kept in the cloud is on) */
-      const same = (f: Found) => { const o = have.get(f.path); return !!o && !o.unread && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
+      /* (words kept before a file's author was asked about copying go: it is read again, or known not to allow it) */
+      const mustGo = (o: store.Listed, cloud?: boolean) => { const m = o.sum?.marks; return !!m && !!o.words && !!(Number(m.x) & NOCOPY || (!cloud && Number(m.x) & LOCKED && marksOld(m))); };
+      const same = (f: Found) => { const o = have.get(f.path); return !!o && !o.unread && !mustGo(o, f.cloud) && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
       const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || f.size > READ_MAX || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
@@ -506,12 +509,13 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           no = got.no;
           if (got.held) continue;
           if (!named && /\.pdf$/i.test(f.path)) marks = pdfMarks(buf);
-          const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : await unitsOf(f.path, buf, until - Date.now());
+          /* (words its author does not allow to be taken out are not kept: it is found by its name) */
+          const limited = !!((marks ?? 0) & NOCOPY), units = named || limited ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : await unitsOf(f.path, buf, until - Date.now());
           if (late() && !stop()) throw new TooLong();
           if (removedFolders.has(folder)) break;
           /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
           let ocr = false;
-          if (!named && /\.pdf$/i.test(f.path) && ocrOn() && units.filter(u => !u.where.includes(',')).slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
+          if (!named && !limited && /\.pdf$/i.test(f.path) && ocrOn() && units.filter(u => !u.where.includes(',')).slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
             const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...withOcr(units, got)); ocr = true; }
           }
           const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;

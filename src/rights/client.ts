@@ -137,10 +137,15 @@ async function drop(header: Header, name?: string) {
   const k = await keptFor(header.doc), l = k && await verified(k, header, (await device()).id);
   if (l && (name === undefined || name === l.name)) await keep(header.doc, null);
 }
-/** Asks the server whether a licence still counts, without signing in: the refusal's code, or '' (yes), or null (no answer). */
-async function stillGood(s: Signed, header: Header, most = 25_000): Promise<string | null> {
+/** Asks the server whether a licence still counts, without signing in: the refusal's code; the licence cut down to what
+ *  its author allows by now; or null (nothing changed, or no answer). */
+async function stillGood(s: Signed, header: Header, most = 25_000): Promise<{ no: string } | { less: Signed; licence: Licence } | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const asked = call(header.server, 'POST', 'still', { licence: s.licence, signature: s.signature }).then(() => '', e => (e instanceof RightsError && ENDS.has(e.code) ? e.code : null));
+  const asked = call<Partial<Signed>>(header.server, 'POST', 'still', { licence: s.licence, signature: s.signature }).then(async r => {
+    if (typeof r.licence !== 'string' || typeof r.signature !== 'string') return null;
+    const less = { licence: r.licence, signature: r.signature }, licence = await verified(less, header, (await device()).id);
+    return licence && licence.user === (JSON.parse(s.licence) as Licence).user ? { less, licence } : null;
+  }).catch(e => (e instanceof RightsError && ENDS.has(e.code) ? { no: e.code } : null));
   try { return await Promise.race([asked, new Promise<null>(r => { timer = setTimeout(() => r(null), most); })]); } finally { clearTimeout(timer); }
 }
 
@@ -149,15 +154,19 @@ export async function openSealed(s: Sealed, asks: Asks, now = () => Date.now()):
   let why = '';
   const { header } = s, clear = async (key: Uint8Array<ArrayBuffer>) => { try { return await unseal(s, key); } catch { throw refusal('changed'); } };
   const fromKept = async (): Promise<Opened | null> => {
-    const k = await keptFor(header.doc), l = k && await verified(k, header, (await device()).id);
+    let k = await keptFor(header.doc), l = k && await verified(k, header, (await device()).id);
     if (!k || !l) return null;
     /* (it is one person's: not for someone else who signed in here, nor after signing out) */
     const who = sessions.get(header.server)?.name; if (who === undefined ? listed(OUT).includes(header.server) : who !== l.name) return null;
     const o = offlineNow(l, k, now());
     if (!o.ok) { if (o.why === 'clock') throw new RightsError('clock', clockBack()); why = offlineOver(); await keep(header.doc, null); return null; }
-    /* (not signed in, but perhaps online: access taken away counts now, not when the offline time ends) */
-    const no = who === undefined ? await stillGood(k, header, 3000) : null;
-    if (no) { await keep(header.doc, null); throw refusal(no); }
+    /* (not signed in, but perhaps online: what was taken away counts now, not when the offline time ends) */
+    const news = who === undefined ? await stillGood(k, header, 3000) : null;
+    if (news && 'no' in news) { await keep(header.doc, null); throw refusal(news.no); }
+    if (news) {
+      k = { ...k, ...news.less }; l = news.licence;
+      if (!offlineNow(l, k, now()).ok) { why = offlineOver(); await keep(header.doc, null); return null; }
+    }
     const seen = now() + k.skew;
     await keep(header.doc, { ...k, seen: Math.max(k.seen, seen) });
     const key = unb64(k.key);
@@ -201,8 +210,15 @@ export async function askAgain(o: Opened, lastYes: number, now = () => Date.now(
   };
   if (!sessions.has(header.server)) {
     if (o.licence.offlineUntil === null) return late(true);
-    const no = await stillGood(o.signed, header);
-    if (no) { await drop(header, o.licence.name); return { then: 'end', why: words(no) }; }
+    const news = await stillGood(o.signed, header);
+    if (news && 'no' in news) { await drop(header, o.licence.name); return { then: 'end', why: words(news.no) }; }
+    if (news) {
+      const k = await keptFor(header.doc), was = o.signed.licence;
+      o.signed = news.less; o.licence = news.licence; o.rights = rightsOfLicence(news.licence, o.skew);
+      if (k?.licence === was) await keep(header.doc, news.licence.offlineUntil === null ? null : { ...k, ...news.less });
+      /* (no longer to be read without the server: signing in is asked for, and the document waits for it a while) */
+      if (news.licence.offlineUntil === null) return late(true);
+    }
     return late();
   }
   try {

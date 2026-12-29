@@ -1426,6 +1426,7 @@
   "It has to be kept for years, with its files": "需要与其文件一起保存多年",
   "It is a scan or a photo of paper": "它是纸张的扫描件或照片",
   "It is hard to read on screen": "在屏幕上很难阅读",
+  "It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights": "这需要您自己的权限服务器。服务器免费：github.com/adeeb111/pdfbrick-rights",
   "It prints as ink across every page.": "它会以墨迹形式打印在每一页上。",
   "It stops opening at start": "启动时不再打开",
   "It uses MD5, a broken hash anyone can forge, so it cannot be trusted": "它使用 MD5，一种任何人都能伪造的已被攻破的哈希，因此不可信",
@@ -9315,6 +9316,9 @@
   "{n} not done|{n} not done": {
     "other": "未完成 {n} 个"
   },
+  "{n} whose author does not allow copying|{n} whose author does not allow copying": {
+    "other": "{n} 个文件的作者不允许复制"
+  },
   "{n} with nothing to do|{n} with nothing to do": {
     "other": "{n} 个无需处理"
   },
@@ -10390,6 +10394,7 @@
   "The author of this PDF does not allow changing it.": "此 PDF 的作者不允许更改它。",
   "The author of this PDF does not allow comments or marks on it.": "此 PDF 的作者不允许在上面添加批注或标记。",
   "The author of this PDF does not allow copying its text or pictures.": "此 PDF 的作者不允许复制其中的文字或图片。",
+  "The author of this PDF does not allow copying, so search finds it by its name only.": "此 PDF 的作者不允许复制，因此搜索只能按文件名找到它。",
   "The author of this PDF does not allow filling it in.": "此 PDF 的作者不允许填写它。",
   "The author of this PDF does not allow printing it.": "此 PDF 的作者不允许打印它。",
   "The certificate in this file does not belong to its private key, so it cannot open the document": "此文件中的证书与其私钥不匹配，因此无法打开文档",

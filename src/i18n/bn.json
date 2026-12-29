@@ -1463,6 +1463,7 @@
   "It has to be kept for years, with its files": "এটি এর ফাইলসহ বহু বছর রাখতে হবে",
   "It is a scan or a photo of paper": "এটি একটি স্ক্যান বা কাগজের ছবি",
   "It is hard to read on screen": "স্ক্রিনে এটি পড়া কঠিন",
+  "It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights": "এর জন্য আপনার নিজের একটি অধিকার সার্ভার লাগবে। সার্ভারটি বিনামূল্যে: github.com/adeeb111/pdfbrick-rights",
   "It prints as ink across every page.": "এটি প্রতিটি পৃষ্ঠা জুড়ে কালি হিসেবে প্রিন্ট হয়।",
   "It stops opening at start": "এটি শুরুতেই খোলা বন্ধ হয়ে যায়",
   "It uses MD5, a broken hash anyone can forge, so it cannot be trusted": "এটি MD5 ব্যবহার করে, একটি ভাঙা হ্যাশ যা যে কেউ জাল করতে পারে, তাই এটি বিশ্বাস করা যায় না",
@@ -9960,6 +9961,11 @@
     "many": "{n}টি হয়নি",
     "other": "{n}টি হয়নি"
   },
+  "{n} whose author does not allow copying|{n} whose author does not allow copying": {
+    "one": "{n}টির লেখক কপি করার অনুমতি দেননি",
+    "other": "{n}টির লেখক কপি করার অনুমতি দেননি",
+    "many": "{n}টির লেখক কপি করার অনুমতি দেননি"
+  },
   "{n} with nothing to do|{n} with nothing to do": {
     "one": "{n}টিতে কিছু করার নেই",
     "many": "{n}টিতে কিছু করার নেই",
@@ -11087,6 +11093,7 @@
   "The author of this PDF does not allow changing it.": "এই PDF-এর লেখক এটি বদলানোর অনুমতি দেননি।",
   "The author of this PDF does not allow comments or marks on it.": "এই PDF-এর লেখক এতে মন্তব্য বা চিহ্ন দেওয়ার অনুমতি দেননি।",
   "The author of this PDF does not allow copying its text or pictures.": "এই PDF-এর লেখক এর লেখা বা ছবি কপি করার অনুমতি দেননি।",
+  "The author of this PDF does not allow copying, so search finds it by its name only.": "এই PDF-এর লেখক কপি করার অনুমতি দেননি, তাই অনুসন্ধানে এটি শুধু নাম দিয়ে পাওয়া যায়।",
   "The author of this PDF does not allow filling it in.": "এই PDF-এর লেখক এটি পূরণ করার অনুমতি দেননি।",
   "The author of this PDF does not allow printing it.": "এই PDF-এর লেখক এটি প্রিন্ট করার অনুমতি দেননি।",
   "The certificate in this file does not belong to its private key, so it cannot open the document": "এই ফাইলের সার্টিফিকেট এর ব্যক্তিগত চাবির সঙ্গে মেলে না, তাই এটি ডকুমেন্ট খুলতে পারে না",

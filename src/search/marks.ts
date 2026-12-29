@@ -2,11 +2,14 @@
    password, a digital signature, form fields, attached files. Kept with each file as its 'marks' summary, shown as small
    icons in Your files. Object streams (where newer PDFs pack their dictionaries, compressed) are opened too. */
 import { Unzlib } from 'fflate';
-import { lockInBytes } from '../core/lock-kind';
+import { limitsInBytes, lockInBytes } from '../core/lock-kind';
+import { rightsFromP } from '../core/rights';
 
-export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8, /** by its publisher (DRM): no password opens it here */ DRM = 16;
+export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8, /** by its publisher (DRM): no password opens it here */ DRM = 16, /** its author does not allow copying: its words are not kept */ NOCOPY = 32;
 /** How the marks were made: a file with another `v` is looked at again. */
-export const MARKS_V = 'm1';
+export const MARKS_V = 'm2';
+/** Whether a PDF is to be looked at again: without marks, or locked and marked before NOCOPY was (the others are the same). */
+export const marksOld = (m?: { v: string; x: unknown }) => !m || (m.v !== MARKS_V && (m.v !== 'm1' || !!(Number(m.x) & LOCKED)));
 
 /** Read whole up to this size; a larger file by its first and last part (signatures and the password entry sit at the
  *  end, where a change is added; the catalogue is at the start or the end). */
@@ -44,7 +47,7 @@ export const pdfLocked = (bytes: Uint8Array) => ENCRYPT.test(textOf(bytes));
 export function pdfMarks(bytes: Uint8Array): number {
   const s = textOf(bytes);
   let marks = 0;
-  if (ENCRYPT.test(s)) { marks |= LOCKED; const kind = lockInBytes(bytes); if (kind && kind !== 'Standard' && kind !== 'Adobe.PubSec') marks |= DRM; }
+  if (ENCRYPT.test(s)) { marks |= LOCKED; const kind = lockInBytes(bytes); if (kind && kind !== 'Standard' && kind !== 'Adobe.PubSec') marks |= DRM; const l = limitsInBytes(bytes); if (l && !rightsFromP(l.p & ~2, l.r).copy) marks |= NOCOPY; }
   /* (a signature's byte range is never packed: it points at places in the file itself) */
   if (/\/ByteRange\s*\[/.test(s)) marks |= SIGNED;
   marks = look(s, marks);

@@ -14,6 +14,7 @@ export async function run(ctx: ToolContext) {
   let kept: Record<string, string | boolean> = { server: localStorage.getItem(LAST) ?? '', title: baseName(ctx.docName()), people: '', groups: '', ends: '0', offline: '0', print: false, copy: false, annotate: false, fill: false, edit: false, ai: false, mark: true };
   for (;;) {
     v = await ctx.form('Protect for people', [
+      { k: 'note', text: 'It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights' },
       { k: 'text', id: 'server', label: 'Address of your rights server', value: String(kept.server), placeholder: 'https://', required: true },
       { k: 'text', id: 'title', label: 'Title people see', value: String(kept.title), required: true },
       { k: 'area', id: 'people', label: 'Who may open it: one account name on each line', value: String(kept.people), rows: 3 },

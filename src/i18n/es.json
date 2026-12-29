@@ -1500,6 +1500,7 @@
   "It has to be kept for years, with its files": "Hay que conservarlo durante años, con sus archivos",
   "It is a scan or a photo of paper": "Es un escaneo o una foto de un papel",
   "It is hard to read on screen": "Cuesta leerlo en pantalla",
+  "It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights": "Necesita un servidor de derechos propio. El servidor es gratuito: github.com/adeeb111/pdfbrick-rights",
   "It prints as ink across every page.": "Se imprime como tinta en todas las páginas.",
   "It stops opening at start": "Deja de abrirse al iniciar",
   "It uses MD5, a broken hash anyone can forge, so it cannot be trusted": "Usa MD5, un hash roto que cualquiera puede falsificar, así que no es fiable",
@@ -10587,6 +10588,11 @@
     "many": "{n} sin hacer",
     "other": "{n} sin hacer"
   },
+  "{n} whose author does not allow copying|{n} whose author does not allow copying": {
+    "one": "{n} cuyo autor no permite copiar",
+    "other": "{n} cuyo autor no permite copiar",
+    "many": "{n} cuyo autor no permite copiar"
+  },
   "{n} with nothing to do|{n} with nothing to do": {
     "one": "{n} sin nada que hacer",
     "many": "{n} sin nada que hacer",
@@ -11763,6 +11769,7 @@
   "The author of this PDF does not allow changing it.": "El autor de este PDF no permite cambiarlo.",
   "The author of this PDF does not allow comments or marks on it.": "El autor de este PDF no permite comentarios ni marcas en él.",
   "The author of this PDF does not allow copying its text or pictures.": "El autor de este PDF no permite copiar su texto ni sus imágenes.",
+  "The author of this PDF does not allow copying, so search finds it by its name only.": "El autor de este PDF no permite copiar, así que la búsqueda solo lo encuentra por su nombre.",
   "The author of this PDF does not allow filling it in.": "El autor de este PDF no permite rellenarlo.",
   "The author of this PDF does not allow printing it.": "El autor de este PDF no permite imprimirlo.",
   "The certificate in this file does not belong to its private key, so it cannot open the document": "El certificado de este archivo no corresponde a su clave privada, así que no puede abrir el documento",

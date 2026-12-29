@@ -18,7 +18,7 @@ import { fingerprint } from '../search/store';
 import { terms } from '../search/terms';
 import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
 import { shelf, shelve, unshelve, reshelve, clearShelf, suggestName, nameProblem } from './shelf';
-import { LOCKED, SIGNED, FORM, ATTACHED, DRM } from '../search/marks';
+import { LOCKED, SIGNED, FORM, ATTACHED, DRM, NOCOPY } from '../search/marks';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CAT_ICON: Record<Cat, string> = {
@@ -87,6 +87,7 @@ const MARK_ICON = {
 };
 /** A PDF whose pages have no words (a scan): it can be made searchable. */
 /** A PDF its publisher protected opens in Acrobat, or in another program the person chooses (Windows asks which). */
+const nameOnly = () => t('The author of this PDF does not allow copying, so search finds it by its name only.');
 const publisher = (f: Filed) => !!(marksOf(f) & DRM);
 let acrobat = false;
 const elsewhere = () => isTauri() && !onLinux();
@@ -585,7 +586,7 @@ async function previewHtml(f: Filed): Promise<string> {
   if (/\.pdf$/i.test(name)) {
     const bytes = await readIndexed(f.e.path, { asked: true }), pics = [await pagePicture(bytes, 1, 720)], n = pics[0].pages;
     while (pics.length < Math.min(6, n)) pics.push(await pagePicture(bytes, pics.length + 1, 720));
-    return `<div class="yfpages">${pics.map((p, k) => `<figure><img src="${p.url}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${n > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n }))}</p>` : ''}`;
+    return `${marksOf(f) & NOCOPY ? `<p class="hint">${esc(nameOnly())}</p>` : ''}<div class="yfpages">${pics.map((p, k) => `<figure><img src="${p.url}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${n > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n }))}</p>` : ''}`;
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
     /* its scripts, and frames that would call another server, are taken out first (web-preview.ts) */
@@ -862,7 +863,7 @@ const wide = () => matchMedia('(min-width: 1100px)').matches;
 function markIcons(f: Filed): string {
   const m = marksOf(f), out: string[] = [];
   const one = (icon: string, label: string) => out.push(`<span class="yfmark" role="img" aria-label="${esc(label)}" title="${esc(label)}">${svg(icon, 'ico sm')}</span>`);
-  if (m & LOCKED) one(MARK_ICON.locked, m & DRM ? t('Protected by its publisher') : t('Locked with a password'));
+  if (m & LOCKED) one(MARK_ICON.locked, m & DRM ? t('Protected by its publisher') : m & NOCOPY ? nameOnly() : t('Locked with a password'));
   if (m & SIGNED) one(MARK_ICON.signed, t('Digitally signed'));
   if (m & FORM) one(MARK_ICON.form, t('Has form fields'));
   if (m & ATTACHED) one(MARK_ICON.attached, t('Has attached files'));

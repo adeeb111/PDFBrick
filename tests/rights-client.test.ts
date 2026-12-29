@@ -28,7 +28,7 @@ const newPair = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-
 const code = (p: Promise<unknown>) => p.then(() => 'opened', (e: C.RightsError) => e.code);
 let file: Uint8Array;
 
-beforeEach(async () => {
+const beforeAgain = async () => {
   localStorage.clear(); clock = serverClock = REAL; grant = { rights: ['print'], until: null, offline: 0 }; io.up = true; io.refuse = ''; io.calls = [];
   for (const k of [...io.kept.keys()]) if (k !== 'device') io.kept.delete(k);
   pair ??= await newPair(); signKey ||= b64(new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)));
@@ -36,7 +36,8 @@ beforeEach(async () => {
     : path.endsWith('/open') ? { key, ...await signedLicence(body.device as { id: string }) } : path.endsWith('/check') ? await signedLicence(body.device as { id: string }) : {};
   const d = await PDFDocument.create(); d.addPage([200, 300]); d.setTitle('Secret words'); pdf = await d.save();
   await C.signOut(SERVER); await C.signIn(SERVER, yes); file = await C.protectFor(pdf, SERVER, 'Plan', []);
-});
+};
+beforeEach(beforeAgain);
 const sealed = async (b = file) => (await sealedIn(b))!;
 
 describe('a rights file', () => {
@@ -110,6 +111,32 @@ describe('whose licence it is, and where it came from', () => {
     vi.resetModules(); const F = await import('../src/rights/client'), again = async () => F.openSealed(await sealed(), never, now);
     io.answer = async p => { if (p !== 'still') throw new Error(p); return {}; }; expect(await again()).toMatchObject({ offline: true });
     io.refuse = 'revoked'; io.kept.set(DOC, kept); expect(await again().then(() => 'opened', e => e.code)).toBe('revoked'); expect(io.kept.has(DOC)).toBe(false);
+  });
+  describe('online but not signed in, less allowed than before', () => {
+    /* the server's answer to 'still': what is granted now, signed, with the time offline counted from the first licence */
+    const less = async (F: typeof C) => { const id = (await F.device()).id, from = REAL; io.answer = async p => { if (p !== 'still') throw new Error(p); const was = serverClock; serverClock = from; try { return await signedLicence({ id }); } finally { serverClock = was; } }; };
+    const start = async () => { grant = { rights: ['print', 'copy'], until: null, offline: 24 }; await C.openSealed(await sealed(), yes, now); vi.resetModules(); return import('../src/rights/client'); };
+    it('a kept licence opens with the permissions of today, and stays cut down without the server', async () => {
+      const F = await start(); grant.rights = ['print']; await less(F);
+      expect((await F.openSealed(await sealed(), never, now))!.rights).toMatchObject({ print: true, copy: false });
+      io.up = false; expect((await F.openSealed(await sealed(), never, now))!.rights).toMatchObject({ print: true, copy: false });
+    });
+    it('a shorter time offline, or none, ends the kept licence and asks for signing in', async () => {
+      for (const offline of [1, 0]) {
+        const F = await start(); clock = REAL + 2 * HOUR; grant.offline = offline; await less(F);
+        expect(await F.openSealed(await sealed(), { trust: yes.trust, signIn: async () => null }, now)).toBeNull(); expect(io.kept.has(DOC)).toBe(false);
+        clock = REAL; await beforeAgain();
+      }
+    });
+    it('an open document is cut down too, and one no longer allowed offline waits for signing in', async () => {
+      const F = await start(); await less(F); const o = (await F.openSealed(await sealed(), never, now))!; expect(o.rights.copy).toBe(true);
+      grant.rights = []; expect(await F.askAgain(o, clock, now)).toMatchObject({ then: 'stay', rights: { print: false, copy: false } }); expect(io.kept.get(DOC)).toContain(o.signed.signature);
+      grant.offline = 0; expect(await F.askAgain(o, clock, now)).toMatchObject({ then: 'stay', signIn: true, rights: { print: false } }); expect(io.kept.has(DOC)).toBe(false);
+    });
+    it('an answer the server did not sign changes nothing', async () => {
+      const F = await start(); grant.rights = []; const other = await newPair(), id = (await F.device()).id; io.answer = async () => signedLicence({ id }, other);
+      expect((await F.openSealed(await sealed(), never, now))!.rights).toMatchObject({ copy: true });
+    });
   });
   it('a session that ended asks for signing in and keeps the document open meanwhile', async () => {
     const o = (await C.openSealed(await sealed(), yes, now))!, last = clock; io.refuse = 'sign-in';

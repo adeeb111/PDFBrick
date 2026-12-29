@@ -1500,6 +1500,7 @@
   "It has to be kept for years, with its files": "Il doit être conservé des années, avec ses fichiers",
   "It is a scan or a photo of paper": "C'est une numérisation ou une photo d'un document papier",
   "It is hard to read on screen": "Il est difficile à lire à l'écran",
+  "It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights": "Il faut votre propre serveur de droits. Le serveur est gratuit : github.com/adeeb111/pdfbrick-rights",
   "It prints as ink across every page.": "Il s'imprime en encre sur toutes les pages.",
   "It stops opening at start": "Il ne s'ouvre plus au démarrage",
   "It uses MD5, a broken hash anyone can forge, so it cannot be trusted": "Elle utilise MD5, un hachage rompu que n'importe qui peut falsifier, elle n'est donc pas fiable",
@@ -10587,6 +10588,11 @@
     "many": "{n} non traité(s)",
     "other": "{n} non traité(s)"
   },
+  "{n} whose author does not allow copying|{n} whose author does not allow copying": {
+    "one": "{n} dont l’auteur ne permet pas la copie",
+    "other": "{n} dont l’auteur ne permet pas la copie",
+    "many": "{n} dont l’auteur ne permet pas la copie"
+  },
   "{n} with nothing to do|{n} with nothing to do": {
     "one": "{n} sans rien à faire",
     "many": "{n} sans rien à faire",
@@ -11763,6 +11769,7 @@
   "The author of this PDF does not allow changing it.": "L'auteur de ce PDF n'autorise pas sa modification.",
   "The author of this PDF does not allow comments or marks on it.": "L'auteur de ce PDF n'y autorise pas les commentaires ni les marques.",
   "The author of this PDF does not allow copying its text or pictures.": "L'auteur de ce PDF n'autorise pas la copie de son texte ou de ses images.",
+  "The author of this PDF does not allow copying, so search finds it by its name only.": "L’auteur de ce PDF ne permet pas la copie : la recherche ne le trouve que par son nom.",
   "The author of this PDF does not allow filling it in.": "L'auteur de ce PDF n'autorise pas son remplissage.",
   "The author of this PDF does not allow printing it.": "L'auteur de ce PDF n'autorise pas son impression.",
   "The certificate in this file does not belong to its private key, so it cannot open the document": "Le certificat de ce fichier ne correspond pas à sa clé privée, il ne peut donc pas ouvrir le document",

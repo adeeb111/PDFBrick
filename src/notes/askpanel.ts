@@ -71,6 +71,8 @@ const readers: Readers = {
     if (!s.fileId || !host) return null;
     const had = words.get(s.fileId); if (had) return had;
     const bytes = await host.be().file(s.fileId); if (!bytes) return null;
+    /* (one its author does not let an assistant read is left out, and named as such) */
+    if (/\.pdf$/i.test(s.name) && await (await import('../core/pdf-rights')).refusedOf(bytes, 'ai')) return null;
     const F = await import('../search/folders');
     const u = await F.wordsOfBytes(s.name, bytes);
     words.set(s.fileId, u);

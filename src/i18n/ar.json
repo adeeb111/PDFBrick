@@ -1611,6 +1611,7 @@
   "It has to be kept for years, with its files": "يجب الاحتفاظ به لسنوات، مع ملفاته",
   "It is a scan or a photo of paper": "إنه مسح ضوئي أو صورة لورقة",
   "It is hard to read on screen": "يصعب قراءته على الشاشة",
+  "It needs a rights server of your own. The server is free: github.com/adeeb111/pdfbrick-rights": "يحتاج هذا إلى خادم حقوق خاص بك. الخادم مجاني: github.com/adeeb111/pdfbrick-rights",
   "It prints as ink across every page.": "يُطبع كحبر على كل صفحة.",
   "It stops opening at start": "توقف عن الفتح عند بدء التشغيل",
   "It uses MD5, a broken hash anyone can forge, so it cannot be trusted": "يستخدم MD5، وهي تجزئة معطوبة يمكن لأي أحد تزويرها، لذا لا يمكن الوثوق به",
@@ -12495,6 +12496,14 @@
     "many": "{n} لم يُنجز",
     "other": "{n} لم يُنجز"
   },
+  "{n} whose author does not allow copying|{n} whose author does not allow copying": {
+    "zero": "{n} لا يسمح مؤلفها بالنسخ",
+    "one": "{n} لا يسمح مؤلفها بالنسخ",
+    "two": "{n} لا يسمح مؤلفها بالنسخ",
+    "few": "{n} لا يسمح مؤلفها بالنسخ",
+    "many": "{n} لا يسمح مؤلفها بالنسخ",
+    "other": "{n} لا يسمح مؤلفها بالنسخ"
+  },
   "{n} with nothing to do|{n} with nothing to do": {
     "zero": "{n} لا شيء لفعله فيه",
     "one": "{n} لا شيء لفعله فيه",
@@ -13825,6 +13834,7 @@
   "The author of this PDF does not allow changing it.": "لا يسمح مؤلف ملف PDF هذا بتغييره.",
   "The author of this PDF does not allow comments or marks on it.": "لا يسمح مؤلف ملف PDF هذا بالتعليقات أو العلامات عليه.",
   "The author of this PDF does not allow copying its text or pictures.": "لا يسمح مؤلف ملف PDF هذا بنسخ نصه أو صوره.",
+  "The author of this PDF does not allow copying, so search finds it by its name only.": "لا يسمح مؤلف ملف PDF هذا بالنسخ، لذلك يعثر عليه البحث باسمه فقط.",
   "The author of this PDF does not allow filling it in.": "لا يسمح مؤلف ملف PDF هذا بتعبئته.",
   "The author of this PDF does not allow printing it.": "لا يسمح مؤلف ملف PDF هذا بطباعته.",
   "The certificate in this file does not belong to its private key, so it cannot open the document": "الشهادة في هذا الملف لا تخص مفتاحه الخاص، لذلك لا يمكنها فتح المستند",

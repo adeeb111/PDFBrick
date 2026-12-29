@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib';
 
 const h = vi.hoisted(() => ({
   bytes: new Uint8Array() as Uint8Array<ArrayBufferLike>, applied: 0,
-  answer: null as 'save' | 'discard' | null, asked: [] as string[],
+  answer: null as 'save' | 'discard' | null, asked: [] as string[], saved: [] as string[],
   toasts: [] as { m: string; action?: { label: string; run: () => void } }[],
 }));
 vi.mock('../src/app/state', () => ({
@@ -18,7 +18,7 @@ vi.mock('../src/app/form', () => ({ askUnsaved: async (q: string) => { h.asked.p
 vi.mock('../src/app/dom', () => ({
   esc: (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
   toast: (m: string, _k?: string, action?: { label: string; run: () => void }) => { h.toasts.push({ m, action }); },
-  download: () => undefined,
+  download: (n: string) => { h.saved.push(n); },
 }));
 const { openFormStudio } = await import('../src/forms/studio');
 
@@ -34,7 +34,7 @@ const listed = () => [...document.querySelectorAll<HTMLElement>('.flist [data-pi
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 beforeEach(async () => {
-  document.body.innerHTML = ''; h.bytes = await pdf(); h.applied = 0; h.answer = null; h.asked = []; h.toasts = [];
+  document.body.innerHTML = ''; h.bytes = await pdf(); h.applied = 0; h.answer = null; h.asked = []; h.toasts = []; h.saved = [];
   await openFormStudio();
 });
 
@@ -42,6 +42,12 @@ describe('Form Studio', () => {
   it('names the list as this page\'s fields', () => {
     expect(document.querySelector('.flist h3')!.textContent).toBe('Fields on this page');
     expect(listed()).toEqual(['Name', 'City']);
+  });
+  it('saves no answers from a file whose author does not allow copying', async () => {
+    const { setRights, forgetRights, FULL } = await import('../src/core/rights'), id = (await import('../src/app/state')).state.activeDoc!, save = async () => { document.querySelector<HTMLElement>('[data-exp="csv"]')!.click(); await new Promise(r => setTimeout(r, 50)); };
+    setRights(id, { ...FULL, copy: false, source: 'pdf' });
+    try { await save(); await vi.waitFor(() => expect(h.toasts.length).toBe(1)); expect(h.saved).toEqual([]); expect(h.toasts.at(-1)?.m).toBe('The author of this PDF does not allow copying its text or pictures.'); } finally { forgetRights(id); }
+    await save(); await vi.waitFor(() => expect(h.saved).toEqual(['a answers.csv']), { timeout: 5000 });
   });
   it('closes at once with nothing changed', async () => {
     document.querySelector<HTMLElement>('[data-x]')!.click(); await tick();

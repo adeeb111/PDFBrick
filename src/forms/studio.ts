@@ -4,6 +4,7 @@
 // printed form already has. Answers can be brought in from, or saved to, JSON, CSV or XFDF. Saving is one change,
 // so Undo takes it all back.
 import { visibleBox } from '../core/page-size';
+import { may, refused, rightsOf } from '../core/rights';
 import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
 import { askUnsaved } from '../app/form';
@@ -262,6 +263,7 @@ export async function openFormStudio() {
       return;
     }
     const kind = t.closest<HTMLElement>('[data-exp]')?.dataset.exp; if (!kind) return;
+    if (!may(id, 'copy')) { toast(refused('copy', rightsOf(id)), 'bad'); return; }
     const D = await import('./data');
     const answers = Object.fromEntries(fields.map(f => [f.name, imported?.[f.name] ?? f.value]));
     const stem = controller.get(id).name.replace(/\.pdf$/i, '');

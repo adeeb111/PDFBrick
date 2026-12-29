@@ -21,7 +21,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - PDFs locked for people's certificates (Adobe.PubSec) open with the person's own .p12 or .pfx file, and can be made
   (AES-256, RSA certificates). Elliptic-curve certificates are not supported yet
 - What a PDF's author does not allow (printing, copying, editing, comments, forms, pages) is kept to in the window, the
-  Terminal, the command line and for AI. The password that changes its permissions lifts it. Reading always works
+  Terminal, the command line and for AI. The password that changes its permissions lifts it. Reading always works.
+  Folder search finds a PDF that does not allow copying by its name only
 - Protect for people (experimental): a copy that chosen people or groups open, until a day, with the reader's name on the
   pages, and access that can be taken away. It needs a rights server of your own
   (https://github.com/adeeb111/pdfbrick-rights). The document never goes to the server
