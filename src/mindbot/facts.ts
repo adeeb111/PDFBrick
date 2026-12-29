@@ -32,6 +32,8 @@ export async function factsOf(may: Doc[]): Promise<Doc[]> {
   await Promise.race([filled, new Promise(r => setTimeout(r, FILL_WAIT))]);
   const listed = await store.listed(), out: Doc[] = [];
   for (const d of may) {
+    /* (a file open in a tab is not in the index: it comes with its words) */
+    if (!d.lazy) { out.push(d); continue; }
     const x = listed.get(d.path)?.sum?.mb;
     /* (a file with no facts yet, such as one being read now, is given whole by docs() if the answer needs it) */
     if (x?.v === FACTS_V) out.push({ path: d.path, name: d.name, modified: d.modified, units: [], ...(x.x as object) } as Doc);

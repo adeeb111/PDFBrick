@@ -25,6 +25,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - The Open window on Windows lists TIFF pictures, OpenDocument slides, and text and code files, and opens them
 - A workflow where a file failed stays in front with the reason, when its results open here
 - The names of the main tabs stay on one line in a narrow window and on a phone
+- Ask: a question about the invoice on screen is answered from it. With folders indexed, the open file was left out, and
+  the total of another invoice could be given
 
 ## 1.3.0 (December 2026)
 

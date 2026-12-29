@@ -887,7 +887,7 @@ export function factLine(f: Facts, /** the file, to add its bill's stage when th
 }
 
 /** The open file as a document to search: its pages, to the first 600. */
-async function openDoc(h: Here): Promise<Doc> {
+export async function openDoc(h: Here): Promise<Doc> {
   const units: Doc['units'] = [];
   for (let p = 0; p < Math.min(h.pages, 600); p++) { const text = headingsApart(await h.text(p).catch(() => '')); if (text) units.push({ where: `Page ${p + 1}`, page: p + 1, text }); }
   return { path: `open:${h.name}`, name: h.name, rev: h.rev, units };

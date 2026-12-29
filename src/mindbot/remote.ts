@@ -21,15 +21,23 @@ export async function around(given: Doc[], question: string, files = 8): Promise
   return want.map(p => by.get(p)).filter((d): d is Doc => !!d);
 }
 
+/** Whether a question is about the file on screen alone ("the total of this invoice"): not one that sets it beside others. */
+export const aboutFront = (text: string) => /\b(this|the (open|current)) (pdf|file|document|doc|page|invoice|bill|receipt|statement|quote|estimate|contract|lease|agreement|letter|report|form)\b/i.test(text)
+  && !/\b(and|with|than|others?|same|compared?|all|every|each|versus|vs|like|between|differ\w*|files|invoices|bills|receipts|statements)\b/i.test(text);
+
 /** How many letters of words a question about every file may hand MindBot (about 48 MB in the worker as text). */
 const ALL_BUDGET = 24_000_000;
 /** The reads MindBot may make for one question, from the old engine's sources for it. `hits`: what Find in the open
  *  file already found for each query this turn (Find is not run again: it marks the pages). */
-export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]> } = {}): Remote {
+export function remoteFrom(src: Sources, o: { /** the question */ text?: string; hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]> } = {}): Remote {
   let docs: Promise<Doc[]> | undefined;
   const files = () => (docs ??= src.docs().catch(() => [] as Doc[]));
   /* the file in front is MindBot's "here" already: it is one of the files only where all of them are counted */
   const others = async () => (await files()).filter(d => !(d as TabDoc).front);
+  /* a question about the file on screen alone is worked out from that file, never from another one like it */
+  const here = o.text && aboutFront(o.text) ? src.here : undefined;
+  let shown: Promise<Doc> | undefined;
+  const onScreen = (h: NonNullable<Sources['here']>) => (shown ??= (async () => (await files()).find(d => (d as TabDoc).front && d.units.length) ?? (await import('../agent/chat')).openDoc(h))());
   return {
     /* (MindBot counts the words of the files handed over itself since d77814d: MindBot pilot MB-32) */
     around: async (q, n) => ({ docs: await around(await others(), q, n) }),
@@ -37,8 +45,8 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
     all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },
     size: async () => (await files()).length,
-    facts: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await import('./facts')).factsOf(ds) : ds; },
-    docs: async paths => (await import('./facts')).docsOf(await files(), paths),
+    facts: async () => { if (here) return [await onScreen(here)]; const ds = await files(); return ds.some(d => d.lazy) ? (await import('./facts')).factsOf(ds) : ds; },
+    docs: async paths => { const f = here && await onScreen(here); return f && paths.includes(f.path) ? [f] : (await import('./facts')).docsOf(await files(), paths); },
     tools: async q => (await src.tools?.(q)) ?? [],
     packs: async () => (await src.packs?.()) ?? [],
     askApp: async q => {
