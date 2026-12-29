@@ -43,7 +43,7 @@ jobs:
           { echo "app=$app"; echo "kit=$kit"; } >> "$GITHUB_OUTPUT"
           mkdir wanted
           jq -nr --argjson app "$app" --argjson kit "$kit" '("x64", "arm64") as $a | (($app[] | "\($a)-\(.)"), ($kit[] | "kit-\($a)-\(.)")) | sub(":"; "-")' | tee wanted/checks.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { overwrite: true, name: linux-wanted, path: wanted/checks.txt, if-no-files-found: error }
   build:
     strategy:
@@ -93,7 +93,7 @@ jobs:
           scripts/linux-files.sh src-tauri/target/release/bundle release-files
           git config --global --add safe.directory "$PWD"
           git rev-parse HEAD > "release-files/commit-${{ matrix.arch }}.txt"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { overwrite: true, name: "pdfbrick-linux-${{ matrix.arch }}", path: release-files/*, if-no-files-found: error }
   # each file on clean systems: installed over an older version, started, a PDF seen on the screen, removed
   check:
@@ -122,13 +122,13 @@ jobs:
         run: echo "of=$ARCH-${SYSTEM/:/-}" >> "$GITHUB_OUTPUT"
       - name: Install, start, open a PDF, update, remove
         run: docker run --rm -v "$PWD:/w" -w /w "$SYSTEM" bash scripts/linux-check.sh files "$ARCH" pictures
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with: { overwrite: true, name: "linux-window-${{ steps.name.outputs.of }}", path: pictures/*, if-no-files-found: ignore }
       # a release attaches only what passed on every system of the plan (scripts/linux-attach.sh)
       - run: mkdir passed && echo ok > "passed/$OF"
         env: { OF: "${{ steps.name.outputs.of }}" }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { overwrite: true, name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
   kit:
     runs-on: ubuntu-24.04
@@ -144,7 +144,7 @@ jobs:
       - run: npm ci
       - run: npm run kit
       - run: scripts/kit-files.sh release-files && git rev-parse HEAD > release-files/commit-kit.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { overwrite: true, name: pdfbrick-linux-kit, path: release-files/*, if-no-files-found: error }
   # the same one file on both kinds of processor, on systems that have nothing but Node, and no network: the oldest Node the
   # kit promises on one, the newest 22 on the other
@@ -175,5 +175,5 @@ jobs:
         run: echo "of=kit-$ARCH-${SYSTEM/:/-}" >> "$GITHUB_OUTPUT"
       - run: mkdir passed && echo ok > "passed/$OF"
         env: { OF: "${{ steps.name.outputs.of }}" }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { overwrite: true, name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
