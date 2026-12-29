@@ -23,7 +23,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - What a PDF's author does not allow (printing, copying, editing, comments, forms, pages) is kept to in the window, the
   Terminal, the command line and for AI. The password that changes its permissions lifts it. Reading always works
 - Protect for people (experimental): a copy that chosen people or groups open, until a day, with the reader's name on the
-  pages, and access that can be taken away. It needs a rights server of your own. The document never goes to the server
+  pages, and access that can be taken away. It needs a rights server of your own
+  (https://github.com/adeeb111/pdfbrick-rights). The document never goes to the server
 
 ### Fixed
 - Damaged JPEGs are shown past the damage, in PDFs too

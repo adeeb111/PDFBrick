@@ -34,7 +34,8 @@ open it. It needs a Linux from 2022 or newer (glibc 2.35), and FUSE, which most 
 - **Certificates:** a PDF locked for your certificate opens with your .p12 or .pfx file. You can lock one for other people
   too, without a password to share
 - **Protect for people (experimental):** choose who can open a PDF and until when, and take access away later. It needs a
-  small rights server of your own; the document itself never goes there
+  small rights server of your own ([pdfbrick-rights](https://github.com/adeeb111/pdfbrick-rights)); the document itself
+  never goes there
 - **On the phone:** a new Home, Write, Slides, Sheets and Scan
 
 ## Fixed
