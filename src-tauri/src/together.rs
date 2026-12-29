@@ -112,6 +112,16 @@ pub async fn together_records(app: AppHandle, path: String) -> Result<Vec<Record
     crate::files::off_thread(move || read_records(&folder(&app, &path)?).map_err(said)).await
 }
 
+/// The files that lie in the workspace's folder itself, by name, size and time alone: none is read, so none is fetched from
+/// a cloud. What an Office program or PDFBrick is just writing is left out.
+fn lying(dir: &Path) -> Result<Vec<crate::watch::Entry>, String> {
+    Ok(crate::watch::entries(dir, false)?.into_iter().filter(|e| plain(&e.name).is_ok() && !e.name.starts_with("~$") && !e.name.starts_with('.') && !e.name.ends_with(".pdfbrick-saving")).collect())
+}
+#[tauri::command]
+pub async fn together_files(app: AppHandle, path: String) -> Result<Vec<crate::watch::Entry>, String> {
+    crate::files::off_thread(move || lying(&folder(&app, &path)?).map_err(said)).await
+}
+
 #[tauri::command]
 pub async fn together_read(app: AppHandle, path: String, name: String) -> Result<Response, String> {
     crate::files::off_thread(move || {
@@ -189,6 +199,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let dir = dir.canonicalize().unwrap();
         assert!(read_records(&dir).unwrap().is_empty(), "a new folder has no versions");
+        for n in ["Plan.docx", "~$Plan.docx", ".hidden", "b.pdf.pdfbrick-saving"] { std::fs::write(dir.join(n), b"x").unwrap(); }
+        std::fs::create_dir(dir.join("Sub")).unwrap();
+        assert_eq!(lying(&dir).unwrap().into_iter().map(|e| e.name).collect::<Vec<_>>(), ["Plan.docx"]);
+        for n in ["Plan.docx", "~$Plan.docx", ".hidden", "b.pdf.pdfbrick-saving"] { std::fs::remove_file(dir.join(n)).unwrap(); }
         let at = records(&dir, true).unwrap().unwrap();
         let good = br#"{"id":"aaaaaaaa","doc":"dddddddd","file":"a.pdf","hash":"0"}"#;
         std::fs::write(at.join("a.json"), good).unwrap();

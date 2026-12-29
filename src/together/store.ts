@@ -6,6 +6,7 @@ import { plainPath } from '../core/paths';
 import { t } from '../i18n/i18n';
 
 export interface Space { id: string; name: string; /** the folder, in the Windows app */ path?: string }
+export interface Lying { name: string; size: number; modified: number }
 export interface Store {
   /** the workspace is a folder that can be shared */
   folders: boolean;
@@ -15,6 +16,8 @@ export interface Store {
   forget(s: Space): Promise<void>;
   /** every record's text, and its name there */
   records(s: Space): Promise<{ name: string; text: string }[]>;
+  /** the files that lie in the folder, kept here or not, without reading any (the Windows app only) */
+  files?(s: Space): Promise<Lying[]>;
   read(s: Space, file: string): Promise<Uint8Array>;
   /** Gives the name used. A record that cannot be kept takes the file added just before it away again, so no file is
    *  left without one. */
@@ -29,6 +32,7 @@ const onDisk: Store = {
   make: async () => { const p = await call<string | null>('together_pick'); return p ? spaceAt(p) : null; },
   forget: s => call('together_forget', { path: s.path }),
   records: s => call('together_records', { path: s.path }),
+  files: s => call('together_files', { path: s.path }),
   read: async (s, name) => new Uint8Array(await call<ArrayBuffer>('together_read', { path: s.path, name })),
   add: (s, file, bytes, record) => call<string>('together_write', bytes, { headers: { 'x-folder': encodeURIComponent(s.path!), 'x-name': encodeURIComponent(file), ...(record ? { 'x-record': '1' } : {}) } }),
 };

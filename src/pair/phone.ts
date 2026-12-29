@@ -5,6 +5,7 @@ import { WEB_APP } from '../phone/link';
 import { sheet } from '../mobile/shell';
 import { t, tn } from '../i18n/i18n';
 import { sizeText } from '../library/files';
+import { LINKED, SAME_WIFI } from './pictures';
 import { Pair, readCode, type Code, type Got } from './link';
 
 let link: Pair | null = null;
@@ -51,17 +52,22 @@ async function awake<T>(work: () => Promise<T>): Promise<T> {
 
 /** The whole of sending, in a box: connecting, choosing, how far it is, what went. `came`: a file the PC sent here. */
 export function panel(box: HTMLElement, o: { code?: Code | null; give?: () => Promise<File[]>; again: () => void; came: (f: Got) => void }) {
-  let sent = 0, stop: AbortController | null = null, said = '';
+  const went: File[] = []; let sent = 0, stop: AbortController | null = null, said = '';
   const here = () => box.isConnected;
   const wait = (w: string) => { box.innerHTML = `<p class="mb-shwait" role="status"><i></i><span>${esc(w)}</span></p>`; };
-  const pick = () => { box.innerHTML = `<p class="mb-note pairnote" role="status">${esc(sent ? tn(sent, '{n} file is on your PC.', '{n} files are on your PC.') : t('Connected to your PC.'))}</p>${said ? `<p class="mb-note pairbad" role="alert">${esc(said)}</p>` : ''}<button class="mb-sharego press" data-k="pick">${esc(sent ? t('Send more') : t('Choose files'))}</button>`; };
-  const lost = (failed: boolean) => { box.innerHTML = `<p class="mb-note" role="status">${esc(failed ? t('The phone and the PC could not reach each other. Put both on the same Wi-Fi and try again; some work networks do not allow it.') : t('The PC is no longer connected.'))}</p>${sent ? `<p class="mb-note">${esc(tn(sent, '{n} file is on your PC.', '{n} files are on your PC.'))}</p>` : ''}<button class="mb-sharego press" data-k="scan">${esc(t('Scan the code again'))}</button>`; };
+  const pick = () => {
+    const about = [t('Photos, videos, PDFs and any other file, several at once.'), t('They are kept on your PC. Nothing is put online.'), t('Keep this page open. Closing it ends the connection.')];
+    box.innerHTML = `<div class="pairon">${LINKED}<p role="status"><b>${esc(sent ? tn(sent, '{n} file is on your PC.', '{n} files are on your PC.') : t('Connected to your PC.'))}</b></p></div>${said ? `<p class="mb-note pairbad" role="alert">${esc(said)}</p>` : ''}<button class="mb-sharego press" data-k="pick">${esc(sent ? t('Send more') : t('Choose files'))}</button>${list()}<ul class="pairtips">${about.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  };
+  const list = () => (went.length ? `<ul class="pairwent">${went.map(f => `<li>${svg('<path d="m5 12 5 5 9-10"/>')}<span dir="auto">${esc(f.name)}</span><small>${esc(sizeText(f.size))}</small></li>`).join('')}</ul>` : '');
+  const lost = (failed: boolean) => { const fix = [t('Connect this phone to the same Wi-Fi as the PC. A guest Wi-Fi does not work.'), t('Turn off VPN on the phone and on the PC.'), t('Press New code on the PC and scan it.')];
+    box.innerHTML = `<p class="mb-note" role="status">${esc(failed ? t('The phone and the PC could not reach each other.') : t('The PC is no longer connected.'))}</p>${failed ? `<ol class="mb-steps">${fix.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="mb-note">${esc(t('Some work and public networks block this. Turn on this phone\'s hotspot, connect the PC to it and try again.'))}</p>` : ''}${sent ? `<p class="mb-note">${esc(tn(sent, '{n} file is on your PC.', '{n} files are on your PC.'))}</p>` : ''}<button class="mb-sharego press" data-k="scan">${esc(t('Scan the code again'))}</button>`; };
   const going = (f: File, i: number, of: number) => { box.innerHTML = `<div class="pairgo" role="status"><b dir="auto">${esc(f.name)}</b><small>${esc([sizeText(f.size), of > 1 ? t('{n} of {all}', { n: i + 1, all: of }) : ''].filter(Boolean).join(' · '))}</small><i><b style="width:0"></b></i></div><p class="mb-note">${esc(t('Keep this page open until it is done.'))}</p><button class="mb-sharego press pairstop" data-k="stop">${esc(t('Stop'))}</button>`; };
   const send = (files: File[]) => awake(async () => {
     if (!files.length || stop) { if (!files.length) pick(); return; } stop = new AbortController(); said = ''; const not: string[] = [];
     for (const [i, f] of files.entries()) {
       going(f, i, files.length);
-      try { await link!.send(f, files.length, stop.signal); sent++; }
+      try { await link!.send(f, files.length, stop.signal); sent++; went.unshift(f); }
       catch (e) {
         const why = (e as Error).message;
         if (why === 'large') not.push(t('{name} is too large for this PC.', { name: f.name }));
@@ -83,7 +89,7 @@ export function panel(box: HTMLElement, o: { code?: Code | null; give?: () => Pr
     else if (k === 'scan') o.again();
   });
   if (linked()) { void ready(); return; }
-  wait(t('Connecting…'));
+  box.innerHTML = `<div class="pairon">${SAME_WIFI}<p role="status"><b>${esc(t('Connecting…'))}</b></p><p class="mb-note">${esc(t('The phone and the PC must be on the same Wi-Fi.'))}</p></div>`;
   link = new Pair(o.code!, 'phone', {
     state: x => { if (x === 'asking') { box.innerHTML = `<div class="pairask" role="status"><output>${esc(link!.number)}</output><p class="mb-note">${esc(t('If your PC shows the same number, press Allow there.'))}</p></div>`; navigator.vibrate?.(15); } else if (x === 'on') void ready(); else if (x === 'failed' || x === 'off') { if (here() && !stop) lost(x === 'failed'); } },
     /* (what the PC has written down is not far behind what was handed over) */

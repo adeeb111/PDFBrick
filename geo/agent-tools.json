@@ -3143,7 +3143,7 @@
   "description": "Only the people you choose can open the copy, until the day you choose, and you can take access away later. It needs a rights server of your own and opens in PDFBrick or a browser, not in other PDF readers.",
   "group": "protect",
   "needsPdf": true,
-  "scriptable": true,
+  "scriptable": false,
   "settings": []
  },
  {

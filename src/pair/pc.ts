@@ -4,9 +4,10 @@ import qrcode from 'qrcode-generator';
 import { esc, toast } from '../app/dom';
 import { state, controller } from '../app/state';
 import { WEB_APP } from '../phone/link';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { downloadBlob } from './keep';
-import { readPaths, showInFolder } from '../app/native';
+import { isTauri, readPaths, showInFolder } from '../app/native';
+import { LINKED, SAME_NUMBER, SAME_WIFI, SCAN } from './pictures';
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { sizeText } from '../library/files';
 import { Pair, newCode, codeLink, type Got } from './link';
@@ -20,18 +21,24 @@ let now: Pair | null = null;
 export function openPairWindow() {
   now?.stop();
   const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog phone pairwin" role="dialog" aria-modal="true" aria-label="${esc(t('Files from my phone'))}"><h2>${esc(t('Files from my phone'))}</h2><div class="pairbody"></div><div class="row"><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
+  wrap.innerHTML = `<div class="dialog phone pairwin" role="dialog" aria-modal="true" aria-label="${esc(t('Files from my phone'))}"><h2>${esc(t('Files from my phone'))}</h2><div class="pairbody"></div><div class="row"><button class="secondary press" data-x>${esc(t('Close'))}</button><button class="primary press" data-again hidden></button></div></div>`;
   document.body.append(wrap);
   const box = wrap.querySelector<HTMLElement>('.pairbody')!, got: Got[] = [], bad: string[] = [];
-  let pair: Pair, bar = '';
+  let pair: Pair, bar = '', met = false;
+  /* (the way on stands beside Close, only while there is one) */
+  const again = (label = '') => { const b = wrap.querySelector<HTMLElement>('.dialog > .row [data-again]')!; b.hidden = !label; b.textContent = label; };
   const close = () => { clearTimeout(fresh); pair.stop(); now = null; wrap.remove(); removeEventListener('keydown', key, true); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); /* (a key pressed by chance does not end a file on its way) */ if (!pair.taking) close(); } };
   const save = (g: Got) => downloadBlob(g.name, g.blob!);
   const open = async (g: Got) => { const f = g.path ? await readPaths([g.path]) : [{ name: g.name, bytes: new Uint8Array(await g.blob!.arrayBuffer()) }]; if (f.length) await (await import('../app/actions')).openFiles(f); if (wrap.isConnected && pair.state === 'on') draw(); };
   const said = (h: string) => `<p class="pairsay" role="status">${h}</p>`;
+  /* (what came stays to be seen after the phone has gone) */
+  const came = () => (got.length ? `<p class="pairsum">${esc(tn(got.length, '{n} file came', '{n} files came'))} · ${esc(sizeText(got.reduce((n, g) => n + g.size, 0)))}</p><ul class="pairgot">${got.map((g, i) => `<li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span dir="auto">${esc(g.name)}</span><small>${esc(sizeText(g.size))}</small>${opens(g) ? `<button class="lnk" data-open="${i}">${esc(t('Open'))}</button>` : ''}${g.path ? '' : `<button class="lnk" data-keep="${i}">${esc(t('Save'))}</button>`}</li>`).join('')}</ul>` : '')
+    + (bad.length ? `<p class="hint pairbad" role="status">${esc(t('Did not arrive: {names}', { names: bad.join(', ') }))}</p>` : '')
+    + (got.some(g => g.path) ? `<button class="secondary press" data-folder>${esc(t('Show in folder'))}</button>` : '');
   const draw = () => {
     if (pair.state === 'waiting') return;
-    if (pair.state === 'joining') { box.innerHTML = said(`<i class="pairspin"></i>${esc(t('Connecting…'))}`); return; }
+    if (pair.state === 'joining') { met = true; box.innerHTML = said(`<i class="pairspin"></i>${esc(t('Connecting…'))}`); return; }
     if (pair.state === 'asking') {
       clearTimeout(fresh); const who = pair.phone ? t('{phone} wants to connect', { phone: pair.phone }) : t('A phone wants to connect');
       box.innerHTML = `<div class="pairask"><p>${esc(who)}</p><output>${esc(pair.number)}</output><p class="hint">${esc(t('Allow it only if your phone shows the same number.'))}</p><div class="row"><button class="secondary press" data-no>${esc(t('No'))}</button><button class="primary press" data-yes>${esc(t('Allow this phone'))}</button></div></div>`;
@@ -39,22 +46,31 @@ export function openPairWindow() {
     }
     if (pair.state === 'on') {
       const id = state.activeDoc, name = id ? controller.get(id).name : '';
-      box.innerHTML = said(`<i class="pairdot"></i>${esc(t('Your phone is connected'))}`) + bar
-        + (got.length ? `<ul class="pairgot">${got.map((g, i) => `<li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span dir="auto">${esc(g.name)}</span><small>${esc(sizeText(g.size))}</small>${opens(g) ? `<button class="lnk" data-open="${i}">${esc(t('Open'))}</button>` : ''}${g.path ? '' : `<button class="lnk" data-keep="${i}">${esc(t('Save'))}</button>`}</li>`).join('')}</ul>` : `<p class="hint">${esc(t('Pick files on the phone. They are kept on this PC.'))}</p>`)
-        + (bad.length ? `<p class="hint pairbad" role="status">${esc(t('Did not arrive: {names}', { names: bad.join(', ') }))}</p>` : '')
-        + (got.some(g => g.path) ? `<button class="secondary press" data-folder>${esc(t('Show in folder'))}</button>` : '')
+      const about: [string, string][] = [
+        [t('On the phone'), t('Press Choose files. Photos, videos, PDFs and any other file, several at once.')],
+        [t('Kept in'), isTauri() ? t('Downloads, in the folder From my phone') : t('The downloads of this browser')],
+        [t('To the phone'), id ? t('Send the file that is open here with the button below.') : t('Open a file in PDFBrick first, then it can be sent from here.')],
+        [t('To end it'), t('Close this window, or the page on the phone.')]];
+      box.innerHTML = `<div class="pairon">${LINKED}<p role="status"><b>${esc(pair.phone ? t('{phone} is connected', { phone: pair.phone }) : t('Your phone is connected'))}</b></p><p class="hint">${esc(t('Files go straight between the two. Nothing is put online.'))}</p></div>` + bar + came()
+        + `<dl class="pairabout">${about.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`
         + (id ? `<button class="secondary press" data-send="${esc(id)}">${esc(t('Send {name} to the phone', { name }))}</button>` : '');
       return;
     }
-    box.innerHTML = said(esc(pair.state === 'failed' ? t('The phone and the PC could not reach each other. Put both on the same Wi-Fi and try again; some work networks do not allow it.') : t('The phone is no longer connected.'))) + `<button class="primary press" data-again>${esc(t('New code'))}</button>`;
+    again(t('New code'));
+    if (pair.state !== 'failed') { box.innerHTML = said(esc(t('The phone is no longer connected.'))) + came(); return; }
+    if (!met) { box.innerHTML = said(esc(t('This PC could not get online to find the phone. Check its internet connection, then press New code.'))); return; }
+    box.innerHTML = `<div class="pairfix"><p role="status"><b>${esc(t('The phone and the PC could not reach each other.'))}</b></p><ol>${[t('Connect the phone to the same Wi-Fi as this PC. A guest Wi-Fi does not work.'), t('Turn off VPN on the phone and on this PC.'), t('Press New code and scan it with the phone.')].map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p><b>${esc(t('Still not connecting?'))}</b> ${esc(t('Some work and public networks block this. Turn on the phone\'s hotspot, connect this PC to it and try again.'))}</p></div>`;
   };
   /* (a code is good for two minutes: one photographed earlier opens nothing. A window left open stops after a while) */
   let fresh = 0, renewed = 0;
   const begin = () => {
-    clearTimeout(fresh); fresh = window.setTimeout(() => { if (pair.state !== 'waiting') return; pair.stop(); if (++renewed < 5) begin(); else box.innerHTML = `${said(esc(t('The code has expired.')))}<button class="primary press" data-again>${esc(t('Show a new code'))}</button>`; }, 120_000);
+    clearTimeout(fresh); fresh = window.setTimeout(() => { if (pair.state !== 'waiting') return; pair.stop(); if (++renewed < 5) begin(); else { box.innerHTML = said(esc(t('The code has expired.'))); again(t('Show a new code')); } }, 120_000);
+    met = false; again();
     const code = newCode(), qr = qrcode(0, 'M'); qr.addData(codeLink(code, WEB_APP)); qr.make(); bar = '';
-    box.innerHTML = `<div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true })}</div>
-      <ol class="pairhow"><li>${esc(t('Point the phone\'s camera here'))}</li><li>${esc(t('Pick the files'))}</li></ol><p class="hint">${esc(t('They go straight from the phone to this PC. No file is put online.'))}</p>`;
+    const step = (pic: string, l: string) => `<li>${pic}<span>${esc(l)}</span></li>`;
+    box.innerHTML = `<div class="pairstart"><div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true })}</div>
+      <ol class="pairhow">${step(SAME_WIFI, t('Put the phone on the same Wi-Fi as this PC'))}${step(SCAN, t('Point the phone\'s camera at the code and open the link'))}${step(SAME_NUMBER, t('See the same number on both, then press Allow here'))}</ol></div><p class="hint">${esc(t('They go straight from the phone to this PC. No file is put online.'))}</p>`;
     let last = 0;
     pair = now = new Pair(code, 'pc', {
       state: draw,

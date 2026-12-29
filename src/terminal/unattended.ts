@@ -14,7 +14,7 @@ import { forgetRights, rightsOf, setRights } from '../core/rights';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks', 'protect-people']);
 
 /** Tools that ask nothing: they begin at once. Started only to look for settings, they started Word, which stayed
  *  running out of sight after the lookup had given up. */
