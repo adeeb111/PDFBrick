@@ -11,7 +11,7 @@ const cells = (s?: Sheet) => s?.cells ?? new Map<string, string>();
 /** What a sheet has beside its cells, by the name it is told under: the copy written into keeps its own, and what another
  *  copy changed there is said. */
 const BESIDE: [() => string, (keyof Sheet)[]][] = [
-  [() => t('formatting'), ['styles', 'colW', 'rowH', 'cf']], [() => t('merged cells'), ['merges']], [() => t('frozen rows and columns'), ['freeze', 'split']],
+  [() => t('formatting'), ['base', 'styles', 'colW', 'rowH', 'cf']], [() => t('merged cells'), ['merges']], [() => t('frozen rows and columns'), ['freeze', 'split']],
   [() => t('hidden rows, columns or sheets'), ['hidden', 'deep', 'hiddenRows', 'hiddenCols']], [() => t('filters'), ['filter']], [() => t('charts and pictures'), ['charts', 'art']],
   [() => t('tables'), ['tables', 'pivots']], [() => t('data validation'), ['valid']], [() => t('named cells'), ['names']], [() => t('page setup'), ['print']], [() => t('other details'), ['sparks', 'protect', 'lost']],
 ];

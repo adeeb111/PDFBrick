@@ -1,7 +1,7 @@
 import { pathCase } from '../core/paths';
 import { keepTyping } from './typing';
 import { namesTests } from './names-tests';
-import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, fresh, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, lastSaves, studioUnsaved, shownName, decks, writes, fresh, type Workspace } from './state';
 import { esc, $, readFiles, toast, redrawStrip } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
@@ -10,7 +10,7 @@ import { mountHome, unmountHome, updateHome, resetZoom } from '../workspaces/hom
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountPlaceholder } from '../workspaces/placeholder';
 import { drawings } from '../draw/store';
-import { runSearch, stepHit, followFile, closeSearch } from '../search/search';
+import { runSearch, stepHit, followFile, closeSearch, hitCount } from '../search/search';
 import { mountStart } from './start';
 import { ask, askUnsaved } from './form';
 import { pins } from './pins';
@@ -170,7 +170,8 @@ export function mountShell(app: HTMLElement) {
       <button class="iconbtn press" data-act="terminal" aria-pressed="false" style="align-self:center">${icons.terminal}</button>
     </div>
     <div class="wsrow"><div class="ws"></div></div>
-    <footer class="status" aria-live="polite"></footer>
+    <div class="statussaid" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
+    <footer class="status"></footer>
   </div>`;
 
   labelShell(app);
@@ -412,6 +413,7 @@ export function mountShell(app: HTMLElement) {
             if (unsaved().length) return false;
           }
         }
+        await Promise.all([...lastSaves].map(f => f().catch(() => undefined)));
         const rest = elsewhere();
         if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return false;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
@@ -647,7 +649,7 @@ function windowTitle() {
 }
 
 /** The kind of file a tab holds, for the window's icon: what it was made as here, else its name's ending. */
-function kindOf(d: { id: string; name: string }): string {
+export function kindOf(d: { id: string; name: string }): string {
   const n = shownName(d).toLowerCase();
   if (writes.has(d.id) || /\.(docx?|odt|rtf)$/.test(n)) return 'doc';
   if (decks.has(d.id) || /\.(pptx?|odp)$/.test(n)) return 'ppt';
@@ -655,7 +657,10 @@ function kindOf(d: { id: string; name: string }): string {
   if (/\.(csv|tsv)$/.test(n)) return 'csv';
   if (/\.(md|markdown)$/.test(n)) return 'md';
   if (/\.(html?|mhtml?)$/.test(n)) return 'html';
-  return 'pdf';
+  if (/\.brick$/.test(n)) return 'brick';
+  if (/\.(db3?|sqlite3?)$/.test(n)) return 'db';
+  /* (a picture, code or text has no icon of its own: the logo, not the PDF icon) */
+  return /\.(?!pdf$)[a-z][a-z0-9]{0,5}$/.test(n) ? 'app' : 'pdf';
 }
 /** The taskbar shows the kind of file this window holds (the logo on the start screen); asked of the app only when
  *  it changes. */
@@ -733,19 +738,27 @@ function keepOver(old: HTMLElement, el: HTMLElement) {
   setTimeout(go, 4000);
 }
 
+/** What of the status bar is new since it was last told: only that is read out, not the whole bar at every page turn. */
+let toldStatus: string[] = [];
+export function newInStatus(now: string[]): string { const was = toldStatus; toldStatus = now; return now.filter((x, i) => x && x !== was[i]).join(', '); }
+function tellStatus(app: HTMLElement, now: string[]) { const s = newInStatus(now), el = $('.statussaid', app); if (s && el) el.textContent = s; }
+
 function renderStatus(app: HTMLElement) {
   const s = $('.status', app)!;
   const id = state.activeDoc;
-  if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; return; }
+  if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; tellStatus(app, ['', '', '', '', t('No file open')]); return; }
   /* the start screen is not a file: another tab's page, zoom and unsaved changes are not shown under it */
   if (state.atStart && state.workspace === 'home') { s.innerHTML = ''; return; }
   const rev = controller.current(id);
   /* the file as it was opened is named in the language chosen now, not the one it was opened in */
   const label = rev.id === controller.get(id).openedRevisionId ? t('Opened') : rev.label;
   const dirty = controller.isDirty(id) || drawings.isDirty(id);
-  const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
-  const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
-  s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
+  const span = (x: string) => (x ? `<span>${esc(x)}</span>` : '');
+  const page = t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }), zoom = `${Math.round(state.zoom * 100)}%`;
+  const sel = state.selection.length > 1 ? tn(state.selection.length, '{n} page selected', '{n} pages selected') : '';
+  const hits = state.search.open && state.search.running ? t('Searching…') : state.search.open && state.search.hits.length ? tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1, n: hitCount(state.search.hits.length) }) : '';
+  tellStatus(app, [page, zoom, sel, hits, dirty ? t('Unsaved changes') : fresh.has(id) ? t('Not saved yet') : t('Saved')]);
+  s.innerHTML = `${span(page)}${span(zoom)}${span(sel)}${span(hits)}
     <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(label)}</span>
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : fresh.has(id) ? `<span>${esc(t('Not saved yet'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
   /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that

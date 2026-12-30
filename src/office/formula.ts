@@ -3029,10 +3029,10 @@ function fraction(x: number, sec: string): string | undefined {
   let w = whole ? Math.floor(x) : 0, r = x - w, p = 0, q = 1;
   if (fixed) { p = Math.round(r * fixed); q = fixed; }
   else { let best = Infinity; for (let k = 1; k <= maxQ; k++) { const n = Math.round(r * k), e = Math.abs(r - n / k); if (e < best - 1e-12) { best = e; p = n; q = k; } } }
-  if (whole && p === q && !fixed) { w++; p = 0; }
+  if (whole && p === q) { w++; p = 0; }
   const pad = (s: string, ph: string, left: boolean) => { const need = ph.length - s.length; if (need <= 0) return s; const fill = [...ph.slice(left ? 0 : s.length, left ? need : undefined)].map(c => (c === '0' ? '0' : c === '?' ? ' ' : '')).join(''); return left ? fill + s : s + fill; };
   const wholeText = whole ? (w === 0 && !/0/.test(whole) && p !== 0 ? '' : whole.includes(',') ? String(w).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : String(w)) : '';
-  const frac = whole && p === 0 && !fixed ? ' '.repeat(numP.length + 1 + denP.length) : `${pad(String(p), numP, true)}/${fixed ? denP : pad(String(q), denP, false)}`;
+  const frac = whole && p === 0 ? ' '.repeat(numP.length + 1 + denP.length) : `${pad(String(p), numP, true)}/${fixed ? denP : pad(String(q), denP, false)}`;
   const gap = whole ? (wholeText ? lit(sep) : ' '.repeat(lit(sep).length)) : '';
   return lit(pre) + wholeText + gap + frac + lit(post);
 }

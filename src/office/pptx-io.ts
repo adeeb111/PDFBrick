@@ -268,9 +268,9 @@ function asInFile(im: DPic): { src: string; crop?: Crop; turn?: number; x: numbe
 
 /* A slide's or its notes' text says the language its spelling is checked in, as Write's does (docx-io.ts); in text, " is written &quot; */
 const inLang = (xml: string, spell?: string) => (spell && spell !== 'off' && spell !== 'en' ? xml.replace(/ lang="en-US"/g, ` lang="${wordLang(spell)}"`) : xml);
-/* the language most of a slide's pieces are in, when it is one that can be chosen here other than English (nothing said is English) */
+/* the language most of a slide's text is in, when it is one that can be chosen here other than English (nothing said is English) */
 const spellOf = (d: Document | Element): string | undefined => {
-  const n = new Map<string, number>(); for (const r of byLocal(d, 'rPr')) { const l = (r.getAttribute('lang') ?? '').slice(0, 2).toLowerCase(); if (l) n.set(l, (n.get(l) ?? 0) + 1); }
+  const n = new Map<string, number>(); for (const r of byLocal(d, 'rPr')) { const l = (r.getAttribute('lang') ?? '').slice(0, 2).toLowerCase(); const long = [...(r.parentNode?.childNodes ?? [])].find(c => (c as Element).localName === 't')?.textContent?.trim().length; if (l && long) n.set(l, (n.get(l) ?? 0) + long); }
   const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; return top && /^(fr|es|ar|bn|de|pt|it)$/.test(top) ? top : undefined;
 };
 

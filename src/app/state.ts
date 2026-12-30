@@ -16,7 +16,7 @@ export interface AppState {
   selection: number[];
   zoom: number;
   /** `scope`: the one document searched (the reading bar's Find in this file), or null for every open file. */
-  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null; at?: string; bare?: number };
+  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null; at?: string; bare?: number; /** there are more matches than the ones listed */ more?: boolean };
   toolQuery: string;
   toolView: 'tiles' | 'list';
   /** How Tools orders its tools: by kind (the groups), by the question they answer, or A to Z. */
@@ -95,6 +95,8 @@ export const decks = new Set<string>();
 /** Tabs made as Word documents here (New ▸ Document, a document template): the taskbar shows the DOC icon for them. */
 export const writes = new Set<string>();
 export const unsavedElsewhere = new Set<() => string[]>();
+/** Work that is saved by itself a moment after each change: the app window has it saved, and waits for it, before it closes. */
+export const lastSaves = new Set<() => Promise<void>>();
 /** Whether the studio window (a sheet) holding an element has unsaved changes, by window rather than by name: Sheets
  *  sets it when it loads (before, no sheet is open). */
 export const studioUnsaved: { of: (inside: Element) => boolean } = { of: () => false };

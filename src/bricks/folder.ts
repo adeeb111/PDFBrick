@@ -6,7 +6,7 @@
 //  - after it: the renames and the moves are finished by the next run.
 // An original ends in Done only when a result was made from it, else in Review with the reason (or back in In).
 import { origin, runFlow, type Review } from './run';
-import { checkFile, type Probe } from './dryrun';
+import { checkAgain, type Probe } from './dryrun';
 import { kindOf } from './kinds';
 import { expand } from './flowfile';
 import { plainWhy } from '../workflow/steps';
@@ -153,7 +153,7 @@ export async function runFolder(d: Disk, o: FolderOptions): Promise<FolderResult
         const size = sizes.get(n) ?? -1, want = size <= LIMITS.fileBytes ? o.hashes?.[n] : undefined, all = want || !d.head ? await read() : null, head = all ?? await d.head!(path, 8);
         const it: Item = { id: `${run}:${i}`, name: n, kind: kindOf(n, head.subarray(0, 8)), size: all?.length ?? size, read, sources: [{ file: n }], losses: [] };
         if (want && want !== await hash(all!)) {
-          const fresh = await checkFile(it, o.probe ?? {});
+          const fresh = await checkAgain(it, o.probe ?? {}, o.flow, o.modules);
           notes.push(t('{name}: changed since the dry run; checked again: {result}', { name: n, result: fresh.mark === 'full' ? t('reads fully') : fresh.why.join('; ') }));
           if (fresh.mark === 'none') { review.push({ files: [n], why: fresh.why.join('; ') }); continue; }
         }

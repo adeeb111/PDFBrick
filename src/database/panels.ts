@@ -56,7 +56,7 @@ export async function queryPanel(base: Base, tableId: string, then: { saveView: 
       <label>${esc(t('Show'))}<select data-q="agg">${(['count', 'sum', 'avg', 'min', 'max'] as Agg[]).map(a => `<option value="${a}"${a === q.aggs[0].fn ? ' selected' : ''}>${esc(aggName(a))}</option>`).join('')}</select></label>
       ${q.aggs[0].fn === 'count' ? '' : `<label>${esc(t('Of'))}<select data-q="aggf">${opts(q.aggs[0].field, undefined, nums) || `<option value="">${esc(t('Add a Number or Amount field first'))}</option>`}</select></label>`}</div>
       <div class="dbqres"><p class="dbcount">${esc(tn(M.recordCount(res), '{n} row', '{n} rows'))}${M.recordCount(res) > 300 ? ` · ${esc(t('the first {n} shown; all are in Sheets', { n: 300 }))}` : ''}</p>${leftOut(res)}
-        ${q.group && numeric ? bars(res.rows.slice(0, 40).map(r => String(r[0])), res.rows.slice(0, 40).map(r => Number(r[r.length - 1]) || 0)) : ''}
+        ${q.group && numeric ? bars(res.rows.slice(0, 40).map(r => String(r[0])), res.rows.slice(0, 40).map(r => Number(r[r.length - 1]) || 0)) + (M.recordCount(res) > 40 ? `<p class="hint">${esc(t('+{n} more', { n: M.recordCount(res) - 40 }))}</p>` : '') : ''}
         <div class="dbscroll"><table class="dbt"><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${[...res.rows.slice(0, Math.min(300, M.recordCount(res))), ...res.rows.slice(M.recordCount(res))].map(r => `<tr>${r.map(v => `<td class="${typeof v === 'number' ? 'number' : ''}">${esc(fmt(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
       <div class="row">${q.filters.length && !q.group && q.table === tableId ? `<button class="secondary press" data-qview>${esc(t('Keep as a view'))}</button>` : ''}<span class="grow"></span><button class="primary press" data-qopen>${esc(t('Open in Sheets'))}</button></div>`;
   }, (e, close, redraw) => {
@@ -105,12 +105,13 @@ export async function reportPanel(base: Base, tableId: string, open: (grid: (str
 export async function dupsPanel(base: Base, tableId: string, merge: (groups: string[][]) => void) {
   const tb = structuredClone(base.tables.find(x => x.id === tableId)!), p = M.primary(tb);
   const on = new Set([p.id]); let groups: M.Row[][] = [], differ: ReturnType<typeof M.conflicts>[] = [];
-  const agree = () => differ.filter(d => !d.length).length;
+  /* (only groups that are listed are merged together: the next ones come up after) */
+  const LISTED = 200, agree = () => differ.slice(0, LISTED).filter(d => !d.length).length;
   windowOf(t('Duplicates in {table}', { table: tb.name }), 'dbdups', el => {
     groups = M.duplicates(tb, [...on]); differ = groups.map(g => M.conflicts(tb, g, base));
     el.innerHTML = `<fieldset class="dbq"><legend>${esc(t('Records are the same when these match'))}</legend><div class="dblinks">${tb.fields.filter(f => f.type !== 'link').map(f => `<label><input type="checkbox" data-df="${f.id}"${on.has(f.id) ? ' checked' : ''}>${esc(f.name)}</label>`).join('')}</div></fieldset>
       ${groups.length ? `<p class="dbcount">${esc(tn(groups.length, '{n} group of look-alikes', '{n} groups of look-alikes'))}</p>
-        <ol class="dbdlist">${groups.slice(0, 200).map((g, i) => `<li><div>${g.map((r, k) => `<span class="dbpill${k ? '' : ' keep'}">${esc(M.toText(p, r.v[p.id] ?? null, base) || '—')}</span>`).join('')}</div><small>${esc(tn(g.length, '{n} record', '{n} records'))}</small>${differ[i].length ? `<small class="dbout">${esc(t('They differ:'))} ${differ[i].map(d => esc(t('{field}: {kept} would stay, {lost} would go', { field: d.field.name, kept: d.kept, lost: d.lost.join(', ') }))).join(' · ')}</small>` : ''}<button class="secondary press" data-dmerge="${i}">${esc(t('Merge into the first'))}</button></li>`).join('')}</ol>
+        <ol class="dbdlist">${groups.slice(0, LISTED).map((g, i) => `<li><div>${g.map((r, k) => `<span class="dbpill${k ? '' : ' keep'}">${esc(M.toText(p, r.v[p.id] ?? null, base) || '—')}</span>`).join('')}</div><small>${esc(tn(g.length, '{n} record', '{n} records'))}</small>${differ[i].length ? `<small class="dbout">${esc(t('They differ:'))} ${differ[i].map(d => esc(t('{field}: {kept} would stay, {lost} would go', { field: d.field.name, kept: d.kept, lost: d.lost.join(', ') }))).join(' · ')}</small>` : ''}<button class="secondary press" data-dmerge="${i}">${esc(t('Merge into the first'))}</button></li>`).join('')}</ol>${groups.length > LISTED ? `<p class="hint">${esc(t('+{n} more', { n: groups.length - LISTED }))}</p>` : ''}
         <div class="row"><p class="hint grow">${esc(t('Merging keeps the first record, fills its empty fields from the others, and points their links at it. Ctrl+Z undoes it.'))}</p>${agree() > 1 ? `<button class="primary press" data-dall>${esc(agree() === groups.length ? t('Merge all {n}', { n: groups.length }) : t('Merge the {n} that agree', { n: agree() }))}</button>` : ''}</div>`
       : `<p class="hint">${esc(t('No look-alikes on these fields.'))}</p>`}`;
   }, (e, _close, redraw) => {
@@ -118,7 +119,7 @@ export async function dupsPanel(base: Base, tableId: string, merge: (groups: str
     if (e.type === 'change' && el.dataset.df) { const id = el.dataset.df; if ((el as HTMLInputElement).checked) on.add(id); else if (on.size > 1) on.delete(id); else (el as HTMLInputElement).checked = true; redraw(); return; }
     if (e.type !== 'click') return;
     const one = el.closest<HTMLElement>('[data-dmerge]');
-    const todo = one ? [groups[Number(one.dataset.dmerge)]] : el.closest('[data-dall]') ? groups.filter((_, i) => !differ[i].length) : [];
+    const todo = one ? [groups[Number(one.dataset.dmerge)]] : el.closest('[data-dall]') ? groups.filter((_, i) => i < LISTED && !differ[i].length) : [];
     if (!todo.length) return;
     merge(todo.flat().length ? todo.map(g => g.map(r => r.id)) : []);
     /* the merged records leave this window's copy too, so it is redrawn without them */

@@ -5,7 +5,7 @@
    database is kept in the project as a workbook, so its values can be shown in documents and kept up to date. */
 import { toggleMenu } from '../app/menu';
 import { esc, toast } from '../app/dom';
-import { state, refresh, unsavedElsewhere } from '../app/state';
+import { state, refresh, unsavedElsewhere, lastSaves } from '../app/state';
 import { t, tn, locale, plain } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import * as M from '../database/model';
@@ -44,6 +44,7 @@ export async function mountDatabase(el: HTMLElement) {
   el.addEventListener('click', e => void onClick(e));
   el.addEventListener('change', e => void onChange(e));
   el.addEventListener('input', e => { const s = (e.target as HTMLElement).closest<HTMLInputElement>('[data-dbsearch]'); if (s) { search = s.value; clearTimeout(finding); finding = window.setTimeout(drawRows, (table()?.rows.length ?? 0) > 300 ? 180 : 0); } });
+  el.addEventListener('input', findLinks);
   el.addEventListener('keydown', onKey);
   el.addEventListener('dragstart', e => { const c = (e.target as HTMLElement).closest<HTMLElement>('[data-card]'); if (c && e.dataTransfer) { e.dataTransfer.setData('text/x-db-row', c.dataset.card!); e.dataTransfer.effectAllowed = 'move'; } });
   el.addEventListener('dragover', e => { const col = (e.target as HTMLElement).closest<HTMLElement>('[data-col]'); if (col && e.dataTransfer?.types.includes('text/x-db-row')) { e.preventDefault(); col.classList.add('dropon'); } });
@@ -155,6 +156,8 @@ async function deletedElsewhere(id: string) {
   if (base?.id === id) { undo.length = redo.length = 0; tableId = viewId = ''; await load(); } else if (root?.isConnected) draw();
 }
 if (typeof addEventListener === 'function') { addEventListener('pagehide', () => void flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); }); }
+/* (what is still not saved after three seconds is asked about, not waited for) */
+lastSaves.add(async () => { if (!waiting.size) return; await Promise.race([flush(), new Promise(r => setTimeout(r, 3000))]); for (const id of waiting.keys()) failed.add(id); });
 unsavedElsewhere.add(() => [...waiting.values()].filter(b => failed.has(b.id)).map(b => b.name));
 function step(from: Base[], to: Base[]) { if (!base || !from.length) return; to.push(base); set({ ...from.pop()! }); tableId = table()!.id; draw(); }
 
@@ -274,6 +277,21 @@ function formView(tb: Table): string {
   return `<form class="dbform" data-dbform><h3>${esc(t('New record in {table}', { table: tb.name }))}</h3>${tb.fields.map(f => editor(f, null, true)).join('')}<div class="row"><span class="grow"></span><button class="primary press" type="submit">${esc(t('Add record'))}</button></div></form>`;
 }
 
+/** The records a Link field can point at: those ticked first, whatever the list's length (a value that finds no record
+ *  stays too), then the first of the others that have the words looked for. */
+const LINKS = 500;
+function linkList(f: Field, tb: Table, on: Set<string>, find = ''): string {
+  const q = find.trim().toLowerCase(), rest = tb.rows.filter(r => !on.has(r.id) && (!q || M.rowName(tb, r, base!).toLowerCase().includes(q)));
+  const list = [...[...on].map(x => ({ id: x, r: M.rowOf(tb, x) })), ...rest.slice(0, LINKS).map(r => ({ id: r.id, r }))];
+  return list.map(x => `<label><input type="checkbox" name="${f.id}" value="${esc(x.id)}"${on.has(x.id) ? ' checked' : ''}>${esc(x.r ? M.rowName(tb, x.r, base!) || '—' : x.id)}</label>`).join('') + (rest.length > LINKS ? `<p class="hint">${esc(t('+{n} more', { n: rest.length - LINKS }))}</p>` : '') || `<p class="hint">${esc(q ? t('No records to show.') : t('{table} has no records yet.', { table: tb.name }))}</p>`;
+}
+/** Words typed in a long list's Find box: the ticked records stay, the others are those that have the words. */
+function findLinks(e: Event) {
+  const s = (e.target as HTMLElement).closest<HTMLInputElement>('[data-dblinkfind]'), box = s?.closest('fieldset')?.querySelector<HTMLElement>('.dblinks'); if (!s || !box) return;
+  const f = table()?.fields.find(x => x.id === s.dataset.dblinkfind), tb = base?.tables.find(x => x.id === f?.link); if (!f || !tb) return;
+  box.innerHTML = linkList(f, tb, new Set([...box.querySelectorAll<HTMLInputElement>('input:checked')].map(x => x.value)), s.value);
+}
+
 /** A field's editor in a form (a record's own window, or the Form view). */
 function editor(f: Field, v: Value, fresh = false): string {
   const id = `dbf-${f.id}`, label = `<label for="${id}">${I(TYPE_IC[f.type])}${esc(f.name)}</label>`;
@@ -289,9 +307,9 @@ function editor(f: Field, v: Value, fresh = false): string {
     case 'tags': return `<div class="dbfld">${label}<input id="${id}" name="${f.id}" value="${esc(Array.isArray(v) ? v.join(', ') : '')}" placeholder="${esc(t('Separate with commas'))}"></div>`;
     case 'link': {
       const tb = base!.tables.find(x => x.id === f.link); if (!tb) return '';
-      /* the records linked now come first, whatever the list's length, and a value that finds no record stays */
-      const on = new Set(Array.isArray(v) ? v : []), list = [...[...on].map(x => ({ id: x, r: M.rowOf(tb, x) })), ...tb.rows.filter(r => !on.has(r.id)).slice(0, 500).map(r => ({ id: r.id, r }))];
-      return `<fieldset class="dbfld links"><legend>${I(TYPE_IC.link)}${esc(f.name)} <small>${esc(t('in {table}', { table: tb.name }))}</small></legend><div class="dblinks">${list.map(x => `<label><input type="checkbox" name="${f.id}" value="${esc(x.id)}"${on.has(x.id) ? ' checked' : ''}>${esc(x.r ? M.rowName(tb, x.r, base!) || '—' : x.id)}</label>`).join('') + (tb.rows.length - list.length > 0 ? `<p class="hint">${esc(t('+{n} more', { n: tb.rows.length - list.length }))}</p>` : '') || `<p class="hint">${esc(t('{table} has no records yet.', { table: tb.name }))}</p>`}</div></fieldset>`;
+      /* (the Find box belongs to no form: Enter in it does not save the record) */
+      const on = new Set(Array.isArray(v) ? v : []), long = tb.rows.length - on.size > LINKS;
+      return `<fieldset class="dbfld links"><legend>${I(TYPE_IC.link)}${esc(f.name)} <small>${esc(t('in {table}', { table: tb.name }))}</small></legend>${long ? `<input type="search" form="" data-dblinkfind="${f.id}" aria-label="${esc(t('Find'))}" placeholder="${esc(t('Find'))}">` : ''}<div class="dblinks">${linkList(f, tb, on)}</div></fieldset>`;
     }
     default: return `<div class="dbfld">${label}<input id="${id}" name="${f.id}" type="${f.type === 'email' ? 'email' : f.type === 'url' ? 'url' : 'text'}" value="${val}"${fresh && f === table()?.fields[0] ? ' autofocus' : ''}></div>`;
   }
@@ -319,6 +337,7 @@ function openRecord(id: string) {
     <div class="row"><button class="secondary press" type="button" data-del>${I(IC.trash)}${esc(t('Delete'))}</button><span class="grow"></span><button class="secondary press" type="button" data-x>${esc(t('Cancel'))}</button><button class="primary press" type="submit">${esc(t('Save'))}</button></div></form>`;
   document.body.append(wrap);
   const form = wrap.querySelector('form')!, close = () => wrap.remove();
+  wrap.addEventListener('input', findLinks);
   form.addEventListener('submit', e => { e.preventDefault(); const { vals, units } = readForm(form, tb, r.v); close(); if (!Object.keys(vals).length) return; change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === id); if (row) row.v = { ...row.v, ...vals }; for (const [f, u] of units) { const ff = t2?.fields.find(x => x.id === f); if (ff) ff.unit = u; } }, 'all'); });
   wrap.addEventListener('click', e => { const el = e.target as HTMLElement; if (el === wrap || el.closest('[data-x]')) close(); if (el.closest('[data-del]')) { close(); deleteRows([id]); } });
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });

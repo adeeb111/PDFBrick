@@ -218,7 +218,7 @@ async function eachOrReject<T>(items: Item[], c: BrickCtx, fn: (it: Item) => Pro
 
 interface Combined { bytes: Uint8Array; losses: string[]; /** the files that are in the result */ used: Item[] }
 async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combined> {
-  const [{ PDFDocument }, { asPdf }, { carryAlong, readOutline, writeOutline }, { secureClean, CLEAN_DEFAULTS }, { notCarried }] = await Promise.all([import('pdf-lib'), import('../workflow/inputs'), import('../core/carry'), import('../secure/clean'), import('../core/carry-left')]);
+  const [{ PDFDocument }, { asPdf }, { carryAlong, markLayers, readOutline, writeOutline }, { secureClean, CLEAN_DEFAULTS }, { notCarried }] = await Promise.all([import('pdf-lib'), import('../workflow/inputs'), import('../core/carry'), import('../secure/clean'), import('../core/carry-left')]);
   const out = await PDFDocument.create(), losses: string[] = [];
   let pages = 0;
   const read = await eachOrReject(items, c, async it => {
@@ -233,6 +233,7 @@ async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combin
   });
   for (const { it, v: src } of read) {
     c.check?.();
+    markLayers(src);
     const at = out.getPageCount(), lost = notCarried(src, it.name, 'nofiles'), own = readOutline(out), from = src.getPageIndices(), copied = await out.copyPages(src, from);
     copied.forEach(pg => out.addPage(pg));
     // its form fields, page labels and bookmarks come too, as in Merge
@@ -263,7 +264,7 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
     rows.forEach((r, i) => r.forEach((v, j) => { if (v !== '') s.cells.set(`${i},${j}`, /^(=|'(?![=+\-@\t\r]))/.test(v) ? `'${v}` : v); }));
     book.push(s);
   };
-  const read = await eachOrReject(items, c, async it => {
+  const take = async (it: Item) => {
     const bytes = await it.read();
     if (it.kind === 'sheet' && /\.(xlsx|xlsm)$/i.test(it.name)) {
       if (OLE(bytes)) throw old(it.name);
@@ -297,7 +298,9 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
       losses.push(...sec.losses);
       sec.tables.forEach((t, i) => fromRows(sec.tables.length > 1 ? `${base(it.name)} ${i + 1}` : base(it.name), t));
     }
-  });
+  };
+  /* (one that fails half way leaves nothing of itself in the workbook) */
+  const read = await eachOrReject(items, c, async it => { const n = book.length, said = losses.length; try { await take(it); } catch (e) { book.length = n; losses.length = said; throw e; } });
   if (!book.length) throw new Error(t('none of the files has a table to put in a workbook'));
   /* worked out, so a formula whose answer spills (=SORT(A2:A9), =UNIQUE(…)) is written as a dynamic array, as Sheets
      saves it: without the mark Excel reads it as a formula of one value and shows only the first */

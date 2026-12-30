@@ -203,7 +203,8 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
           return Math.sign(x) * Math.round(Number((Math.abs(x) * k).toPrecision(15))) / k;
         }
         case 'ABS': return Math.abs(vs()[0] ?? 0);
-        case 'IF': return truthy(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
+        case 'IF': if (!n.args.length || (!n.args[1] && truthy(evaluate(n.args[0], get)))) throw new FormulaError(t('IF needs a condition and an answer, as in IF(Total > 100, 5, 0).'));
+          return truthy(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
         case 'AND': return n.args.every(a => truthy(evaluate(a, get))) ? 1 : 0;
         case 'OR': return n.args.some(a => truthy(evaluate(a, get))) ? 1 : 0;
         case 'NOT': return n.args[0] && truthy(evaluate(n.args[0], get)) ? 0 : 1;
@@ -257,7 +258,7 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
     /* (a number too large to write, or none at all, is not an answer) */
     if (typeof v === 'number' && !Number.isFinite(v)) { errors[f] = t('The result is not a number that can be written.'); out[f] = ''; continue; }
     /* written in plain digits: 2^70 as 1180591620717411303424, never 1.18e+21, which the next formula reads as text (0) */
-    out[f] = typeof v === 'number' ? (Math.round(v * 1e6) / 1e6 || 0).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 6 }) : v;
+    out[f] = typeof v === 'number' ? ((Math.abs(v) < 1e15 ? Math.round(v * 1e6) / 1e6 : v) || 0).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 6 }) : v;
   }
   return { values: out, errors };
 }

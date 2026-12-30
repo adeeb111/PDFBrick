@@ -23,7 +23,9 @@ const isWord: Test = c => /\w/.test(c);
 const isSpace: Test = c => /\s/.test(c);
 const not = (t: Test): Test => c => !t(c);
 
-function parsePattern(src: string): Ast {
+function parsePattern(pattern: string): Ast {
+  /* (by whole characters, as the answer is read: an emoji is one, not two halves) */
+  const src = [...pattern], count = (at: number) => src.slice(at, src.indexOf('}', at) + 1).join('');
   let i = 0;
   const peek = () => src[i];
   /* the letter after a backslash */
@@ -53,8 +55,9 @@ function parsePattern(src: string): Ast {
         if (hi === '\\') { hi = src[i++]; if (hi === undefined || /[A-Za-z0-9]/.test(hi)) throw new Unsupported(); }
         const a = lo, b = hi;
         /* (from a later letter to an earlier one is a mistake, as the browser's matcher says: nothing could match it) */
-        if (a > b) throw new Unsupported();
-        t = x => x >= a && x <= b;
+        const from = a.codePointAt(0)!, to = b.codePointAt(0)!;
+        if (from > to) throw new Unsupported();
+        t = x => x.codePointAt(0)! >= from && x.codePointAt(0)! <= to;
       }
       parts.push(t);
     }
@@ -88,7 +91,7 @@ function parsePattern(src: string): Ast {
     if (c === '$') return { t: 'eol' };
     /* a count with nothing before it is not a pattern (as in the browser's matcher) */
     if (c === '*' || c === '+' || c === '?') throw new Unsupported();
-    if (c === '{' && /^\d+(,\d*)?\}/.test(src.slice(i))) throw new Unsupported();
+    if (c === '{' && /^\d+(,\d*)?\}/.test(count(i))) throw new Unsupported();
     return { t: 'chr', test: x => x === c };
   };
   const counted = (a: Ast): Ast => {
@@ -99,7 +102,7 @@ function parsePattern(src: string): Ast {
       else if (c === '+') { min = 1; max = Infinity; i++; }
       else if (c === '?') { min = 0; max = 1; i++; }
       else if (c === '{') {
-        const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));
+        const m = /^\{(\d+)(,(\d*))?\}/.exec(count(i));
         if (!m) return a;
         min = Number(m[1]); max = m[2] === undefined ? min : m[3] === '' ? Infinity : Number(m[3]);
         if (min > MAX_COUNT || (max !== Infinity && (max > MAX_COUNT || max < min))) throw new Unsupported();

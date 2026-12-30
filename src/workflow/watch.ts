@@ -9,7 +9,6 @@ import { pathKey, plainPath } from '../core/paths';
 import { lacking, type Workflow } from './steps';
 import type { Entry } from '../bricks/safe';
 import { during } from './active';
-import { onLinux } from '../core/system';
 import { t } from '../i18n/i18n';
 
 export interface Watch { flowId: string; inDir: string; outDir: string }
@@ -140,8 +139,8 @@ let lost = false;
 export const trayOn = () => wanted() && !lost;
 export const trayAsked = () => localStorage.getItem(TRAY) !== null;
 const autostartOn = () => localStorage.getItem(AUTO) === '1';
-/** The tray menu's words, in the person's language (on Windows as they were). */
-const words = () => (onLinux() ? { words: [t('Open PDFBrick'), t('Pause watching'), t('Resume watching'), t('Quit PDFBrick'), t('paused')] } : {});
+/** The tray menu's words, in the person's language. */
+const words = () => ({ words: [t('Open PDFBrick'), t('Pause watching'), t('Resume watching'), t('Quit PDFBrick'), t('paused')] });
 /** Kept only when Windows did it; throws with the reason when it did not. */
 export async function setTray(on: boolean, autostart = autostartOn()) {
   const { fromDesktop } = await import('../app/native'), fail = (e: unknown) => { throw new Error(fromDesktop(e)); };
@@ -153,8 +152,22 @@ export async function setTray(on: boolean, autostart = autostartOn()) {
   const want = on && autostart;
   if (want !== autostartOn()) { await invoke('set_autostart', { on: want }).catch(fail); localStorage.setItem(AUTO, want ? '1' : '0'); }
 }
+/** The start at sign-in, set again at each start: PDFBrick may have been installed in another folder since. When it cannot
+ *  be, it is off, and that is said with the reason. */
+async function keepAutostart() {
+  if (!wanted() || !autostartOn()) return;
+  try { await invoke('set_autostart', { on: true }); }
+  catch (e) {
+    localStorage.setItem(AUTO, '0');
+    const [{ toast }, { fromDesktop }] = await Promise.all([import('../app/dom'), import('../app/native')]);
+    toast(t('PDFBrick does not start by itself any more: {why}', { why: fromDesktop(e) }), 'bad');
+  }
+}
 /** On start: the tray icon if it was turned on, and Pause / Resume from its menu. */
 export async function wireTray() {
+  void keepAutostart();
+  /* (another language chosen: the menu says its words again) */
+  document.addEventListener('pdfbrick-lang', () => { if (trayOn()) void invoke('set_tray', { on: true, ...words() }).catch(() => undefined); });
   if (wanted()) {
     const show = () => invoke('set_tray', { on: true, ...words() }).then(() => { lost = false; told(); return true; }, () => false);
     /* (at sign-in the desktop's tray can come after PDFBrick: tried for half a minute, then said) */

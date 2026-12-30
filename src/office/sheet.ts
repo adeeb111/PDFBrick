@@ -443,21 +443,29 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   let sizedFor = '', leftSeen = 0;
   function tips() { void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c))); }
-  // Worked-out values are kept until a cell, a sheet or a sheet name changes: scrolling and selecting redraw without
+  // Worked-out values are kept until something they are worked out from changes (cells, sheets and their names, cells
+  // formatted as text or dates, merged cells, tables, named cells, hidden and filtered rows): scrolling and selecting redraw without
   // working every visible formula out again. Every change to any sheet's cells is counted as it happens.
   let changes = 0, workedFor = '';
-  const watched = new WeakMap<Map<string, string>, number>(); let mapIds = 0;
+  const watched = new WeakMap<Map<string, string>, number>(), looked = new WeakMap<Sheet['styles'], number>(); let mapIds = 0;
   const watch = (m: Map<string, string>) => {
     if (watched.has(m)) return watched.get(m)!; watched.set(m, ++mapIds);
     const set = m.set.bind(m), del = m.delete.bind(m), clr = m.clear.bind(m);
     m.set = (k, v) => { changes++; return set(k, v); }; m.delete = k => { changes++; return del(k); }; m.clear = () => { changes++; clr(); };
     return mapIds;
   };
+  /* (of a cell's look, only its kind of number counts in a formula) */
+  const watchLooks = (m: Sheet['styles']) => {
+    if (looked.has(m)) return looked.get(m)!; looked.set(m, ++mapIds);
+    const set = m.set.bind(m), del = m.delete.bind(m), clr = m.clear.bind(m);
+    m.set = (k, v) => { if (m.get(k)?.fmt !== v.fmt) changes++; return set(k, v); }; m.delete = k => { if (m.get(k)?.fmt) changes++; return del(k); }; m.clear = () => { changes++; clr(); };
+    return mapIds;
+  };
   function freshValues() {
     // (a sheet put back by Undo is a new set of cells: its own number changes the signature too)
-    const ids = book.map(s => watch(s.cells));
+    const ids = book.flatMap(s => [watch(s.cells), watchLooks(s.styles)]);
     /* (hiding or filtering rows changes what SUBTOTAL adds up) */
-    const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}|${book.map(s => s.hiddenRows?.join(',') ?? '').join(';')}`;
+    const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}|${book.map(s => s.hiddenRows?.join(',') ?? '').join(';')}|${JSON.stringify(book.map(s => [s.merges, s.names, s.tables, s.filter?.ref]))}`;
     if (sig !== workedFor) { workedFor = sig; calc.reset(); }
   }
   /** A merged range's rows and columns (0-based). */
@@ -2043,7 +2051,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const found = inspectBook(book, calc, parts);
     if (!found.length) { toast(t('Nothing to check: no formula errors, nothing hidden.')); return; }
     const b = el.querySelector<HTMLElement>('[data-c="data"]')!;
-    void import('./finish').then(F => F.menu(b, found.slice(0, 60).map((f, i) => `<button role="menuitem" data-k="${i}" class="logoitem"><span><b>${esc(f.text)}</b></span></button>`).join(''), k => {
+    void import('./finish').then(F => F.menu(b, found.slice(0, 60).map((f, i) => `<button role="menuitem" data-k="${i}" class="logoitem"><span><b>${esc(f.text)}</b></span></button>`).join('') + (found.length > 60 ? `<p class="mhead">${esc(tn(found.length - 60, 'And {n} more.', 'And {n} more.'))}</p>` : ''), k => {
       const f = found[Number(k)]; if (!f) return;
       if (f.sheet) { commit(); const sh = book.find(x => x.name === f.sheet); if (sh) { sh.hidden = false; delete sh.deep; cur = book.indexOf(sh); dirty = true; } draw(); return; }
       if (f.at) { const i = book.findIndex(x => x.name === f.at!.sheet); if (i >= 0) { cur = i; arrows = null; sel = { r: f.at.r, c: f.at.c, r2: f.at.r, c2: f.at.c }; move(0, 0); grid.focus({ preventScroll: true }); } }

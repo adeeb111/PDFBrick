@@ -95,18 +95,22 @@ export function columnValues(f: Box, c: number, text: (r: number, c: number) => 
 /** Shows and hides the filter's rows as its columns say: a row stays shown when every filtered column shows one of
  *  the values chosen for it. Rows below the filter that were filled in since it was put on join it. Returns how many
  *  rows are hidden by it. */
-/** Whether a cell meets a filter condition: numbers (and dates) compared as numbers, text whatever its case. */
+/** Whether a cell meets a filter condition: numbers (and dates) compared as numbers, text whatever its case (above and
+ *  below in the order of the alphabet, as Excel does: words against words only). */
 export function meets(cond: FilterCond, v: unknown, txt: string, stats?: { cut?: number; avg?: number }): boolean {
   const n = typeof v === 'number' ? v : null, num = (s?: string) => { const x = s === undefined ? null : literal(s.trim()); return typeof x === 'number' ? x : null; };
   const a = num(cond.a), b = num(cond.b), lt = txt.toLowerCase(), at = (cond.a ?? '').toLowerCase();
+  /* below 0, 0 or above it, as the cell comes before the condition's value, is the same or comes after; not a number when the two are of different kinds */
+  const word = (s?: string) => typeof literal((s ?? '').trim()) === 'string' && !!s?.trim();
+  const to = (s: string | undefined, x: number | null) => (x !== null ? (n !== null ? n - x : NaN) : typeof v === 'string' && v !== '' && word(s) ? compareWords(v, s!.trim()) : NaN);
   switch (cond.op) {
     case 'eq': return a !== null && n !== null ? n === a : lt === at;
     case 'ne': return a !== null && n !== null ? n !== a : lt !== at;
-    case 'gt': return n !== null && a !== null && n > a;
-    case 'ge': return n !== null && a !== null && n >= a;
-    case 'lt': return n !== null && a !== null && n < a;
-    case 'le': return n !== null && a !== null && n <= a;
-    case 'between': return n !== null && a !== null && b !== null && n >= Math.min(a, b) && n <= Math.max(a, b);
+    case 'gt': return to(cond.a, a) > 0;
+    case 'ge': return to(cond.a, a) >= 0;
+    case 'lt': return to(cond.a, a) < 0;
+    case 'le': return to(cond.a, a) <= 0;
+    case 'between': { const x = to(cond.a, a), y = to(cond.b, b); return (x >= 0 && y <= 0) || (x <= 0 && y >= 0); }
     case 'contains': return lt.includes(at);
     case 'begins': return lt.startsWith(at);
     case 'ends': return lt.endsWith(at);

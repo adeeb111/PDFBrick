@@ -89,7 +89,7 @@ export function amount(s: string): { v: number; unit: string } | null {
   else if (/^-?(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
   else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) || /^-?\d+,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   else if (!/^-?\d+(\.\d+)?e[+-]?\d{1,3}$/i.test(t)) return null;
-  const v = Number(t); return Number.isFinite(v) ? { v: neg ? -v : v, unit } : null;
+  const v = Number(t); return Number.isFinite(v) ? { v: neg ? -Math.abs(v) : v, unit } : null;
 }
 export const num = (s: string): number | null => amount(s)?.v ?? null;
 /** The units a column's numbers are written in. */
@@ -114,7 +114,7 @@ export function isoDate(s: string, order: Order | null = localOrder()): string |
  *  'doubt' when every one reads both ways; null when none is written so. */
 export function dateOrder(xs: string[]): Order | 'mixed' | 'doubt' | null {
   let d = false, mo = false, both = false;
-  for (const x of xs) { const m = SLASHED.exec(x.trim()); if (!m) continue; const a = +m[1], b = +m[2]; if (a > 12) d = true; else if (b > 12) mo = true; else if (a !== b) both = true; }
+  for (const x of xs) { const m = SLASHED.exec(x.trim()); if (!m) continue; const a = +m[1], b = +m[2]; if (a > 31 || b > 31 || (a > 12 && b > 12)) continue; if (a > 12) d = true; else if (b > 12) mo = true; else if (a !== b) both = true; }
   return d && mo ? 'mixed' : d ? 'dmy' : mo ? 'mdy' : both ? 'doubt' : null;
 }
 /** A column's own order, or the one given (this PC's) where it does not show; none for a column that has both. */

@@ -206,6 +206,8 @@ function dayOrder(rows: string[][]): string[][] {
   return rows.map(r => r.map((v, c) => {
     const o = turn.get(c), m = o && slash.exec(v); if (!m) return v;
     const y = m[3].length === 2 ? (Number(m[3]) < 30 ? 2000 : 1900) + Number(m[3]) : Number(m[3]), [d, mo] = o === 'dmy' ? [m[1], m[2]] : [m[2], m[1]];
+    /* (31/02/2026 is no date: it stays as it was written) */
+    if (+mo < 1 || +mo > 12 || +d < 1 || +d > new Date(Date.UTC(y, +mo, 0)).getUTCDate()) return v;
     return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}${m[4] ? ` ${m[4].trim()}` : ''}`;
   }));
 }

@@ -1,6 +1,6 @@
 // Where workflows are kept on this computer: their steps and settings, never a password (sessionPasswords).
 import { toast } from '../app/dom';
-import { examples, sessionPasswords, STEPS, type Workflow, type WorkStep } from './steps';
+import { examples, sessionPasswords, sessionSigners, STEPS, type Workflow, type WorkStep } from './steps';
 import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.workflows';
@@ -39,6 +39,11 @@ export function loadFlows(): Workflow[] {
   if (fresh.length) { put(OFFERED, [...known, ...fresh.map(e => e.id)]); flows = [...flows, ...fresh]; changed = true; }
   if (changed) put(KEY, flows);
   return flows;
+}
+/** For Settings ▸ Clear: the workflows with all that is kept beside them, and what was typed for them in this session. */
+export function clearFlows() {
+  for (const k of [KEY, OFFERED, MADE, `${KEY}.damaged`]) localStorage.removeItem(k);
+  sessionPasswords.clear(); sessionSigners.clear();
 }
 /** Saved without any password: an Add password step's password lives only in memory (sessionPasswords). */
 export function save(w: Workflow[]) {

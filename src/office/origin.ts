@@ -100,8 +100,10 @@ async function checkNow() {
     if (w.alive && !w.alive()) { unshare(key, w.o); continue; }
     /* (its own save: the stamp on disk is new before the save returns) */
     if (w.o.saving) continue;
-    const now = await n.fileStamp(w.o.path);
-    if (!now || !w.o.stamp || now === w.o.stamp || now === w.o.seen) continue;
+    const { path, stamp } = w.o, now = await n.fileStamp(path);
+    /* (closed, saved or saved elsewhere meanwhile: what was read says nothing of the file as it is now) */
+    if (watched.get(key) !== w || w.o.saving || w.o.path !== path || w.o.stamp !== stamp) continue;
+    if (!now || !stamp || now === stamp || now === w.o.seen) continue;
     w.o.seen = now;
     toast(t('{name} was changed on disk (someone saved it, or another program did).', { name: w.o.shown }), 'ok', { label: t('Open it as it is now'), run: () => void reopen(w.o.path) });
   }

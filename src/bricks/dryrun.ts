@@ -76,11 +76,16 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
 /** Bricks that give the same result on each file as on the files put together: better above Combine into. */
 const PER_FILE = ['ocr', 'compress', 'secure', 'flatten', 'nocomments', 'paper', 'dark'];
 
+/** The first brick that takes a file: how well the file is read depends on it. */
+const firstFor = (steps: BrickStep[], it: Item) => steps.find(s => takes({ ...s, first: undefined }, [it]).length);
+/** A file that changed since the dry run, checked as the dry run did. */
+export const checkAgain = (it: Item, probe: Probe, flow: Flow, modules: ModuleSource = () => undefined) => checkFile(it, probe, firstFor(expand(flow, modules).steps, it));
+
 export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modules: ModuleSource = () => undefined): Promise<DryRun> {
   const { steps, from } = expand(flow, modules);
   const items = [...input].sort(byName), files: FileCheck[] = [], notes: string[] = [], hashes: Record<string, string> = {};
   for (const it of items) {
-    const f = await checkFile(it, probe, steps.find(s => takes({ ...s, first: undefined }, [it]).length));
+    const f = await checkFile(it, probe, firstFor(steps, it));
     if (f.hash) hashes[it.sources[0]?.file ?? it.name] = f.hash;
     files.push(f);
   }

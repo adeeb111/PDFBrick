@@ -5,7 +5,7 @@
 import { t, tn, locale } from '../i18n/i18n';
 import { numberIn } from './formula';
 import { TOTAL_ROW, plainTotal } from '../inspect/consistency';
-import { amount } from '../database/model';
+import { amount, localOrder } from '../database/model';
 
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
@@ -45,11 +45,11 @@ function month(v: string, excelHeader: boolean, dayFirst = false): [number, numb
 }
 
 /** Whether a column of dates like 03/04/2026 is day first: any date whose first number is over 12 (14/03/2026) says
- *  so for all of them, and any whose second is (3/14/2026) says month first. Left open, month first is kept. */
+ *  so for all of them, and any whose second is (3/14/2026) says month first. Left open, it is this PC's own order. */
 function dayFirstIn(vals: string[]): boolean {
   let day = 0, mon = 0;
   for (const v of vals) { const m = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}$/.exec(v.trim()); if (m) { if (+m[1] > 12) day++; else if (+m[2] > 12) mon++; } }
-  return day > mon;
+  return day === mon ? localOrder() === 'dmy' : day > mon;
 }
 
 export interface Totals { /** the rows that add up others, and a note under the last of them */ out: Set<number>; /** how many of them are totals */ n: number; /** the only one is the last row */ atEnd: boolean; /** a row called just Total whose numbers add up to nothing here: it stays */ odd?: string; /** left out though its words may name a record (Total care) */ maybe?: string }

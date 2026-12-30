@@ -105,7 +105,8 @@ function wmf(b: Uint8Array, size?: [number, number]): string | null {
   if (v.getUint16(at + 2, true) !== 9) return null; at += 18;
   if (box && box[2] && box[3]) { D.s.wo = [box[0], box[1]]; D.s.we = [box[2], box[3]]; D.s.ve = [Math.abs(box[2]), Math.abs(box[3])]; } else box = null;
   /* (without a box of its own, the first window is the picture; before one is set, the numbers are pixels) */
-  let first = true; const charset = new WeakMap<Font, number>(), add = (t: Thing) => { let k = 0; while (D.things.has(k)) k++; D.things.set(k, t); };
+  /* (`free`: no place before it is empty) */
+  let first = true, free = 0; const charset = new WeakMap<Font, number>(), add = (t: Thing) => { while (D.things.has(free)) free++; D.things.set(free, t); };
   while (at + 6 <= b.length) {
     const n = v.getUint32(at, true) * 2, f = v.getUint16(at + 4, true); if (n < 6 || at + n > b.length) break; const a = at + 6, cnt = (n - 6) / 2, i = (k: number) => (k < cnt ? v.getInt16(a + k * 2, true) : 0), u = (k: number) => (k < cnt ? v.getUint16(a + k * 2, true) : 0), u4 = (k: number) => (k + 1 < cnt ? v.getUint32(a + k * 2, true) : 0); at += n;
     const pts = (k: number, c: number): [number, number][] => Array.from({ length: Math.max(0, Math.min(c, (cnt - k) >> 1)) }, (_, q) => [i(k + q * 2), i(k + q * 2 + 1)]);
@@ -118,7 +119,7 @@ function wmf(b: Uint8Array, size?: [number, number]): string | null {
       case 0x0410: D.s.we = [(D.s.we[0] * i(3)) / (i(2) || 1), (D.s.we[1] * i(1)) / (i(0) || 1)]; break;
       case 0x0102: D.s.clear = u(0) === 1; break; case 0x0106: D.s.even = u(0) !== 2; break; case 0x012e: D.s.align = u(0); break; case 0x0201: D.s.paper = u4(0); break; case 0x0209: D.s.ink = u4(0); break;
       case 0x001e: D.save(); break; case 0x0127: D.back(i(0)); break;
-      case 0x012d: D.use(D.things.get(u(0))); break; case 0x01f0: D.things.delete(u(0)); break;
+      case 0x012d: D.use(D.things.get(u(0))); break; case 0x01f0: D.things.delete(u(0)); free = Math.min(free, u(0)); break;
       case 0x02fa: { const st = u(0); add({ pen: (st & 15) === 5 ? null : { c: u4(3), w: Math.abs(i(1)), style: st, thin: Math.abs(i(1)) <= 1 } }); break; }
       case 0x02fc: { const st = u(0); add({ brush: st === 1 ? null : st === 2 ? lighter(u4(1)) : rgb(u4(1)) }); break; }
       case 0x02fb: { const o = a + 18, e = Math.min(a + n - 6, o + 32); let z = o; while (z < e && b[z]) z++; const cs = b[a + 13], fo: Font = { h: i(0) || 12, turn: i(2), bold: u(4) >= 600, italic: !!b[a + 10], under: !!b[a + 11], strike: !!b[a + 12], face: new TextDecoder(CODE[cs] ?? 'windows-1252').decode(b.subarray(o, z)) }; charset.set(fo, cs); add({ font: fo }); break; }

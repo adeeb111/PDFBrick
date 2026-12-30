@@ -19,8 +19,8 @@ export interface Store {
   /** the files that lie in the folder, kept here or not, without reading any (the Windows app only) */
   files?(s: Space): Promise<Lying[]>;
   read(s: Space, file: string): Promise<Uint8Array>;
-  /** Gives the name used. A record that cannot be kept takes the file added just before it away again, so no file is
-   *  left without one. */
+  /** Gives the name used. A record that cannot be kept takes its file, added just before it, away again, so no file
+   *  is left without one. */
   add(s: Space, file: string, bytes: Uint8Array, record?: boolean): Promise<string>;
 }
 
@@ -45,8 +45,9 @@ const opened = () => (db ??= new Promise<IDBDatabase>((ok, no) => {
 }));
 const table = async (n: 'spaces' | 'files', mode: IDBTransactionMode = 'readonly') => (await opened()).transaction(n, mode).objectStore(n);
 const under = (s: Space, kind: string) => IDBKeyRange.bound([s.id, kind, ''], [s.id, kind, '\uffff']);
-/** the file put in last, whose record comes next */
-let added: string[] | null = null;
+/** the files put in whose record has not come yet (two can be on their way at once), by workspace and name */
+const added = new Set<string>(), slot = (s: Space, file: string) => `${s.id}\n${file}`;
+const fileIn = (record: Uint8Array): string => { try { return String((JSON.parse(new TextDecoder().decode(record)) as { file?: unknown }).file ?? ''); } catch { return ''; } };
 const inBrowser: Store = {
   folders: false,
   list: async () => await wait((await table('spaces')).getAll()) as Space[],
@@ -56,10 +57,10 @@ const inBrowser: Store = {
   records: async s => { const f = await table('files'), [names, all] = await Promise.all([wait(f.getAllKeys(under(s, 'record'))), wait(f.getAll(under(s, 'record')))]) as [string[][], Uint8Array[]]; return all.map((b, i) => ({ name: names[i][2], text: new TextDecoder().decode(b) })); },
   read: async (s, file) => { const b = await wait((await table('files')).get([s.id, 'file', file])) as Uint8Array | undefined; if (!b) throw new Error(t('This version is not here yet.')); return b; },
   add: async (s, file, bytes, record) => {
-    const mine = record ? added : null; added = null;
+    const of = record ? fileIn(bytes) : '', mine = record && added.delete(slot(s, of)) ? [s.id, 'file', of] : null;
     try { await wait((await table('files', 'readwrite')).add(bytes, [s.id, record ? 'record' : 'file', file])); }
     catch (e) { if (mine) await wait((await table('files', 'readwrite')).delete(mine)).catch(() => {}); throw e; }
-    if (!record) added = [s.id, 'file', file];
+    if (!record) added.add(slot(s, file));
     return file;
   },
 };

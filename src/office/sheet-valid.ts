@@ -88,7 +88,8 @@ function listVals(v: Valid, range: (f: string) => Val[]): Val[] {
 /** Whether a typed value is allowed. `value`: a rule's formula worked out at the cell; `range`: a list's cells. */
 export function allowed(v: Valid, raw: string, value: (f: string) => Val, range: (f: string) => Val[]): boolean {
   if (v.type === 'none') return true;
-  if (raw === '') return v.blank !== false;
+  /* (as in Excel, where a cell emptied with Delete is not checked, only one emptied while typing; an empty text has a length, 0) */
+  if (raw === '' && (v.blank || v.type !== 'textLength')) return !!v.blank || v.type === 'custom';
   if (raw.startsWith('=')) return true;
   /* (a number or a date is compared by its value, as in Excel: 1.50 is 1.5, and 2024-03-15 is the date in a cell) */
   if (v.type === 'list') {

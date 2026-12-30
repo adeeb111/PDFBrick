@@ -5,7 +5,7 @@ import { toast, download, readFiles, openPicker } from '../app/dom';
 import { askForm } from '../app/form';
 import { sessionPasswords, sessionSigners, signFields, takeSigner, type Workflow } from './steps';
 import { runFlow } from '../bricks/run';
-import { checkFile, dryRun, type DryRun } from '../bricks/dryrun';
+import { checkAgain, dryRun, type DryRun } from '../bricks/dryrun';
 import { appProbe } from '../bricks/probe';
 import { itemsFrom } from '../bricks/builders';
 import { studioFlow, moduleSource } from '../bricks/studio-flow';
@@ -83,7 +83,7 @@ export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRe
     for (const [k, it] of items.entries()) {
       const was = last.dry.hashes[label[k]];
       if (!was || was === await hash(inputs[k].bytes)) continue;
-      const c = await checkFile(it, appProbe);
+      const c = await checkAgain(it, appProbe, flow, moduleSource);
       s.log(t('{name}: changed since the dry run; checked again: {result}', { name: label[k], result: c.mark === 'full' ? t('reads fully') : c.why.join('; ') }));
       if (c.mark === 'none') refused.push({ files: [label[k]], why: c.why.join('; ') });
     }
