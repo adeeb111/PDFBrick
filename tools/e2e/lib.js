@@ -6,16 +6,17 @@ if (!window.__t) {
   const ce = console.error.bind(console);
   console.error = (...x) => { __t.errs.push('console: ' + x.map(String).join(' ').slice(0, 300)); ce(...x); };
 }
-// Native calls with effects outside the app are answered "cancelled" (null) and recorded, never run. Tauri's invoke and
+// Native calls with effects outside the app (files, folders, keys, settings of the PC, other programs, servers) are answered "cancelled" (null; no files) and recorded, never run. Tauri's invoke and
 // ipc are locked, so the guard sits on the two ways a call leaves the page: fetch to ipc.localhost, and WebView2's
 // postMessage.
 if (!window.__guard) {
   window.__guard = true; window.__native = window.__native || [];
-  const BLOCK = /^(plugin:dialog\||plugin:opener\||plugin:shell\||open_link|open_pdf_link|print_pdf|cancel_job|scan_page|save_as|save_to|write_watch_file|file_away|context_menu|pdf_reader|pick_watch_folder|add_search_folder|remove_search_folder|forget_watch_folder|office_to_pdf)/;
+  const BLOCK = /^(plugin:dialog\||plugin:opener\||plugin:shell\||open_link|open_pdf_link|print_pdf|cancel_job|scan_page|save_as|save_to|write_watch_file|file_away|context_menu|pdf_reader|pick_watch_folder|add_search_folder|remove_search_folder|forget_watch_folder|office_to_pdf|save_beside|save_picked|pick_|cut_save_end|review_done|open_with|open_in_acrobat|open_page|open_site_page|ask_languages_open|show_in_folder|write_site_file|finish_site_files|(?:trash|rename)_search_file|add_known_folder|set_autostart|set_tray|ai_(?:save_key|forget_address|ask_first_set|hidden_set|switch_set|ask$)|skill_set|brick_write|archive_(?:new|add|copy|drop|done)|incoming_(?:new|write|done|drop)|together_(?:pick|forget|write)|kept_(?:restore|forget)|rights_(?:call|keep$))/;
+  const none = cmd => (cmd === 'pick_files' ? [] : null);
   const of = window.fetch.bind(window);
-  window.fetch = (u, o) => { const s = String(u && u.url || u); const m = /^(?:https?:\/\/)?ipc\.localhost\/([^?#]+)/.exec(s) || /^ipc:\/\/localhost\/([^?#]+)/.exec(s); if (m) { const cmd = decodeURIComponent(m[1]); if (BLOCK.test(cmd) && !(window.__allowNative || []).includes(cmd)) { __native.push(cmd); return Promise.resolve(new Response('null', { status: 200, headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' } })); } } return of(u, o); };
+  window.fetch = (u, o) => { const s = String(u && u.url || u); const m = /^(?:https?:\/\/)?ipc\.localhost\/([^?#]+)/.exec(s) || /^ipc:\/\/localhost\/([^?#]+)/.exec(s); if (m) { const cmd = decodeURIComponent(m[1]); if (BLOCK.test(cmd) && !(window.__allowNative || []).includes(cmd)) { __native.push(cmd); return Promise.resolve(new Response(JSON.stringify(none(cmd)), { status: 200, headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' } })); } } return of(u, o); };
   const wv = window.chrome && window.chrome.webview;
-  if (wv) { const op = wv.postMessage.bind(wv); wv.postMessage = m => { try { const j = typeof m === 'string' ? JSON.parse(m) : m; if (j && BLOCK.test(j.cmd || '') && !(window.__allowNative || []).includes(j.cmd)) { __native.push(j.cmd); setTimeout(() => window.__TAURI_INTERNALS__.runCallback(j.callback, null), 0); return; } } catch { } return op(m); }; }
+  if (wv) { const op = wv.postMessage.bind(wv); wv.postMessage = m => { try { const j = typeof m === 'string' ? JSON.parse(m) : m; if (j && BLOCK.test(j.cmd || '') && !(window.__allowNative || []).includes(j.cmd)) { __native.push(j.cmd); setTimeout(() => window.__TAURI_INTERNALS__.runCallback(j.callback, none(j.cmd)), 0); return; } } catch { } return op(m); }; }
 }
 const errs = () => { const e = __t.errs.splice(0); return e.length ? e : undefined; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));

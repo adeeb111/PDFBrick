@@ -16,14 +16,14 @@ checked_against: [src/tools/protect/cert-lock.ts, src/secure/cert-lock.ts, src/s
 
 ## If it fails
 
-- **A certificate is refused**: It has expired, or its key is not RSA. Ask the person for a newer one.
+- **A certificate is refused**: It has expired, is not valid yet, or its key is not RSA. The message says which. Ask for one that is valid today.
 - **Someone cannot open it**: They need the private certificate file (.p12 or .pfx) that belongs to the one you chose.
 
 ## Read more
 
 ### What to ask people for
 
-Their public certificate: a .cer, .crt or .pem file. It is safe to send by e-mail. The private one never leaves them.
+Their public certificate: a .cer, .crt, .pem, .der, .p7b or .p7c file. It is safe to send by e-mail. The private one never leaves them. If PDFBrick says a certificate is made for signing only, some PDF readers may not open the copy with it.
 
 ### How it is locked
 

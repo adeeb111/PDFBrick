@@ -1,5 +1,6 @@
 // Introduces a phone and a PC to each other for "To my PC" (src/pair/link.ts). Each room is two sockets for at most ten
-// minutes: what one says is handed to the other. What they say is encrypted with a key that is only in the QR code, so
+// minutes from the first one that came, also when they leave and come again (a phone that loads its page again may):
+// what one says is handed to the other. What they say is encrypted with a key that is only in the QR code, so
 // this service can neither read nor change it, and no file ever comes here. Nothing is stored or logged. A shop's print
 // counter has a door of its own (Shop, below).
 import { DurableObject } from 'cloudflare:workers';
@@ -28,8 +29,8 @@ export class Room extends DurableObject {
     if (here.length >= 2) return new Response('', { status: 409 });
     const [theirs, ours] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(ours); ours.serializeAttachment(0);
-    if (!here.length) await this.ctx.storage.setAlarm(Date.now() + MINUTES * 60_000);
-    else for (const s of [...here, ours]) s.send('both');
+    if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now() + MINUTES * 60_000);
+    if (here.length) for (const s of [...here, ours]) s.send('both');
     return new Response(null, { status: 101, webSocket: theirs });
   }
   webSocketMessage(from, text) {

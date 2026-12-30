@@ -20,7 +20,7 @@ On a phone, a Mac or any other computer, use [PDFBrick Web](https://pdfbrick.com
 
 | Part | What you can do |
 | --- | --- |
-| PDF tools | 84 of them: merge, split, compress, convert, sign, fill forms, redact, read scans (OCR), add passwords and more |
+| PDF tools | 86 tools: merge, split, compress, convert, sign, fill forms, redact, read scans (OCR), add passwords and more |
 | Write, Sheets, Slides | Make documents, spreadsheets and presentations, and save them as PDF, Word, Excel or PowerPoint. Old .doc, .xls and .ppt files open as today's kinds |
 | Draw | Draw diagrams, network maps and sketches, on a blank page or on a PDF, and save them for Visio |
 | Web Studio | Make a website |
@@ -38,13 +38,16 @@ through it screen by screen, and [CHANGELOG.md](CHANGELOG.md) lists what changed
 
 ## When it goes online
 
-The app works offline. It has no account and no telemetry, and it never uploads your files on its own. Three
-things use the internet, and only when you ask:
+The app works offline. It has no account and no telemetry, and it never uploads your files on its own. Only
+these use the internet, and only when you ask:
 
 - Check for updates asks GitHub for the newest version number.
 - Find papers, in Research, sends the words you typed or a DOI to Crossref and OpenAlex.
 - The Assistant sends text to an AI service you set up yourself. You see that exact text first, and it goes when you
   press Send.
+- From my phone, and a shop's Print counter, ask a small service to introduce the phone and the PC. It sees their internet
+  addresses, never a file.
+- Protect for people sends a document's title, its key and the people's names to the rights server you chose.
 
 Links you click open in your browser. PDFBrick Web loads once from pdfbrick.com and then works offline too. To read scans
 it also has to fetch each language's data once.
@@ -142,4 +145,5 @@ it fails, Read more), check each part against the tool's code, and run `python3 
 
 ## Licence
 
-Apache-2.0. The packages PDFBrick uses, and their licences, are in `THIRD-PARTY-NOTICES.md` and `sbom.cdx.json`.
+Apache-2.0. The packages PDFBrick uses, and their licences, are in `THIRD-PARTY-NOTICES.md` and `sbom.cdx.json`. Fonts,
+models and other files are only in the first.

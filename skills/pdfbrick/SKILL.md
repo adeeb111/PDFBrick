@@ -61,10 +61,12 @@ Common ones: `merge`, `split`, `compress`, `ocr`, `tables-to-excel`, `pdf-to-wor
 
 | To | Command |
 | --- | --- |
-| A password | `pdfbrick run protect FILE.pdf --user PASSWORD --again PASSWORD -o OUT.pdf` |
+| A password | `pdfbrick run protect FILE.pdf --settings-stdin -o OUT.pdf`, given `["--user=PASSWORD","--again=PASSWORD"]` |
 | Only people with these certificates | `pdfbrick run cert-lock FILE.pdf --with ANN.cer --with BEN.cer -o OUT.pdf` |
-| Sign with the person's certificate, last of all | `pdfbrick run sign-cert FILE.pdf --with ME.p12 --pass PASSWORD -o OUT.pdf` |
+| Sign with the person's certificate, last of all | `pdfbrick run sign-cert FILE.pdf --with ME.p12 --settings-stdin -o OUT.pdf`, given `["--pass=PASSWORD"]` |
 | Only people named on the person's own rights server, until a day | `pdfbrick run protect-people FILE.pdf --server https://… --people "ann, ben" --ends 7 --yes -o OUT.pdf` |
+
+**A password never goes on a command line**: other programs and the shell's history can see it there. `--settings-stdin` reads settings from the program's input, as a JSON list of `--name=value`. Write that list to a new file outside the project with your file tool, not with a shell command (signs other than plain letters and digits as `\uXXXX`), give it as the input, and delete it straight after, also when the run failed. Bash: `pdfbrick run … --settings-stdin -o OUT.pdf < LIST.json`. PowerShell: `Get-Content -Raw LIST.json | & "{{EXE}}" run … --settings-stdin -o OUT.pdf | Out-String`. This is for every password of every tool.
 
 Before `protect-people`, tell the person who would get access, to what, and until when. Add `--yes` (`confirm` in `run_tool`) only after they agree. "Sign in first" means the person signs in themselves, in PDFBrick's Terminal: `rights in ADDRESS`. Never ask them for that password. Ask for any other password; never make one up without telling them.
 

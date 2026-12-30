@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://pdfbrick.com/</loc><lastmod>2026-12-30</lastmod></url>
-  <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/get</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/demo.html</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://pdfbrick.com/privacy.html</loc><lastmod>2026-12-29</lastmod></url>
@@ -71,7 +71,7 @@
   <url><loc>https://pdfbrick.com/tools/compress-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/grayscale-or-picture-copy.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/repair-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/ocr-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/ocr-pdf.html</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/clean-up-scans.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/chart-to-table.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/tables-to-excel.html</loc><lastmod>2026-12-29</lastmod></url>
@@ -83,7 +83,7 @@
   <url><loc>https://pdfbrick.com/tools/list-links.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/redact-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/password-protect-pdf.html</loc><lastmod>2026-12-29</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/lock-for-certificates.html</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/lock-for-certificates.html</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/protect-for-people.html</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/sign-with-certificate.html</loc><lastmod>2026-12-29</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/check-signatures.html</loc><lastmod>2026-12-29</lastmod></url>
@@ -108,5 +108,5 @@
   <url><loc>https://pdfbrick.com/rights.html</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/workspaces.html</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://pdfbrick.com/agents/</loc><lastmod>2026-12-30</lastmod></url>
-  <url><loc>https://pdfbrick.com/product-facts.html</loc><lastmod>2026-12-29</lastmod></url>
+  <url><loc>https://pdfbrick.com/product-facts.html</loc><lastmod>2026-12-30</lastmod></url>
 </urlset>

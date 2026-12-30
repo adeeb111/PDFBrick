@@ -449,8 +449,8 @@ card('cert-lock', 'Lock for certificates', 'How can a file open for certain peop
   convert('your PDF', 'their public\ncertificates', 'locked', 'open here', 'one key for each', 'only they open it', 'doc', 'doc'), 'Each person opens it with their own certificate.',
   ['Choose their\ncertificates', 'Choose what\nis allowed', 'Lock it\nhere', 'Send\nthe copy'], ['protect/cert-lock.ts', 'src/secure/cert-lock.ts', 'src/secure/cert-unlock.ts'], 'Add your own certificate too, or you cannot open the copy yourself.',
   [('bg', 'The document is locked on this computer.'), NEWFILE],
-  [('A certificate is refused', 'It has expired, or its key is not RSA. Ask the person for a newer one.'), ('Someone cannot open it', 'They need the private certificate file (.p12 or .pfx) that belongs to the one you chose.')],
-  [('What to ask people for', 'Their public certificate: a .cer, .crt or .pem file. It is safe to send by e-mail. The private one never leaves them.'),
+  [('A certificate is refused', 'It has expired, is not valid yet, or its key is not RSA. The message says which. Ask for one that is valid today.'), ('Someone cannot open it', 'They need the private certificate file (.p12 or .pfx) that belongs to the one you chose.')],
+  [('What to ask people for', 'Their public certificate: a .cer, .crt, .pem, .der, .p7b or .p7c file. It is safe to send by e-mail. The private one never leaves them. If PDFBrick says a certificate is made for signing only, some PDF readers may not open the copy with it.'),
    ('How it is locked', 'AES-256, with the key to the document locked once for each person. This is a standard kind of lock that other PDF readers know too.'),
    ('What it cannot do', 'A copy cannot be taken back later. For that, use Protect for people.')])
 

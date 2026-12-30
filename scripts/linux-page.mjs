@@ -38,7 +38,9 @@ function main(args) {
   let v;
   if (list) { v = pick(readFileSync(list, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))); if (!v) console.log('::warning::No release has all the Linux files: the page says they are not ready'); }
   else { v = now && existsSync(now) ? offered(readFileSync(now, 'utf8')) : ''; console.log(`::warning::The releases could not be read: Linux stays at ${v || 'not ready'}, as the site has it now`); }
-  for (const f of ['get.html', 'index.html']) { const at = join(dir, f); writeFileSync(at, fill(readFileSync(at, 'utf8'), v)); }
+  /* (both are read before either is written: one that is missing leaves the other as it was) */
+  const pages = ['get.html', 'index.html'].map(f => join(dir, f)).map(at => [at, fill(readFileSync(at, 'utf8'), v)]);
+  for (const [at, html] of pages) writeFileSync(at, html);
   if (v) console.log(`Linux points at ${v}`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

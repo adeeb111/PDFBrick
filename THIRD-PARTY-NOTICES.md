@@ -123,7 +123,7 @@ PDFBrick is made with the packages below (production dependencies, exact version
 | Caladea (TTF; as wide as Cambria) | `public/fonts/` | Apache-2.0 (`public/fonts/LICENSE-Caladea.txt`) |
 | Patrick Hand, Kalam, Caveat (handwriting; Kalam and Caveat cut down to Latin and punctuation, as WOFF2) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-PatrickHand.txt`, `OFL-Kalam.txt`, `OFL-Caveat.txt`) |
 | Natural Earth map shapes (countries; provinces and states of Canada, the United States, India, China; divisions of Bangladesh), simplified by `scripts/geo.py` | `src/viz/geo-*.json` | Public domain (naturalearthdata.com) |
-| Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
+| Tesseract OCR engine (tesseract.js-core) and the trained data for the 37 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
 
 ## Photo decoders
 

@@ -1,5 +1,5 @@
 // Every link inside the site goes to a page or file that exists. Used by seo.ts for the pages it makes and for the
-// hand-made ones (get.html, privacy.html), which it does not make but publishes all the same.
+// hand-made ones (get.html, privacy.html and the others in HAND_MADE), which it does not make but publishes all the same.
 
 /** Problems with the links in one page. path is under site/; exists(target) says whether site/... is there;
  *  toolIds and opens are what the app answers to after /app/#tool= and /app/#open=. */

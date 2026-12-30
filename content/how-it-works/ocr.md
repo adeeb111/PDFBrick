@@ -19,7 +19,7 @@ checked_against: [src/tools/optimize/ocr.ts]
 ## If it fails
 
 - **"No text was found"**: Check the language chosen; a faint or tiny scan reads badly. Rescan at 300 dpi.
-- **Pages skipped**: They already have text. Untick "Skip pages that already have any text" to read them anyway.
+- **Pages skipped**: They already have text. Untick "Skip pages that already have text" to read them anyway.
 - **Odd letters**: Unsure words are dropped, but a poor scan still misreads some. A sharper scan helps most.
 
 ## Read more

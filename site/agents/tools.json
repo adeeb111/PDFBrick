@@ -2811,9 +2811,9 @@
     {
      "flag": "--skip",
      "also": [
-      "--skip-pages-that-already-have-any-text"
+      "--skip-pages-that-already-have-text"
      ],
-     "label": "Skip pages that already have any text",
+     "label": "Skip pages that already have text",
      "kind": "check",
      "default": true
     },

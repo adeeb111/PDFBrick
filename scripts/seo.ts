@@ -539,7 +539,7 @@ const toolIds = new Set(TOOLS.map(t => t.id)), opens = new Set([...readText('src
 const locs = all.map(u => u.loc);
 const linkTarget = (target: string) => files.has(target) || existsSync(target);
 /** Pages in site/ written by hand, not made here, whose links are checked all the same. */
-const HAND_MADE = ['site/get.html', 'site/privacy.html'];
+const HAND_MADE = ['site/get.html', 'site/privacy.html', 'site/demo.html', 'site/workspaces.html', 'site/rights.html'];
 if (new Set(locs).size !== locs.length) problems.push('the sitemap lists a page twice (two tools with the same address?)');
 for (const [path, text] of files) {
   if (path.endsWith('.html')) {

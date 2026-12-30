@@ -29,7 +29,8 @@ expression; `node tools/e2e/cdp.mjs --shot out.png` saves a screenshot. Set `T_M
 | `term.js "cmd1\ncmd2"` | Types commands into the Terminal and returns what each printed. |
 
 `lib.js` holds the helpers every script gets (`click`, `cost`, `audit`, `mod`, `openPaths`) and a guard that blocks
-native calls with effects outside the app (saving, printing, scanning, links, Windows settings); allow one for a test
+native calls with effects outside the app (saving, moving and deleting files, folders, AI keys and switches, printing, scanning, links, rights
+servers, Windows settings); allow one for a test
 with `window.__allowNative = ['save_to']`. The crawler saves and restores the app's stored settings around each run.
 
 Notes: Tauri's `invoke` cannot be replaced (it is locked), so the guard sits on `fetch` and `chrome.webview.postMessage`.

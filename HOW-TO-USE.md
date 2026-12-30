@@ -50,13 +50,16 @@ A view decides which tiles and tools come first. Change it at any time from the 
 
 ## Read
 
-Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and most Kindle books) open here too, and the
+Zoom, turn pages, search, and read with aids (a ruler, focus). Photos (HEIC, camera RAW) open too. Books (EPUB and most
+Kindle books) open here too, and the
 **Library** remembers where you stopped. Mark passages to collect them or make study cards.
 
 ## Edit
 
 Click text to change it, add text, pictures, links, comments and highlights. Fill forms. Move, rotate and delete
 pages in the thumbnails. Ctrl+H replaces words.
+
+The **Protect** tab has passwords, certificates (.p12 or .pfx), signing and redacting.
 
 ## Draw {#draw}
 
@@ -117,7 +120,8 @@ No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in
 ## Anything to Markdown (1.4) {#markdown}
 
 **Tools → Anything to Markdown** turns a document, a mail or a page with pictures into Markdown to copy or save.
-Windows: also right-click one file, or many. Linux: in a terminal, `pdfbrick --markdown FILE`.
+Windows: also right-click one file, or many (Microsoft Store copy: not .bat, .ps1 or
+.js). Linux: in a terminal, `pdfbrick --markdown FILE`.
 
 ## Notes {#notes}
 
@@ -195,6 +199,11 @@ A workspace keeps every version of a file and joins the copies people send back.
 
 **Tools > Protect and share > Protect for people** needs a small server you run yourself. [Download it and see how](https://pdfbrick.com/rights.html).
 
+## Phone to PC, and a print counter
+
+**From my phone**, on the start screen: scan the code, see the same number on both, press **Allow this phone**, choose the
+files. **Print → Print counter**: a shop's customers send files to print from their phones.
+
 ## Studios
 
 | Studio | For |
@@ -254,10 +263,11 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 ## Privacy
 
-- Your files never leave your device. Your questions to an AI you connect, and the text they need, do. PDFBrick shows you text from your files first, unless you turn that off.
+- Your files never leave your device, unless you send one to another device yourself. Your questions to an AI you connect, and the text they need, do. PDFBrick shows you text from your files first, unless you turn that off.
 - No account, no ads, no cookies. The app has no analytics; the website counts visits without cookies.
 - The app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
-  connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
+  connection you set up. **From my phone** and the **Print counter** use a small service that sees no file;
+  **Protect for people** uses your rights server. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
 ## Quick answers
 
@@ -272,5 +282,5 @@ without, PDFBrick lays the pages out itself.
 
 **I made a mistake.** Ctrl+Z. Your last 30 changes can be undone while the file is open (fewer for very large files).
 
-**The app closed unexpectedly.** Open it again and choose **Restore**. This brings back PDFs, documents, slides and
-drawings, but not a workbook open in Sheets: save that one now and then.
+**The app closed unexpectedly.** Open it again and choose **Restore**. This brings back PDFs, documents, slides,
+drawings and workbooks open in Sheets.

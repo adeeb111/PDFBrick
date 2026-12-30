@@ -27,7 +27,11 @@ $v = (Get-Content -Raw "src-tauri\tauri.conf.json" | ConvertFrom-Json).version
 if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$v' isn't x.y.z - the Store takes only a released version (no -beta)" }
 $ver = "$v.0"
 $exeVer = (Get-Item $Exe).VersionInfo.ProductVersion
-if ($exeVer -and $exeVer -ne $v) { throw "$Exe says version $exeVer, but tauri.conf.json says $v - build it again first" }
+if ($exeVer -ne $v) { throw "$Exe says version '$exeVer', but tauri.conf.json says $v - build it again first" }
+# (the manifest says x64: the kind of processor a program is for stands in its header, after "PE")
+$head = New-Object byte[] 4096; $f = [IO.File]::OpenRead((Resolve-Path $Exe).Path); try { [void]$f.Read($head, 0, 4096) } finally { $f.Dispose() }
+$pe = [BitConverter]::ToInt32($head, 60)
+if ($pe -lt 0 -or $pe -gt 4090 -or [BitConverter]::ToUInt32($head, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($head, $pe + 4) -ne 0x8664) { throw "$Exe is not a program for x64 Windows" }
 Write-Host "Store package $ver"
 
 # --- file types and right-click entries, from files.rs ---
@@ -44,11 +48,13 @@ $backup = @([regex]::Matches($m.Groups[1].Value, '\("([a-z0-9]+)",') | ForEach-O
 if ($opens.Count -lt 10 -or $backup.Count -lt 5) { throw "files.rs lists look wrong ($($opens.Count) opens, $($backup.Count) backup)" }
 # the kind of file, for its name and icon in Windows (as files.rs reader::file_icon)
 $kinds = @{ pdf = "pdf"; docx = "docx"; pptx = "pptx"; xlsx = "xlsx"; xlsm = "xlsx"; csv = "csv"; tsv = "csv"; md = "md"; markdown = "md";
-  sqlite = "db"; sqlite3 = "db"; db3 = "db"; brick = "brick"; html = "html"; htm = "html"; xhtml = "html";
+  sqlite = "db"; sqlite3 = "db"; db3 = "db"; brick = "brick"; brickweb = "brickweb"; html = "html"; htm = "html"; xhtml = "html";
   png = "image"; jpg = "image"; jpeg = "image"; webp = "image"; gif = "image"; bmp = "image"; avif = "image";
   heic = "image"; heif = "image"; hif = "image" }
 $names = @{ pdf = "PDF document"; docx = "Word document"; pptx = "PowerPoint presentation"; xlsx = "Excel workbook"; csv = "CSV table";
-  md = "Markdown document"; db = "SQLite database"; brick = "PDFBrick project"; html = "Web page"; image = "Picture"; other = "Document" }
+  md = "Markdown document"; db = "SQLite database"; brick = "PDFBrick project"; brickweb = "WebBrick website"; html = "Web page"; image = "Picture"; other = "Document" }
+# (a kind without a picture of its own that has another's)
+$icons = @{ brickweb = "brick" }
 $verbText = [ordered]@{ open = "Open with PDFBrick"; combine = "Combine into one PDF with PDFBrick"; convert = "Convert to PDF with PDFBrick"; markdown = "Markdown with PDFBrick"; studio = "Edit with PDFBrick Web Studio" }
 $verbFlag = @{ open = ""; combine = "--combine "; convert = "--convert "; markdown = "--markdown "; studio = "--studio " }
 $groups = [ordered]@{}
@@ -68,7 +74,8 @@ foreach ($g in $groups.Values) {
   [void]$xml.AppendLine("        <uap3:Extension Category=""windows.fileTypeAssociation"">")
   [void]$xml.AppendLine("          <uap3:FileTypeAssociation Name=""$id"">")
   [void]$xml.AppendLine("            <uap:DisplayName>$($names[$g.Kind])</uap:DisplayName>")
-  if (Test-Path "msix\images\files\$($g.Kind).png") { [void]$xml.AppendLine("            <uap:Logo>images\files\$($g.Kind).png</uap:Logo>") }
+  $icon = if ($icons.ContainsKey($g.Kind)) { $icons[$g.Kind] } else { $g.Kind }
+  if (Test-Path "msix\images\files\$icon.png") { [void]$xml.AppendLine("            <uap:Logo>images\files\$icon.png</uap:Logo>") }
   [void]$xml.AppendLine("            <uap:SupportedFileTypes>")
   foreach ($e in $g.Exts) { [void]$xml.AppendLine("              <uap:FileType>.$e</uap:FileType>") }
   [void]$xml.AppendLine("            </uap:SupportedFileTypes>")
@@ -97,7 +104,7 @@ Copy-Item $Exe (Join-Path $stage "pdfbrick.exe")
 Copy-Item "src-tauri\resources\meaning" (Join-Path $stage "meaning") -Recurse
 Copy-Item "src-tauri\resources\packs" (Join-Path $stage "packs") -Recurse
 # (what a fetch that was cut short left behind)
-Get-ChildItem (Join-Path $stage "meaning"), (Join-Path $stage "packs") -Filter *.part | Remove-Item
+Get-ChildItem (Join-Path $stage "meaning"), (Join-Path $stage "packs") -Filter *.part -Recurse -File | Remove-Item
 Copy-Item "msix\images" (Join-Path $stage "images") -Recurse
 Copy-Item "LICENSE" (Join-Path $stage "LICENSE.txt"); Copy-Item "NOTICE" (Join-Path $stage "NOTICE.txt"); Copy-Item "THIRD-PARTY-NOTICES.md" $stage
 $esc = { param($s) [Security.SecurityElement]::Escape($s) }

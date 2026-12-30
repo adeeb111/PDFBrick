@@ -264,8 +264,8 @@
     "lastmod": "2026-12-29"
   },
   "tools/ocr-pdf.html": {
-    "hash": "2e10287a23ab1b37ca4a76203d3fc8905ac13d2a5f151cc78557390faaf804c5",
-    "lastmod": "2026-12-29"
+    "hash": "8131db5ab92ff9f27be499f082b3fbb2201211195ec3280b2bf62dc0b2148a7b",
+    "lastmod": "2026-12-30"
   },
   "tools/clean-up-scans.html": {
     "hash": "8e19c5aa9ac4c73d6632c10f547136dd7a2a93839e45c799e6c8371d7bd75c5e",
@@ -312,8 +312,8 @@
     "lastmod": "2026-12-29"
   },
   "tools/lock-for-certificates.html": {
-    "hash": "1fae4102c78ea4c34fd5fb46e8cbe27f16345a3c3b6c3b6c5f142fcf79aab961",
-    "lastmod": "2026-12-29"
+    "hash": "93a99c7eea5a836e21d93649ba2d024348c11364e0b31072faaeb16c0a80faac",
+    "lastmod": "2026-12-30"
   },
   "tools/protect-for-people.html": {
     "hash": "4b012da35858b55974d931b7f5c12406d52f4e9cd089a5a9e6ed3751e6357373",
@@ -392,7 +392,7 @@
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
-    "hash": "28da499173334397666b2a5bea0fc939833ec5bed12fcd2ddb254853fb0e5340",
+    "hash": "93b36c6da5fe5a2a8292d57832c2e2f66834915227c69983e21db9c19e49c463",
     "lastmod": "2026-12-30"
   },
   "theory-of-everything.html": {
@@ -412,16 +412,16 @@
     "lastmod": "2026-12-30"
   },
   "product-facts.html": {
-    "hash": "cee7401d0461d5cb2f38d2a317e840c1d1705ad2cd5cde96245e941c6330e36d",
-    "lastmod": "2026-12-29"
+    "hash": "5b51f0fbed2984702ce15d0346e27369243bb373c1cbd07f025cd406a059607e",
+    "lastmod": "2026-12-30"
   },
   "index.html": {
     "hash": "5953244cebabedb51e351fe4139c13ca17f6d2ac6fbb7cf79a7bf84c00dc3eef",
     "lastmod": "2026-12-30"
   },
   "app/": {
-    "hash": "9f8e40bd4a46adaeb6a8ffc02bc745a5f80a32b0cb620f6142bd3f81e5f31da7",
-    "lastmod": "2026-12-29"
+    "hash": "3ab7dfc74893b7565fab01cf20be6b25f20157a582615a1cd804b91571f079a2",
+    "lastmod": "2026-12-30"
   },
   "get": {
     "hash": "67cdf2ad2e2d37f2389b04027888fb92be787e5553e25a4db997b967d4e3cd91",

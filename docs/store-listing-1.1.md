@@ -1,4 +1,4 @@
-# Microsoft Store listing (English), from 1.3
+# Microsoft Store listing (English), for 1.4
 
 Ready to paste into Partner Center. Adeeb, 23 December 2026: the Store gets the MSIX, never the .exe, as AdeeboMeter
 does, and the listing shows **the PDF tools only**, so that nothing in it can be somebody else's name or product. One plain sentence says that it
@@ -67,8 +67,10 @@ In English, French, Spanish, Arabic, Bengali and Simplified Chinese; the Ask pan
 
 ## What's new in this version
 
-Redacting now also finds words split over lines and in form fields, or says what it could not read. Compress keeps photos
-the right way up, page numbers and stamps land where they should, and a page linked from another can be deleted.
+A Protect tab has passwords, certificates, signing and redacting in one place. A PDF locked for your certificate opens with
+your certificate file, and you can lock one for other people without a password to share. Photos of more kinds go into PDFs.
+Send a file from your phone to the PC by scanning a code. If a PDF's author does not allow editing, copying or printing,
+PDFBrick keeps to that.
 
 ## Before submitting
 
@@ -82,10 +84,15 @@ the right way up, page numbers and stamps land where they should, and a page lin
 
 - Privacy policy (10.5.1, always needed for a desktop app): `https://pdfbrick.com/privacy.html`.
 - Generative AI (11.16): say yes, and that the person brings their own service or local model. The description says it too.
-- Notes for certification: "No account is needed. Everything works offline. AI in the Ask panel is optional and off until the
+- Notes for certification: "No account is needed. The PDF tools work offline. From my phone and Print
+  counter need the internet: a small service introduces the phone and the PC, and files go straight between them, encrypted.
+  Protect for people (experimental) needs a rights server that the user runs. AI in the Ask panel is optional and off until the
   tester sets up an AI service or a local model. Uses the WebView2 runtime that comes with Windows. Microsoft Office or
   LibreOffice is used for some conversions when it is on the PC; it is not required."
-- Age rating (11.11): the IARC questions; the app has no shared content, chat with other people, purchases or location.
+- Age rating (11.11): the IARC questions. For Adeeb to answer again for 1.4; what is true of it: no chat, no purchases, no
+  advertising, and nothing people make is published. New since the last answers: From my phone and the Print counter send
+  files between two devices, Workspaces share a folder the person chooses, and the photo map reads the place saved in a
+  photo, on the PC only. The app never asks for the PC's own location.
 - Donate opens PayPal in the browser and unlocks nothing (10.8).
 - Limits: short description under 270 characters, a feature under 200, What's new under 1500 (empty for a first
   submission). Screenshots PNG, 1366 x 768 or larger, at least four. An app tile icon of 300 x 300.
