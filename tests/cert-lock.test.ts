@@ -108,3 +108,14 @@ describe('locking a PDF for certificates', () => {
     await expect(lockForCertificates(new TextEncoder().encode('no pdf'), [crt], -1)).rejects.toThrow(/damaged/);
   }, SLOW);
 });
+
+it('a text kept as an object of its own is locked too, and reads the same again; a signature\u2019s own bytes are left as they are', async () => {
+  const d = await PDFDocument.load(await plan(false)), c = d.context;
+  d.catalog.set(N('Apart'), c.register(PDFString.of('Plot number seven')));
+  d.catalog.set(N('ApartSig'), c.register(c.obj({ Type: 'Sig', ByteRange: [0, 1, 2, 3], Contents: c.register(PDFHexString.of('30820199')) })));
+  const locked = await lockForCertificates(await d.save({ useObjectStreams: false }), [crt], -1), s = latin(locked);
+  expect(s).not.toMatch(/Plot number seven/); expect(s).toContain('<30820199>');
+  const o = await PDFDocument.load((await openWithCertificate(locked, mine, PW)).bytes, { updateMetadata: false });
+  expect((o.catalog.lookup(N('Apart')) as PDFHexString).decodeText()).toBe('Plot number seven');
+  expect(latin((o.catalog.lookup(N('ApartSig'), PDFDict).lookup(N('Contents')) as PDFHexString).asBytes())).toBe('0\x82\x01\x99');
+}, SLOW);

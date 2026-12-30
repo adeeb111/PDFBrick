@@ -93,7 +93,7 @@ class LockedReader extends Base {
 const nameIn = (d: PDFDict, key: string) => { const v = d.lookup(N(key)); return v instanceof PDFName ? v.decodeText() : undefined; };
 const numberIn = (d: PDFDict, key: string) => { const v = d.lookup(N(key)); return v instanceof PDFNumber ? v.asNumber() : undefined; };
 const flagIn = (d: PDFDict, key: string) => { const v = d.lookup(N(key)); return v instanceof PDFBool ? v.asBoolean() : undefined; };
-const isText = (o: unknown): o is PDFString | PDFHexString => o instanceof PDFString || o instanceof PDFHexString;
+export const isText = (o: unknown): o is PDFString | PDFHexString => o instanceof PDFString || o instanceof PDFHexString;
 
 /** Whether the bytes name this lock at all: nearly every file does not, and is then not read a second time. */
 function mentions(b: Uint8Array): boolean {
@@ -329,6 +329,17 @@ export async function changeStrings(o: PDFObject, change: (s: PDFString | PDFHex
     }
   }
 }
+/** The objects that hold a signature's own bytes, where the signature names them instead of holding them: never locked. */
+export function signatureBytes(objects: Iterable<PDFObject>): Set<PDFRef> {
+  const out = new Set<PDFRef>();
+  const look = (o: PDFObject) => {
+    const d = o instanceof PDFRawStream ? o.dict : o;
+    if (d instanceof PDFDict) { const c = d.has(N('ByteRange')) ? d.get(N('Contents')) : undefined; if (c instanceof PDFRef) out.add(c); d.values().forEach(look); }
+    else if (d instanceof PDFArray) d.asArray().forEach(look);
+  };
+  for (const o of objects) look(o);
+  return out;
+}
 const unlockStrings = async (way: Way, ref: PDFRef, o: PDFObject) => { if (way.kind !== 'none') await changeStrings(o, s => unlockText(way, ref, s)); };
 
 /** The name of the filter a stream says it was locked with, which is then taken off it: undefined when it says none. */
@@ -380,9 +391,12 @@ export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, pa
 
   const lockAt = reader.lock instanceof PDFRef ? reader.lock : undefined;
   let packed = false;
+  const signed = signatureBytes([...reader.found].map(([, o]) => o));
   /* In the file's order: where an object was saved twice, the later one counts, packed away or not. */
   for (const [ref, o] of reader.found) {
     if (ref === lockAt || o === dict) continue;
+    /* (a text that is an object of its own is locked like any other) */
+    if (isText(o)) { const way = await lock.way(lock.strings); context.assign(ref, way.kind === 'none' || signed.has(ref) ? o : await unlockText(way, ref, o)); continue; }
     await unlockObject(lock, ref, o);
     if (o instanceof PDFRawStream && o.dict.lookup(N('Type')) === N('ObjStm')) {
       packed = true;

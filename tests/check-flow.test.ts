@@ -111,3 +111,14 @@ describe('check: 0.7.1 fixes', () => {
     expect(r.ok).toBe(false); expect(r.detail).toBe('not in the file: Arial');
   });
 });
+
+describe('check --signed, as the signature window judges it', () => {
+  it('a broken hash, a loose signature or a certificate out of its dates fails, and says why', async () => {
+    const S = await import('../src/secure/sign-pdf'), { vi } = await import('vitest');
+    const cert = { subject: 'A', issuer: 'B', notBefore: new Date(2020, 0), notAfter: new Date(2030, 0) }, good = { signer: cert, digestOk: true, signatureOk: true, changedAfter: false, attached: true, mdp: null, signingTime: new Date(2024, 0), issuedByIncluded: true, selfSigned: false };
+    const said = async (x: object) => { const spy = vi.spyOn(S, 'checkSignatures').mockResolvedValue([{ ...good, ...x }] as never); try { return (await checkPdf(await pdf(), readConditions(['--signed']).want, textOf([''])))[0]; } finally { spy.mockRestore(); } };
+    expect(await said({})).toMatchObject({ ok: true, detail: '1 valid' });
+    expect(await said({ selfSigned: true, issuedByIncluded: null })).toMatchObject({ ok: true, detail: expect.stringContaining('self-signed') });
+    for (const [x, why] of [[{ weak: 'MD5' }, 'broken'], [{ attached: false }, 'not part of the document'], [{ signingTime: new Date(2035, 0) }, 'not valid when signed'], [{ issuedByIncluded: false }, 'issuer'], [{ changedAfter: true }, 'changed after'], [{ signatureOk: null }, 'not valid']] as const) expect(await said(x), why).toMatchObject({ ok: false, detail: expect.stringContaining(why) });
+  });
+});

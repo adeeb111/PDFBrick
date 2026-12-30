@@ -155,12 +155,23 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     add('every field filled', !empty.length && !broken, broken ? `the form could not be read (${broken})` : empty.length ? `empty: ${empty.slice(0, 6).join(', ')}${empty.length > 6 ? ` and ${empty.length - 6} more` : ''}` : 'no empty field');
   }
   if (want.has('signed')) {
-    const { checkSignatures } = await import('../secure/sign-pdf');
+    const [{ checkSignatures }, { judge }] = await Promise.all([import('../secure/sign-pdf'), import('../secure/sig-words')]);
     let sigs: Awaited<ReturnType<typeof checkSignatures>> = [], broken = '';
     try { sigs = await checkSignatures(bytes); } catch (e) { broken = e instanceof Error ? e.message : String(e); }
-    // valid, and nothing changed after it was signed
-    const bad = sigs.filter(s => !(s.digestOk && s.signatureOk) || s.changedAfter);
-    add('signed, every signature valid', !broken && sigs.length > 0 && !bad.length, broken ? `the signatures could not be read (${broken})` : !sigs.length ? 'no signature' : bad.length ? `${bad.length} of ${sigs.length} not valid, or the file changed after signing` : `${sigs.length} valid`);
+    // valid as the signature window judges it, nothing changed after it was signed, and the certificate fits: a broken
+    // hash, a signature that is no part of the document or a certificate out of its dates is not a valid one
+    const why = (s: (typeof sigs)[number]) => {
+      const at = s.signingTime ?? new Date(), c = s.signer;
+      if (!s.digestOk || !s.signatureOk) return 'not valid';
+      if (s.changedAfter) return 'the file changed after signing';
+      if (s.weak) return `its hash (${s.weak}) is broken`;
+      if (s.attached === false) return 'not part of the document';
+      if (c && (at < c.notBefore || at > c.notAfter)) return s.signingTime ? 'the certificate was not valid when signed' : 'the certificate is not valid now, and no signing time is given';
+      if (s.issuedByIncluded === false) return 'the certificate does not match its issuer';
+      return judge(s).verdict === 'bad' ? 'not valid' : '';
+    };
+    const bad = sigs.map(why).filter(Boolean), self = sigs.filter(s => s.selfSigned).length;
+    add('signed, every signature valid', !broken && sigs.length > 0 && !bad.length, broken ? `the signatures could not be read (${broken})` : !sigs.length ? 'no signature' : bad.length ? `${bad.length} of ${sigs.length} not valid: ${[...new Set(bad)].join('; ')}` : `${sigs.length} valid${self ? ` (${self} self-signed: who signed is not vouched for)` : ''}`);
   }
   return out;
 }

@@ -5,7 +5,7 @@ import forge from 'node-forge';
 import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFObject, PDFRawStream, PDFWriter } from 'pdf-lib';
 import { t } from '../i18n/i18n';
 import { bin, bytes as fromBin, digest, mayUse, OID, readCert, type Cert } from './certs';
-import { changeStrings, ownFilter } from './cert-unlock';
+import { changeStrings, isText, ownFilter, signatureBytes } from './cert-unlock';
 
 const { asn1 } = forge;
 type Asn1 = forge.asn1.Asn1;
@@ -118,7 +118,10 @@ export async function lockAgain(pdf: Uint8Array, { seed, envelopes }: { seed: Ui
   if (!doc.catalog.has(N('Extensions'))) doc.catalog.set(N('Extensions'), context.obj({ ADBE: { BaseVersion: N('1.7'), ExtensionLevel: 3 } }));
 
   const text = async (s: { asBytes(): Uint8Array }): Promise<PDFObject> => hexOf(await seal(s.asBytes()));
-  for (const [, o] of context.enumerateIndirectObjects()) {
+  const objects = context.enumerateIndirectObjects(), signed = signatureBytes(objects.map(([, o]) => o));
+  for (const [ref, o] of objects) {
+    /* (a text that is an object of its own: a title or a note can be kept so) */
+    if (isText(o)) { if (!signed.has(ref)) context.assign(ref, await text(o)); continue; }
     if (!(o instanceof PDFRawStream)) { await changeStrings(o, text); continue; }
     ownFilter(o.dict);
     await changeStrings(o.dict, text);
