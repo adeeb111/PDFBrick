@@ -7,7 +7,8 @@ Status: **1.4.0 stable release** for Windows. The Linux app is a beta.
 
 [Download PDFBrick for Windows](https://github.com/adeeb111/PDFBrick/releases/latest). It needs 64-bit Windows 10 or 11
 and no admin rights. The installer of a finished version is signed. Its SHA-256 checksum is next to it, and the
-notes of each version say whether its file is signed.
+notes of each version say whether its file is signed. It is also in the
+[Microsoft Store](https://apps.microsoft.com/detail/9PDW660Q2FMM), free, as PDFBrick Pro.
 
 For Linux and Raspberry Pi: [pdfbrick.com/get](https://pdfbrick.com/get).
 
