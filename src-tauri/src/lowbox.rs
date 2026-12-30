@@ -353,7 +353,8 @@ mod walls {
     /// The system calls a converter is refused (seccomp): a socket that is not a local one, and reaching any other
     /// program by one; a signal to any program, also by a file or a limit, or leaving the session it is ended with; a
     /// terminal's input; memory that belongs to no program; changing who may open a file, whose it is, its marks or its times, which Landlock lets through
-    /// anywhere; and the ways round these (io_uring, another processor's calls).
+    /// anywhere; and the ways round these (io_uring, another processor's calls, a space of its own with an administrator's
+    /// rights in it).
     pub fn refused() -> Vec<libc::sock_filter> {
         const LOAD: u16 = 0x20;
         const EQUAL: u16 = 0x15;
@@ -370,12 +371,13 @@ mod walls {
         let fail = |e: i32| op(ANSWER, 0, 0, FAIL | e as u32);
         let mut calls: Vec<(i64, i32)> = [libc::SYS_fchmod, libc::SYS_fchmodat, 452 /* fchmodat2 */, libc::SYS_fchown, libc::SYS_fchownat, libc::SYS_utimensat, libc::SYS_setxattr, libc::SYS_lsetxattr, libc::SYS_fsetxattr, libc::SYS_removexattr, libc::SYS_lremovexattr, libc::SYS_fremovexattr,
             463 /* setxattrat */, 466 /* removexattrat */, libc::SYS_truncate, libc::SYS_ptrace, libc::SYS_process_vm_readv, libc::SYS_process_vm_writev, libc::SYS_bpf, libc::SYS_keyctl, libc::SYS_add_key, libc::SYS_request_key,
-            libc::SYS_kill, libc::SYS_tkill, libc::SYS_tgkill, libc::SYS_rt_sigqueueinfo, libc::SYS_rt_tgsigqueueinfo, 424 /* pidfd_send_signal */, 434 /* pidfd_open */, 438 /* pidfd_getfd */, libc::SYS_setsid, libc::SYS_setpgid].map(|c| (c as i64, libc::EPERM)).into();
+            libc::SYS_kill, libc::SYS_tkill, libc::SYS_tgkill, libc::SYS_rt_sigqueueinfo, libc::SYS_rt_tgsigqueueinfo, 424 /* pidfd_send_signal */, 434 /* pidfd_open */, 438 /* pidfd_getfd */, libc::SYS_setsid, libc::SYS_setpgid, libc::SYS_unshare, libc::SYS_setns].map(|c| (c as i64, libc::EPERM)).into();
         #[cfg(target_arch = "x86_64")]
         calls.extend([libc::SYS_chmod, libc::SYS_chown, libc::SYS_lchown, libc::SYS_utime, libc::SYS_utimes, libc::SYS_futimesat].map(|c| (c as i64, libc::EPERM)));
         /* (as if nobody answered: LibreOffice looks for one that runs already, and goes on) */
         calls.push((libc::SYS_connect as i64, libc::ECONNREFUSED));
-        calls.extend([libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register, libc::SYS_memfd_create, libc::SYS_shmget].map(|c| (c as i64, libc::ENOSYS)));
+        /* (clone3 says what it makes in memory a filter cannot read: programs then use clone, which is looked at below) */
+        calls.extend([libc::SYS_clone3, libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register, libc::SYS_memfd_create, libc::SYS_shmget].map(|c| (c as i64, libc::ENOSYS)));
         /* the processor's kind (its older calls have other numbers), then the call's number */
         let mut f = vec![op(LOAD, 0, 0, 4), op(EQUAL, 1, 0, HERE), fail(libc::ENOSYS), op(LOAD, 0, 0, 0)];
         #[cfg(target_arch = "x86_64")]
@@ -393,6 +395,9 @@ mod walls {
             for w in what { f.extend([op(EQUAL, 0, 1, *w), fail(libc::EPERM)]); }
             f.push(op(ANSWER, 0, 0, GO_ON));
         }
+        /* clone: programs and threads as ever, none in a space of its own (CLONE_NEWNS, NEWCGROUP, NEWUTS, NEWIPC, NEWUSER,
+           NEWPID and NEWNET) */
+        f.extend([op(EQUAL, 0, 5, libc::SYS_clone as u32), op(LOAD, 0, 0, 16), op(AND, 0, 0, 0x7e02_0000), op(EQUAL, 1, 0, 0), fail(libc::EPERM), op(ANSWER, 0, 0, GO_ON)]);
         /* prlimit: its own limits only (0) */
         f.extend([op(EQUAL, 0, 4, libc::SYS_prlimit64 as u32), op(LOAD, 0, 0, 16), op(EQUAL, 1, 0, 0), fail(libc::EPERM), op(ANSWER, 0, 0, GO_ON)]);
         f.push(op(ANSWER, 0, 0, GO_ON));
@@ -464,6 +469,14 @@ mod held {
             if child == 0 { libc::_exit(if libc::setsid() == -1 { 1 } else { 0 }) }
             let mut end = 0;
             tried("leave", libc::waitpid(child, &mut end, 0) == child && end == 0);
+            /* (a program with one thread: one with more is refused a space of its own anywhere) */
+            let child = libc::fork();
+            if child == 0 { libc::_exit(if libc::unshare(libc::CLONE_NEWUSER) == -1 { 1 } else { 0 }) }
+            tried("space", libc::waitpid(child, &mut end, 0) == child && end == 0);
+            let child = libc::syscall(libc::SYS_clone, (libc::CLONE_NEWUSER | libc::SIGCHLD) as libc::c_long, 0 as libc::c_long, 0 as libc::c_long, 0 as libc::c_long, 0 as libc::c_long);
+            if child == 0 { libc::_exit(0) }
+            tried("clone", child > 0);
+            if child > 0 { libc::waitpid(child as i32, &mut end, 0); }
         }
         tried("computer", std::fs::read("/etc/fstab").is_ok() || std::fs::read("/etc/hosts").is_ok());
         tried("secret", std::env::var_os("PB_TEST_SECRET").is_some());

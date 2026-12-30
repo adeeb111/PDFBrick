@@ -96,7 +96,7 @@ impl Hidden {
         match v { Value::String(s) => *s = self.hide(s), Value::Array(l) => { self.hide_row(l); l.iter_mut().for_each(|x| self.hide_all(x)); }
             Value::Number(n) => { let (was, now) = (n.to_string(), self.hide(&n.to_string())); if was != now { *v = Value::String(now); } }
             Value::Object(m) => { if m.keys().any(|k| self.key(k) != *k) { *m = std::mem::take(m).into_iter().map(|(k, v)| (self.key(&k), v)).collect(); } /* (PDFBrick's own numbers, a page or a size, stay numbers) */
-                for (k, x) in m.iter_mut() { if !(x.is_number() && OWN.contains(&k.as_str())) { self.hide_all(x); } } } _ => {} }
+                for (k, x) in m.iter_mut() { if !(x.is_number() && OWN.contains(&k.as_str()) && !HOLDS.contains(&k.as_str())) { self.hide_all(x); } } } _ => {} }
     }
     /// (the names PDFBrick itself gives its data stay: with "Page" hidden, a mark in the place of page would break the
     /// answer and give the word away)
@@ -127,6 +127,8 @@ impl Hidden {
 }
 /// The names in PDFBrick's own answers.
 const OWN: [&str; 103] = ["next_row", "first_row", "of_rows", "ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "then_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
+/// Those among them that hold what stands in a document: a number there is the document's, and hidden as any other.
+const HOLDS: [&str; 12] = ["value", "text", "content", "title", "name", "label", "note", "notes", "answer", "formula", "before", "after"];
 const UNREAD: &str = "The list of words hidden from AI could not be read, so nothing was handed over. Open Settings, Intelligence in PDFBrick and save it again.";
 /// Where a text was cut off, and the fewest letters of a word that are told beside it.
 const CUT: char = '\u{2026}';
@@ -378,6 +380,7 @@ mod tests {
         for s in ["1450", "1,450", "1450.0", "1.450,00", "1 450", "1\u{a0}450", "-1450", "Pay!B2: 1450 -> 1500", "{\"a\":1450.00}", "72500.5", "72,500.50"] { let a = h.hide(s); assert!(a.contains("[hidden "), "{s} -> {a}"); assert!(!a.contains("450") && !a.contains("500.5"), "{a}"); assert_eq!(h.hide(&a), a); }
         for s in ["21450", "14500", "1450.5", "1.4500", "B1451", "42", "2027-03-16", "6135550100", "145", "v1.450.0.1"] { assert_eq!(h.hide(s), s); }
         let mut v = json!({ "pay": 1450, "rows": [[1450.0, 7]], "page": 1450 }); h.hide_all(&mut v); assert_eq!(v, json!({ "pay": "[hidden 1 other]", "rows": [["[hidden 1 other]", 7]], "page": 1450 }));
+        let mut v = json!({ "cell": "B2", "value": 1450, "before": 1450, "size": 1450 }); h.hide_all(&mut v); assert_eq!(v, json!({ "cell": "B2", "value": "[hidden 1 other]", "before": "[hidden 1 other]", "size": 1450 }));
         assert_eq!(super::tests::h(&["$1,450.00"]).hide("$1,450.00 or 1450"), "[hidden 1] or [hidden 1 other]");
     }
     #[test]

@@ -276,7 +276,7 @@ fn printer_from(name: &str, default: &str, g: Option<&Group>) -> Printer {
 }
 
 const MARGINS: [&str; 4] = ["media-left-margin-supported", "media-right-margin-supported", "media-top-margin-supported", "media-bottom-margin-supported"];
-const ABOUT_PRINTER: [&str; 15] = ["printer-name", "printer-state", "printer-state-reasons", "sides-supported", "color-supported", "copies-supported", "multiple-document-handling-supported", "media-supported", "queued-job-count", "print-quality-supported", "media-default", MARGINS[0], MARGINS[1], MARGINS[2], MARGINS[3]];
+const ABOUT_PRINTER: [&str; 16] = ["printer-name", "printer-state", "printer-state-reasons", "sides-supported", "color-supported", "copies-supported", "multiple-document-handling-supported", "media-supported", "queued-job-count", "print-quality-supported", "media-default", "printer-up-time", MARGINS[0], MARGINS[1], MARGINS[2], MARGINS[3]];
 
 pub fn printers() -> Result<Vec<Printer>, String> {
     let names = names()?;
@@ -340,6 +340,11 @@ fn job_from(g: &Group, me: &str, trouble: Option<&str>) -> Option<Job> {
 /// How long a job of this person's that is over stays in the list (seconds): printed, cancelled or given up. It leaves CUPS'
 /// own queue at once, and the print counter took that for printed.
 const OVER: i64 = 600;
+/// The time by the clock a printer's jobs are marked with (printer-up-time: CUPS on another computer has its own), or this
+/// computer's when it does not say.
+fn its_time(printer: &Group) -> i64 { printer.int("printer-up-time").map(i64::from).unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) }
+/// The two lists as one. A job that ended between the two questions is in both: it is over.
+fn joined(mut going: Vec<Job>, over: Vec<Job>) -> Vec<Job> { going.retain(|j| !over.iter().any(|o| o.id == j.id)); going.extend(over); going }
 fn lately_over(g: &Group, now: i64) -> bool { matches!(g.int("job-state"), Some(7..=9)) && g.int("time-at-completed").is_some_and(|t| now - (t as i64) < OVER) }
 
 pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
@@ -354,10 +359,10 @@ pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
         let about = ["job-id", "job-name", "job-state", "job-originating-user-name", "job-impressions", "job-impressions-completed", "time-at-completed"];
         ask(0x000a, &[(URI, "printer-uri", &[&address]), (NAME, "requesting-user-name", &[&me]), (KEYWORD, "which-jobs", &[which]), (BOOLEAN, "my-jobs", &[if mine == 1 { "\u{1}" } else { "\0" }]), (KEYWORD, "requested-attributes", &about)])
     };
-    let mut out: Vec<Job> = list("not-completed", 0)?.iter().filter_map(|g| job_from(g, &me, trouble)).collect();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    out.extend(list("completed", 1)?.iter().filter(|g| lately_over(g, now)).filter_map(|g| job_from(g, &me, None)));
-    Ok(out)
+    let going: Vec<Job> = list("not-completed", 0)?.iter().filter_map(|g| job_from(g, &me, trouble)).collect();
+    let now = its_time(&p);
+    let over = list("completed", 1)?.iter().filter(|g| lately_over(g, now)).filter_map(|g| job_from(g, &me, None)).collect();
+    Ok(joined(going, over))
 }
 
 /// Cancels a job of the person's own; anyone else's is never asked for, even by someone who manages the printers.
@@ -537,6 +542,12 @@ mod tests {
         assert!(mine.mine && mine.id == 7 && mine.document == "চালান" && !job_from(&j, "bob", None).unwrap().mine && !job_from(&j, "", None).unwrap().mine);
         let gone = group(&[(0x23, "job-state", &[&[0, 0, 0, 8]]), (0x21, "time-at-completed", &[&1000i32.to_be_bytes()])]);
         assert!(lately_over(&gone, 1100) && !lately_over(&gone, 5000) && job_from(&j, "ann", None).is_some_and(|j| !j.over));
+        /* its own clock says how long ago, and a job in both lists is over, once */
+        assert_eq!(its_time(&group(&[(0x21, "printer-up-time", &[&5000i32.to_be_bytes()])])), 5000);
+        assert!(its_time(&Group::default()) > 1_700_000_000);
+        let done = group(&[(0x21, "job-id", &[&7i32.to_be_bytes()]), (0x23, "job-state", &[&9i32.to_be_bytes()])]);
+        let both = joined(vec![job_from(&j, "ann", None).unwrap()], vec![job_from(&done, "ann", None).unwrap()]);
+        assert!(both.len() == 1 && both[0].over);
         assert_eq!((status_words(9, None), status_words(7, None)), ("Printed".into(), "Cancelled".into()));
     }
     #[test]

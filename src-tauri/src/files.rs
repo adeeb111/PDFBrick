@@ -81,15 +81,20 @@ fn stale(target: &Path, seen: Option<&str>, was: Option<Stamp>) -> bool {
 /// What each version read or written here held (a hash of its bytes), by its path and token. A size and a time alone can
 /// name two different versions (a program that puts the old time back, a drive that keeps whole seconds), so Save also
 /// compares what the file holds (PB-A04). Only in this run: for a version it does not know, the token alone decides.
-static CONTENTS: Mutex<Option<HashMap<(PathBuf, String), u64>>> = Mutex::new(None);
+static CONTENTS: Mutex<Option<HashMap<(PathBuf, String), (u64, u64)>>> = Mutex::new(None);
+/// How many versions are remembered (some 15 MB at most). Past it the older half goes, not all: a file still open keeps its
+/// hash also while a long run saves thousands of others.
+const REMEMBERED: usize = 65_536;
 /// Two different contents were seen under one token: that token no longer names a version, so Save asks.
 const UNSURE: u64 = 0;
 fn remember_contents(p: &Path, tok: String, hash: u64) {
     let Ok(real) = std::fs::canonicalize(p) else { return };
     let mut g = CONTENTS.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(HashMap::new);
-    if m.len() > 4096 { m.clear(); }
-    m.entry((real, tok)).and_modify(|h| if *h != hash { *h = UNSURE }).or_insert(hash);
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if m.len() >= REMEMBERED { let mut l: Vec<u64> = m.values().map(|(_, at)| *at).collect(); l.sort_unstable(); let half = l[l.len() / 2]; m.retain(|_, (_, at)| *at > half); }
+    m.entry((real, tok)).and_modify(|(h, at)| { if *h != hash { *h = UNSURE } *at = next; }).or_insert((hash, next));
 }
 /// The hash of a file's bytes, read a megabyte at a time.
 pub(crate) fn hash_file(p: &Path) -> std::io::Result<u64> {
@@ -109,7 +114,7 @@ fn hash_bytes(bytes: &[u8]) -> u64 {
 struct Known { token: String, hash: Option<u64> }
 impl Known {
     fn of(target: &Path, token: String) -> Self {
-        let hash = CONTENTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&(target.to_path_buf(), token.clone())).copied());
+        let hash = CONTENTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&(target.to_path_buf(), token.clone())).map(|(h, _)| *h));
         Known { token, hash }
     }
     fn same_stamp(&self, p: &Path) -> bool { token(stamp(p)) == self.token }
@@ -249,18 +254,22 @@ fn whole(p: &Path) -> std::io::Result<Option<Held>> {
 #[cfg(target_os = "linux")]
 static WRITES: (Mutex<(usize, bool)>, std::sync::Condvar) = (Mutex::new((0, false)), std::sync::Condvar::new());
 #[cfg(target_os = "linux")]
+thread_local! { static WRITING_HERE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+#[cfg(target_os = "linux")]
 struct Writing;
 #[cfg(target_os = "linux")]
 impl Writing {
+    /// (a write that is part of one already going on, on the same thread, is let through: that one has to come to its end)
     fn begin() -> Result<Writing, String> {
         let mut g = WRITES.0.lock().unwrap_or_else(|e| e.into_inner());
-        if g.1 && g.0 == 0 { return Err("PDFBrick is closing, so nothing was saved.".into()); }
+        if g.1 && WRITING_HERE.get() == 0 { return Err("PDFBrick is closing, so nothing was saved.".into()); }
         g.0 += 1;
+        WRITING_HERE.set(WRITING_HERE.get() + 1);
         Ok(Writing)
     }
 }
 #[cfg(target_os = "linux")]
-impl Drop for Writing { fn drop(&mut self) { WRITES.0.lock().unwrap_or_else(|e| e.into_inner()).0 -= 1; WRITES.1.notify_all(); } }
+impl Drop for Writing { fn drop(&mut self) { WRITING_HERE.set(WRITING_HERE.get().saturating_sub(1)); WRITES.0.lock().unwrap_or_else(|e| e.into_inner()).0 -= 1; WRITES.1.notify_all(); } }
 /// Waits until no write goes on (ten minutes at most: a drive can stop answering). `ending`: and none begins after.
 #[cfg(target_os = "linux")]
 pub fn writes_done(ending: bool) {
@@ -356,13 +365,17 @@ fn opens(ext: &str) -> bool {
     OPENS.contains(&ext) || OLD_OFFICE.contains(&ext) || BY_CONTENT.contains(&ext)
 }
 
+/// Every type the Open window lists.
+fn in_open_window(ext: &str) -> bool { opens(ext) || NOT_IN_MENU.contains(&ext) }
+
 fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
 /// The arguments PDFBrick was started with: an optional --combine, --convert, --markdown or --studio, then file paths.
 /// (Markdown reads kinds the window does not open by themselves, a ZIP or a log: taken only with its flag. Linux offers
-/// programs by what a file is, not by its ending, so every file is taken there and one that does not open is said.)
+/// programs by what a file is, not by its ending, so every file is taken there and one that does not open is said. A file
+/// given by its name alone may be any type the Open window lists.)
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let args: Vec<String> = args.into_iter().collect();
     let mut md = args.iter().any(|a| a == "--markdown");
@@ -370,8 +383,9 @@ pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let only_md = |a: &String| !a.starts_with('-') && !opens(&ext_of(a)) && MARKDOWNS.contains(&ext_of(a).as_str());
     let mut first = None;
     if !cfg!(target_os = "linux") && !args.iter().any(|a| a.starts_with("--") || opens(&ext_of(a))) && args.iter().any(only_md) { md = true; first = Some("--markdown".to_string()); }
+    let alone = first.is_none() && !args.iter().any(|a| matches!(a.as_str(), "--combine" | "--convert" | "--markdown" | "--studio"));
     first.into_iter().chain(args)
-        .filter(|a| matches!(a.as_str(), "--combine" | "--convert" | "--markdown" | "--studio") || (!a.starts_with('-') && (cfg!(target_os = "linux") && !a.is_empty() || opens(&ext_of(a)) || md && MARKDOWNS.contains(&ext_of(a).as_str()))))
+        .filter(|a| matches!(a.as_str(), "--combine" | "--convert" | "--markdown" | "--studio") || (!a.starts_with('-') && (cfg!(target_os = "linux") && !a.is_empty() || opens(&ext_of(a)) || alone && in_open_window(&ext_of(a)) || md && MARKDOWNS.contains(&ext_of(a).as_str()))))
         .collect()
 }
 
@@ -545,7 +559,7 @@ pub fn import_recent(app: tauri::AppHandle, paths: Vec<String>) {
     with_granted(&app, |g| {
         if !g.first_run { return; }
         g.first_run = false;
-        g.add(paths.into_iter().take(MAX_GRANTED).filter(|p| opens(&ext_of(p))).map(PathBuf::from));
+        g.add(paths.into_iter().take(MAX_GRANTED).filter(|p| in_open_window(&ext_of(p))).map(PathBuf::from));
         // written even when nothing was added, so the next start is not a first start
         let _ = g.save();
     });
@@ -579,7 +593,7 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     /* (a ZIP or a log is read to be made into Markdown; like every file, only one the person chose) */
     /* (a name in no known alphabet, as an old ZIP can leave one: what the page has of it is not the file's name) */
     if cfg!(target_os = "linux") && path.contains('\u{fffd}') { return Err("The name of this file has letters that cannot be read. Rename the file, then open it again.".into()); }
-    if !opens(&ext_of(path)) && !NOT_IN_MENU.contains(&ext_of(path).as_str()) && !MARKDOWNS.contains(&ext_of(path).as_str()) {
+    if !in_open_window(&ext_of(path)) && !MARKDOWNS.contains(&ext_of(path).as_str()) {
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);
@@ -754,6 +768,7 @@ mod menu {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let exe = exe.to_string_lossy().to_string();
+        let mut stayed = Ok(());
         for (verb, label, flag, exts) in verbs() {
             for ext in exts {
                 let key = format!(r"{BASE}\.{ext}\shell\{verb}");
@@ -766,11 +781,16 @@ mod menu {
                     let (c, _) = hkcu.create_subkey(format!(r"{key}\command")).map_err(|e| e.to_string())?;
                     c.set_value("", &format!("\"{exe}\" {flag}\"%1\"")).map_err(|e| e.to_string())?;
                 } else {
-                    let _ = hkcu.delete_subkey_all(&key);
+                    /* (one that cannot be removed is said, and the others still go) */
+                    stayed = stayed.and(gone(hkcu.delete_subkey_all(&key)));
                 }
             }
         }
-        Ok(())
+        stayed
+    }
+    /// An entry that was not there is gone too.
+    pub(super) fn gone(removed: std::io::Result<()>) -> Result<(), String> {
+        match removed { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) }
     }
 }
 
@@ -1034,6 +1054,9 @@ mod tests {
         #[cfg(not(target_os = "linux"))]
         { assert_eq!(one("C:\\a\\old.zip"), vec!["--markdown", "C:\\a\\old.zip"]); assert!(one("C:\\a\\run.exe").is_empty()); }
         assert_eq!(one("C:\\a\\b.pdf"), vec!["C:\\a\\b.pdf"]);
+        /* (every type the Open window lists opens by its name alone too, a TIFF or a code file) */
+        for f in ["C:\\a\\photo.TIF", "C:\\a\\notes.rs", "C:\\a\\talk.xml"] { assert_eq!(one(f), vec![f]); }
+        assert!(NOT_IN_MENU.iter().chain(OPENS).chain(BY_CONTENT).all(|e| in_open_window(e)) && !in_open_window("exe"));
         assert!(STUDIO.iter().all(|e| OPENS.contains(e)), "a page Web Studio edits is one PDFBrick opens");
     }
 
@@ -1128,6 +1151,24 @@ mod tests {
         std::fs::write(&gone, b"x").unwrap();
         assert!(!g.has(&gone));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_menu_entry_that_stays_is_said_and_one_that_was_not_there_is_not() {
+        let none = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(r"Software\Classes\SystemFileAssociations\.pdfbrick-none\shell\none");
+        assert!(none.is_err() && menu::gone(none).is_ok());
+        assert!(menu::gone(Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))).is_err());
+    }
+    #[test]
+    fn what_an_open_file_held_is_still_known_after_thousands_of_other_saves() {
+        let f = std::env::temp_dir().join(format!("pdfbrick-many-{}.pdf", std::process::id()));
+        std::fs::write(&f, b"x").unwrap();
+        let real = std::fs::canonicalize(&f).unwrap();
+        remember_contents(&f, "open".into(), 7);
+        for i in 0..4200 { remember_contents(&f, format!("n{i}"), 9); }
+        assert_eq!(Known::of(&real, "open".into()).hash, Some(7));
+        std::fs::remove_file(&f).unwrap();
     }
 
     /// The uninstaller (windows/hooks.nsh) removes the right-click entry of every type the app adds one for.

@@ -203,6 +203,18 @@ impl Drop for Confined {
     }
 }
 
+/// One of a few places (a file that arrives, a website being made), taken before any work is done for it and held for as
+/// long as it lasts: counted in one step, so many asked for at the same moment never all get one.
+pub struct Slot(&'static AtomicUsize);
+impl Slot {
+    pub fn take(count: &'static AtomicUsize, most: usize) -> Option<Slot> {
+        /* (made before it is looked at, so that one too many gives its own count back as it goes) */
+        let one = Slot(count);
+        (count.fetch_add(1, Ordering::AcqRel) < most).then_some(one)
+    }
+}
+impl Drop for Slot { fn drop(&mut self) { self.0.fetch_sub(1, Ordering::AcqRel); } }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +238,14 @@ mod tests {
         while stuck() > 0 && start.elapsed() < Duration::from_secs(10) { std::thread::sleep(Duration::from_millis(20)); }
         assert_eq!(stuck(), 0);
         assert_eq!(wait_within_for(&MINE, Duration::from_secs(30), || 3), Some(3));
+    }
+    #[test]
+    fn only_so_many_places_are_given_however_many_ask_at_once() {
+        static MINE: AtomicUsize = AtomicUsize::new(0);
+        let got: Vec<Option<Slot>> = std::thread::scope(|s| (0..32).map(|_| s.spawn(|| Slot::take(&MINE, 4))).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect());
+        assert_eq!(got.iter().flatten().count(), 4);
+        drop(got);
+        assert!(Slot::take(&MINE, 4).is_some() && MINE.load(Ordering::Acquire) == 0);
     }
     #[test]
     fn work_that_panics_is_not_counted_as_stuck() {

@@ -815,11 +815,14 @@ fn put_new<R>(p: &Path, bytes: &[u8], place: impl FnOnce(&Path) -> Result<R, Str
     if let Err(e) = crate::files::unhide(&temp) { let _ = std::fs::remove_file(&temp); return Err(format!("{}: {e}", dir.display())); }
     let result = place(&temp);
     let _ = std::fs::remove_file(&temp);
+    /* (the name itself written to disk too, so a power cut just after it does not take the file back: files.rs `place`) */
+    #[cfg(unix)]
+    if result.is_ok() { if let Ok(d) = std::fs::File::open(&dir) { let _ = d.sync_all(); } }
     result
 }
 
 /// Gives the written file the name `c` in one step that fails if the name is taken (None).
-fn take_name(temp: &Path, c: &Path) -> Option<Result<PathBuf, String>> {
+pub(crate) fn take_name(temp: &Path, c: &Path) -> Option<Result<PathBuf, String>> {
     take_name_by(temp, c, |a, b| std::fs::hard_link(a, b))
 }
 

@@ -427,6 +427,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
     }
     let entries = match std::fs::read_dir(dir) { Ok(x) => x, Err(e) => { out.missed(dir, Some(&e)); return } };
     for e in entries {
+        /* (also inside one folder of very many files: listed as far as it got) */
+        if std::time::Instant::now() > until { out.missed(dir, None); return; }
         /* (a listing that broke off part way: the rest of this folder was not seen) */
         let e = match e { Ok(x) => x, Err(why) => { out.missed(dir, Some(&why)); continue } };
         let name = e.file_name();
@@ -615,6 +617,15 @@ mod tests {
         assert!(out[0].path.contains("Invoices"));
     }
 
+    #[test]
+    fn one_folder_of_very_many_files_is_listed_no_longer_than_the_time_allows() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-flat-{}", crate::runs::new_name()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..3000 { std::fs::write(dir.join(format!("{i}.txt")), b"").unwrap(); }
+        let l = look(&dir, std::time::Instant::now() + std::time::Duration::from_millis(1));
+        assert!(l.files.len() < 3000 && l.missed == [dir.to_string_lossy().to_string()], "{} listed", l.files.len());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn walks_supported_files_and_skips_hidden_ones() {
         let root = std::env::temp_dir().join(format!("pdfbrick-index-test-{}", std::process::id()));

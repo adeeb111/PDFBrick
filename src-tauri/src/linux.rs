@@ -19,12 +19,16 @@ pub fn tool(program: &str) -> Command {
     for (k, v) in std::env::vars_os() {
         let Some(v) = v.to_str() else { continue };
         if !v.contains(&dir) { continue; }
-        let rest: Vec<&str> = v.split(':').filter(|p| !p.is_empty() && !p.starts_with(&dir)).collect();
-        if rest.is_empty() { c.env_remove(k); } else { c.env(k, rest.join(":")); }
+        let rest = without(v, &dir);
+        if rest.is_empty() { c.env_remove(k); } else { c.env(k, rest); }
     }
     for k in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] { c.env_remove(k); }
     c
 }
+
+/// A list of paths without those in `dir`. (By whole folder names: another AppImage's copy, /tmp/.mount_ab12 beside
+/// /tmp/.mount_ab1, stays.)
+fn without(list: &str, dir: &str) -> String { list.split(':').filter(|p| !p.is_empty() && !Path::new(p).starts_with(dir)).collect::<Vec<_>>().join(":") }
 
 /// Opens an address, a file or a folder (a full path) with the program the person has for it. A desktop with none says
 /// so within a moment; one that answers later is not waited for, nor stopped: it can be the browser itself.
@@ -158,8 +162,11 @@ fn made_here(at: &Path) -> bool {
     let plain = std::fs::symlink_metadata(at).is_ok_and(|m| m.is_file());
     let Some(text) = std::fs::read_to_string(at).ok().filter(|_| plain) else { return false };
     let mine = |l: &str| l.strip_prefix("Exec=").and_then(|x| x.strip_suffix(" %F").or(x.strip_suffix(" --tray"))).is_some_and(|p| p.starts_with('"') && p.ends_with('"') || !p.contains(' '));
-    /* (its words and types can be those of another version) */
-    let rest = |t: &str| t.lines().filter(|l| !["Exec=", "TryExec=", "MimeType=", "GenericName", "Comment", "Keywords"].iter().any(|k| l.starts_with(k))).map(String::from).collect::<Vec<_>>();
+    /* (its words and types can be those of another version; the desktop's own settings turn a start at sign-in off by a line
+       in it, and it is PDFBrick's still) */
+    let tray = text.lines().any(|l| l.starts_with("Exec=") && l.ends_with(" --tray"));
+    let turned = |l: &str| tray && ["Hidden=", "X-GNOME-Autostart-enabled="].iter().any(|k| l.starts_with(k));
+    let rest = |t: &str| t.lines().filter(|l| !turned(l) && !["Exec=", "TryExec=", "MimeType=", "GenericName", "Comment", "Keywords"].iter().any(|k| l.starts_with(k))).map(String::from).collect::<Vec<_>>();
     text.lines().any(mine) && rest(&text) == rest(&entry("%F", &[]))
 }
 const THEIRS: &str = "The entry pdfbrick.desktop in your own settings was not made by PDFBrick, so it was left as it is. Change it there, or in the desktop's settings.";
@@ -281,9 +288,10 @@ pub mod keys {
         fn talk(&self) -> zbus::Result<At> { let (_, s): (OwnedValue, At) = self.service()?.call("OpenSession", &("plain", Value::from("")))?; Ok(s) }
         fn get(&self, provider: &str) -> zbus::Result<Option<String>> {
             let (open, locked) = self.found(provider)?;
-            /* (a key can be in more than one wallet: the one in the wallet a new key goes to is the last that was saved) */
-            let to = self.default()?;
-            let there = |i: &&At| to.as_str() != "/" && i.as_str().starts_with(&format!("{}/", to.as_str()));
+            /* (a key can be in more than one wallet: the one in the wallet a new key goes to is the last that was saved. With
+               only one, that wallet is not asked for: a store that cannot say it still gives the key) */
+            let to = if open.len() + locked.len() > 1 { Some(self.default()?) } else { None };
+            let there = |i: &&At| to.as_ref().is_some_and(|to| to.as_str() != "/" && i.as_str().starts_with(&format!("{}/", to.as_str())));
             let item = match (open.iter().find(there).or(locked.iter().find(there)), open.first(), locked.first()) { (Some(i), ..) | (None, Some(i), _) | (None, None, Some(i)) => i, _ => return Ok(None) };
             if locked.contains(item) { self.unlock(item)?; }
             let (_, _, key, _): Secret = self.at(item.as_str(), "org.freedesktop.Secret.Item")?.call("GetSecret", &(self.talk()?,))?;
@@ -309,8 +317,9 @@ pub mod keys {
             let made = match self.asked(&prompt)? { Some(v) => At::try_from(v)?, None => made };
             /* (nobody waits any more, and the person was told the key is kept for this session only: it does not stay) */
             if let Err(late) = self.in_time() { let _ = self.at(made.as_str(), "org.freedesktop.Secret.Item")?.call::<_, _, At>("Delete", &()); return Err(late); }
-            /* (an older key in another wallet goes; one in a locked wallet is not asked for, and is not the one that is read) */
-            for i in self.found(provider)?.0.iter().filter(|i| **i != made) { let _ = self.at(i.as_str(), "org.freedesktop.Secret.Item")?.call::<_, _, At>("Delete", &()); }
+            /* (an older key in another wallet goes; one in a locked wallet is not asked for, and is not the one that is read.
+               The new one is saved by now, whatever the store says to this) */
+            for i in self.found(provider).map(|(open, _)| open).unwrap_or_default().iter().filter(|i| **i != made) { let _ = self.at(i.as_str(), "org.freedesktop.Secret.Item")?.call::<_, _, At>("Delete", &()); }
             Ok(first)
         }
         fn drop(&self, provider: &str) -> zbus::Result<()> {
@@ -455,6 +464,11 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
+    fn only_paths_in_the_unpacked_copy_are_taken_out() {
+        assert_eq!(without("/tmp/.mount_ab1/usr/share:/tmp/.mount_ab12/share::/usr/share", "/tmp/.mount_ab1"), "/tmp/.mount_ab12/share:/usr/share");
+        assert_eq!(without("/tmp/.mount_ab1:/tmp/.mount_ab1/usr/lib", "/tmp/.mount_ab1/"), "");
+    }
+    #[test]
     fn a_relative_path_is_from_where_the_person_was() {
         let a = |s: &[&str]| s.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
         let here = std::env::current_dir().unwrap();
@@ -491,6 +505,15 @@ mod tests {
         /* one of 1.4.0 beta 1, with fewer words and types, is its own too */
         std::fs::write(&at, "[Desktop Entry]\nType=Application\nName=PDFBrick\nExec=/gone/PDFBrick.AppImage --tray\nIcon=pdfbrick\nTerminal=false\nCategories=Office;\n").unwrap();
         autostart_in(&d, false).unwrap(); assert!(!at.exists());
+        /* one the desktop's settings turned off: on again, and taken away */
+        for off in ["Hidden=true\n", "X-GNOME-Autostart-enabled=false\n"] {
+            std::fs::write(&at, entry("--tray", &[]) + off).unwrap();
+            autostart_in(&d, true).unwrap(); assert!(!std::fs::read_to_string(&at).unwrap().contains(off));
+            std::fs::write(&at, entry("--tray", &[]) + off).unwrap();
+            autostart_in(&d, false).unwrap(); assert!(!at.exists());
+        }
+        std::fs::write(&at, entry("%F", &[]) + "Hidden=true\n").unwrap(); assert!(!made_here(&at));
+        std::fs::remove_file(&at).unwrap();
         /* one changed by the person, and a link */
         let theirs = entry("--tray", &[]).replace("Exec=", "Exec=env GDK_SCALE=2 ");
         std::fs::write(&at, &theirs).unwrap();

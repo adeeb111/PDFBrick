@@ -327,14 +327,13 @@ pub fn sweep_at_start() { std::thread::spawn(|| sweep(&std::env::temp_dir())); }
 
 /// Whether a PDF was written to its end. (Office stopped while it writes leaves a part of one, which was given back as the
 /// conversion, and LibreOffice was not asked.)
-fn whole_pdf(p: &Path) -> bool {
-    std::fs::read(p).is_ok_and(|b| b.starts_with(b"%PDF-") && b[b.len().saturating_sub(1024)..].windows(5).any(|w| w == b"%%EOF"))
-}
+fn whole_pdf(p: &Path) -> bool { std::fs::read(p).is_ok_and(|b| whole(&b)) }
+fn whole(b: &[u8]) -> bool { b.starts_with(b"%PDF-") && b[b.len().saturating_sub(1024)..].windows(5).any(|w| w == b"%%EOF") }
 
 /// The PDF a conversion made, only when it was written to its end; otherwise what went wrong. (A LibreOffice that was stopped
 /// or crashed while it wrote left a part of one, which was given back as the whole.)
 fn made(output: &Path, why: String) -> Result<Vec<u8>, String> {
-    if whole_pdf(output) { return std::fs::read(output).map_err(|e| e.to_string()); }
+    if let Some(b) = std::fs::read(output).ok().filter(|b| whole(b)) { return Ok(b); }
     Err(if !why.is_empty() { why } else if output.exists() { "the converter stopped before the PDF was finished".into() } else { "the converter made no PDF".into() })
 }
 
@@ -360,6 +359,8 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
         let input = dir.0.join(format!("input.{ext}"));
         let output = dir.0.join("input.pdf");
         std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
+        /* (a large file is not held in memory for as long as it is converted) */
+        drop(bytes);
         let mut why = String::new();
         if cfg!(windows) { if let Err(e) = ms_office(&input, &output, &ext) { why = e; if !whole_pdf(&output) { let _ = std::fs::remove_file(&output); } } }
         if !output.exists() { if let Err(e) = libreoffice(&input, &dir.0) { if why.is_empty() { why = e } else { why = format!("{why}; {e}") } } }

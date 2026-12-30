@@ -13,12 +13,14 @@ pub static ON: AtomicBool = AtomicBool::new(false);
 pub static QUIT: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 const ID: &str = "pdfbrick-tray";
-/// The tray's words, in the person's language once the page has said them (Linux): Open, Pause, Resume, Quit, and "paused".
+/// The tray's words, in the person's language once the page has said them: Open, Pause, Resume, Quit, and "paused".
 static WORDS: std::sync::Mutex<[String; 5]> = std::sync::Mutex::new([const { String::new() }; 5]);
 fn word(i: usize) -> String {
     let w = WORDS.lock().unwrap_or_else(|e| e.into_inner());
     if w[i].is_empty() { ["Open PDFBrick", "Pause watching", "Resume watching", "Quit PDFBrick", "paused"][i].into() } else { w[i].clone() }
 }
+/// What the icon says when the mouse is on it.
+fn tip() -> String { if PAUSED.load(Ordering::SeqCst) { format!("PDFBrick: {}", word(4)) } else { "PDFBrick".into() } }
 static ITEMS: std::sync::Mutex<Option<[MenuItem<tauri::Wry>; 3]>> = std::sync::Mutex::new(None);
 /// Linux: a tray there shows its menu on a click, also the left one, and no words when the mouse is on it: that watching is
 /// paused is said beside the icon.
@@ -40,7 +42,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "tray-quit", word(3), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &pause, &quit])?;
     *ITEMS.lock().unwrap_or_else(|e| e.into_inner()) = Some([open, pause.clone(), quit]);
-    let mut b = TrayIconBuilder::with_id(ID).tooltip("PDFBrick: watching folders").menu(&menu).show_menu_on_left_click(false)
+    let mut b = TrayIconBuilder::with_id(ID).tooltip(tip()).menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(move |app, e| match e.id().as_ref() {
             "tray-open" => show_main(app),
             "tray-pause" => {
@@ -48,7 +50,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
                 PAUSED.store(now, Ordering::SeqCst);
                 let _ = pause.set_text(word(if now { 2 } else { 1 }));
                 beside(app);
-                if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(if now { "PDFBrick: watching paused" } else { "PDFBrick: watching folders" })); }
+                if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(tip())); }
                 let _ = app.emit_to("main", "tray-pause", now);
             }
             // through the page, as closing the window does: it finishes or stops a run, and asks about unsaved files
@@ -71,6 +73,7 @@ pub fn set_tray(app: AppHandle, on: bool, words: Option<[String; 5]>) -> Result<
             let _ = (open.set_text(word(0)), pause.set_text(word(if PAUSED.load(Ordering::SeqCst) { 2 } else { 1 })), quit.set_text(word(3)));
         }
         beside(&app);
+        if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(tip())); }
     }
     // on only once the icon is there: a hidden window with no icon could not be brought back (so off shows a hidden one)
     if on { build(&app).map_err(|e| e.to_string())?; } else { let _ = app.remove_tray_by_id(ID); PAUSED.store(false, Ordering::SeqCst); if app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) { show_main(&app); } }
@@ -92,6 +95,9 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         if crate::store::packaged() { return crate::store::startup(on); }
+        /* (switched off by the person in Windows itself: the Run key then does nothing, and theirs is the last word) */
+        let approved = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run").and_then(|k| k.get_raw_value("PDFBrick"));
+        if on && approved.is_ok_and(|v| switched_off(&v.bytes)) { return Err("PDFBrick is switched off in Windows Settings > Apps > Startup. Switch it on there.".into()); }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let key = r"Software\Microsoft\Windows\CurrentVersion\Run";
         let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(key).map_err(|e| e.to_string())?;
@@ -103,6 +109,10 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(not(any(windows, target_os = "linux")))]
     { let _ = on; Err("Starting with the computer is set up in the Windows app.".into()) }
 }
+
+/// How Windows keeps its own switch for a program that starts with it: an odd first byte is off, and no entry is on.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn switched_off(kept: &[u8]) -> bool { kept.first().is_some_and(|b| b & 1 == 1) }
 
 /// What the Run key holds: the program, quoted (a path with spaces), started with --tray.
 fn run_value(exe: &std::path::Path) -> String { format!("\"{}\" --tray", exe.display()) }
@@ -126,6 +136,9 @@ pub fn hold_window_mark() {}
 /// Started as `PDFBrick --tray` (by Start with Windows): the window starts hidden, the tray icon shows.
 pub fn started_in_tray(args: &[String]) -> bool { args.iter().any(|a| a == "--tray") }
 
+/// Whether a second launch is only that, with no files: the window that is open then stays as it is, hidden or not.
+pub fn only_signed_in(args: &[String], files: &[String]) -> bool { started_in_tray(args) && files.is_empty() }
+
 pub fn start_hidden(app: &AppHandle) {
     if build(app).is_ok() { ON.store(true, Ordering::SeqCst); } else { show_main(app); }
 }
@@ -146,6 +159,7 @@ mod tests {
         assert_eq!([word(0), word(2)], ["Open PDFBrick", "Resume watching"]);
         *WORDS.lock().unwrap() = ["Ouvrir", "b", "c", "d", ""].map(String::from);
         assert_eq!([word(0), word(4)], ["Ouvrir", "paused"]);
+        assert_eq!(tip(), "PDFBrick");
         *WORDS.lock().unwrap() = Default::default();
     }
     #[test]
@@ -162,10 +176,17 @@ mod tests {
         ON.store(false, Ordering::SeqCst);
     }
     #[test]
+    fn a_start_switched_off_in_windows_is_seen() {
+        assert!(switched_off(&[3, 0, 0, 0]) && !switched_off(&[2, 0, 0, 0]) && !switched_off(&[]));
+    }
+    #[test]
     fn start_with_windows_starts_it_in_the_tray() {
         let a = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert!(started_in_tray(&a(&["PDFBrick.exe", "--tray"])));
         assert!(!started_in_tray(&a(&["PDFBrick.exe", "--trayx", "tray"])));
+        /* a second one leaves the open window alone, unless it brings a file */
+        assert!(only_signed_in(&a(&["PDFBrick.exe", "--tray"]), &[]) && !only_signed_in(&a(&["PDFBrick.exe"]), &[]));
+        assert!(!only_signed_in(&a(&["PDFBrick.exe", "--tray", "a.pdf"]), &a(&["a.pdf"])));
         assert_eq!(run_value(std::path::Path::new(r"C:\Program Files\PDFBrick\PDFBrick.exe")), r#""C:\Program Files\PDFBrick\PDFBrick.exe" --tray"#);
     }
     #[cfg(not(any(windows, target_os = "linux")))]

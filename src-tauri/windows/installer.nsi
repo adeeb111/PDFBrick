@@ -99,6 +99,7 @@ Var PassiveMode    ; /P
 Var UpdateMode     ; /UPDATE
 Var NoShortcutMode ; /NS
 Var PdfbrickCard   ; PDFBrick: 1 when the card shows instead of the wizard
+Var PdfbrickBegun  ; PDFBrick: 1 once the new program is in place, so a setup that stops after it did change this PC
 
 ; Start menu folder picked in the start menu page,
 ; also used by the uninstaller to find the shortcut to delete
@@ -455,6 +456,7 @@ Section Install
   ${Loop}
   Pop $1
   Pop $0
+  StrCpy $PdfbrickBegun 1
 
   !insertmacro PDFBRICK_CARD_STEP 3
   ; Copy resources
@@ -579,6 +581,10 @@ FunctionEnd
 Function .onInstFailed
   ${If} $PdfbrickCard = 1
     !insertmacro PDFBRICK_CARD_HIDE
+    ${If} $PdfbrickBegun = 1
+      MessageBox MB_ICONEXCLAMATION|MB_OK "PDFBrick was installed only in part. Your own files and settings were not changed.$\n$\nCheck that the disk is not full, close PDFBrick if it is open, then run the setup again to finish." /SD IDOK
+      Return
+    ${EndIf}
     MessageBox MB_ICONEXCLAMATION|MB_OK "PDFBrick could not be installed, and nothing on this PC was changed by it.$\n$\nClose PDFBrick if it is open, then run the setup again." /SD IDOK
   ${EndIf}
 FunctionEnd

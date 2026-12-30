@@ -1,10 +1,12 @@
 //! Files that come from a phone ("From my phone", src/pair): written to Downloads ▸ From my phone a part at a time, so a
 //! long video never has to fit in memory. The page gives a name and the bytes; where they go is decided here, nothing
-//! that is there is written over, and on Windows each file is marked as one that came from somewhere else, so it asks
-//! before it runs a program among them. (Linux has no such mark that its desktops act on; a file written here is never
+//! that is there is written over, and on Windows each file is marked, before it has its name, as one that came from
+//! somewhere else, so it asks before it runs a program among them (a drive that cannot hold the mark, FAT or exFAT, keeps
+//! none, as with a file from a browser). (Linux has no such mark that its desktops act on; a file written here is never
 //! one that may be run.)
 
 use crate::files::{body_bytes, grant, off_thread, percent_decode, safe_name};
+use crate::limits::Slot;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -18,7 +20,9 @@ const PART: &str = "pdfbrick-part";
 const LARGEST: u64 = 100 << 30;
 const AT_ONCE: usize = 4;
 
-struct Incoming { file: std::fs::File, part: PathBuf, name: String, size: u64, had: u64 }
+struct Incoming { file: std::fs::File, part: PathBuf, name: String, size: u64, had: u64, _slot: Slot }
+/// (one that is being written to at this moment is out of NOW, and counted here all the same)
+static ARRIVING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static NOW: Mutex<Option<HashMap<u64, Incoming>>> = Mutex::new(None);
 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 fn with<R>(f: impl FnOnce(&mut HashMap<u64, Incoming>) -> R) -> R { f(NOW.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new)) }
@@ -46,7 +50,7 @@ fn sweep(dir: &Path) {
 }
 fn begin(dir: &Path, name: &str, size: u64) -> Result<u64, String> {
     if size > LARGEST { return Err("The file is too large.".into()); }
-    if with(|m| m.len()) >= AT_ONCE { return Err("Too many files are arriving at once.".into()); }
+    let slot = Slot::take(&ARRIVING, AT_ONCE).ok_or("Too many files are arriving at once.")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("The folder in Downloads could not be made: {e}"))?;
     sweep(dir);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -54,7 +58,7 @@ fn begin(dir: &Path, name: &str, size: u64) -> Result<u64, String> {
     let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(|e| format!("Downloads could not be written to: {e}"))?;
     /* (the room is taken now: a full disk says so before the phone has sent anything) */
     if let Err(e) = file.set_len(size) { drop(file); let _ = std::fs::remove_file(&part); return Err(format!("There is no room for this file: {e}")); }
-    with(|m| m.insert(id, Incoming { file, part, name: clean(name), size, had: 0 }));
+    with(|m| m.insert(id, Incoming { file, part, name: clean(name), size, had: 0, _slot: slot }));
     Ok(id)
 }
 /// Takes the file out while it is written, so one slow disk call never holds the others.
@@ -71,20 +75,18 @@ fn finish(id: u64) -> Result<PathBuf, String> {
     let gone = |e: String| { let _ = std::fs::remove_file(&f.part); e };
     if f.had != f.size { return Err(gone("The file did not arrive whole.".into())); }
     let kept = f.file.sync_all(); drop(f.file); kept.map_err(|e| gone(format!("The file could not be written: {e}")))?;
+    #[cfg(windows)]
+    { let mut s = f.part.as_os_str().to_owned(); s.push(":Zone.Identifier"); let _ = std::fs::write(PathBuf::from(s), b"[ZoneTransfer]\r\nZoneId=3\r\n"); }
     let dir = f.part.parent().ok_or("No folder.")?;
     let (stem, ext) = match f.name.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (f.name.clone(), String::new()) };
     for k in 1..10_000 {
         let to = dir.join(if k == 1 { f.name.clone() } else { format!("{stem} ({k}){ext}") });
-        /* (the name is taken first, so nothing there is written over; the file then takes its place) */
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&to) {
-            Ok(_) => {
-                if let Err(e) = std::fs::rename(&f.part, &to) { let _ = std::fs::remove_file(&to); return Err(gone(format!("The file could not be given its name: {e}"))); }
-                #[cfg(windows)]
-                { let mut s = to.as_os_str().to_owned(); s.push(":Zone.Identifier"); let _ = std::fs::write(PathBuf::from(s), b"[ZoneTransfer]\r\nZoneId=3\r\n"); }
-                return Ok(to);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || to.exists() => {}
-            Err(e) => return Err(gone(format!("The file could not be given its name: {e}"))),
+        /* (the whole file gets the name in one step that fails when it is taken: nothing there is written over, and no
+           empty file ever stands under it) */
+        match crate::cli::take_name(&f.part, &to) {
+            Some(Ok(_)) => { let _ = std::fs::remove_file(&f.part); return Ok(to); }
+            None => {}
+            Some(Err(e)) => return Err(gone(format!("The file could not be given its name: {e}"))),
         }
     }
     Err(gone("No free name in the folder.".into()))
@@ -126,12 +128,17 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("clip.mov")).unwrap(), b"0123456789");
         assert_eq!(send("empty", b"").file_name().unwrap(), "empty");
         assert_eq!(names(), ["clip (2).mov", "clip.mov", "empty"]);
+        /* the mark is there once the file has its name (where the drive keeps one) */
+        #[cfg(windows)]
+        assert!(std::fs::read_to_string(format!("{}:Zone.Identifier", dir.join("clip (2).mov").display())).unwrap().contains("ZoneId=3"));
         /* cut short, too long, given up: nothing is left behind */
         let id = begin(&dir, "a.bin", 10).unwrap(); write(id, b"123").unwrap(); assert!(finish(id).is_err());
         let id = begin(&dir, "a.bin", 2).unwrap(); assert!(write(id, b"123").is_err()); assert!(write(id, b"1").is_err());
         let id = begin(&dir, "a.bin", 2).unwrap(); drop_it(id); assert!(finish(id).is_err());
         assert!(begin(&dir, "a.bin", LARGEST + 1).is_err());
         let ids: Vec<u64> = (0..AT_ONCE).map(|_| begin(&dir, "a.bin", 1).unwrap()).collect(); assert!(begin(&dir, "a.bin", 1).is_err()); ids.into_iter().for_each(drop_it);
+        /* many asked for at the same moment: no more than that */
+        let ids: Vec<u64> = std::thread::scope(|s| (0..16).map(|_| s.spawn(|| begin(&dir, "a.bin", 1))).collect::<Vec<_>>().into_iter().filter_map(|t| t.join().unwrap().ok()).collect()); assert_eq!(ids.len(), AT_ONCE); ids.into_iter().for_each(drop_it);
         assert_eq!(names().len(), 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }

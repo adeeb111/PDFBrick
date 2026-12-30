@@ -79,14 +79,13 @@ fn main() {
         // window that is already open, then exits. A command-line run stays on its own.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             // a second launch from a console names files from its own folder, not this one's: made full paths here
-            /* (sign-in starts it with --tray: the one that is open stays as it is) */
-            let quiet = cfg!(target_os = "linux") && tray::started_in_tray(&argv);
-            let files: Vec<String> = files::file_args(argv.into_iter().skip(1))
+            let files: Vec<String> = files::file_args(argv.iter().skip(1).cloned())
                 .into_iter()
                 .map(|a| if a.starts_with("--") || std::path::Path::new(&a).is_absolute() { a } else { std::path::Path::new(&cwd).join(&a).to_string_lossy().into_owned() })
                 .collect();
             files::grant_args(app, &files);
-            if quiet && files.is_empty() { return; }
+            /* (sign-in starts it with --tray: the one that is open stays as it is) */
+            if tray::only_signed_in(&argv, &files) { return; }
             if !files.is_empty() {
                 // kept until the page listens, if it does not yet (a second launch during start-up)
                 files::hand_over(app, files);

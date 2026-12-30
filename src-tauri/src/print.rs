@@ -154,16 +154,18 @@ fn job_id(process: u32) -> String {
     format!("job-{process}-{nanos}-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
-/// Print files left by a run that was stopped mid-print (closed, crashed, the PC turned off). Only job-*.pdf files over
-/// an hour old: a job is handed over or given up well within that (the longest wait is ten minutes).
+/// Print files left by a run that was stopped mid-print (closed, crashed, the PC turned off). Only job-*.pdf files, and
+/// the job-*.home folders `lp` is given on Linux, over an hour old: a job is handed over or given up well within that (the longest wait is ten minutes).
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn sweep(dir: &std::path::Path) {
     let Ok(list) = std::fs::read_dir(dir) else { return };
     for e in list.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !name.starts_with("job-") || !name.ends_with(".pdf") { continue; }
-        let old = e.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
-        if old { let _ = std::fs::remove_file(e.path()); }
+        let home = name.ends_with(".home");
+        if !name.starts_with("job-") || !(home || name.ends_with(".pdf")) { continue; }
+        let old = e.metadata().ok().filter(|m| if home { m.is_dir() } else { m.is_file() }).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
+        /* (what a link in it names stays: only the link goes) */
+        if old { let _ = if home { std::fs::remove_dir_all(e.path()) } else { std::fs::remove_file(e.path()) }; }
     }
 }
 
@@ -202,6 +204,16 @@ mod tests {
         assert!(!dir.join("job-1-1-0.pdf").exists(), "one left by a stopped run goes");
         assert!(dir.join("job-1-2-0.pdf").exists(), "a job that may still be printing stays");
         assert!(dir.join("notes.txt").exists());
+        /* (a folder's age cannot be set everywhere: a fresh one stays, and on Linux an old one goes) */
+        std::fs::create_dir_all(dir.join("job-1-1-0.home").join(".cups")).unwrap();
+        sweep(&dir);
+        assert!(dir.join("job-1-1-0.home").exists(), "one lp may still use stays");
+        #[cfg(target_os = "linux")]
+        {
+            std::fs::File::open(dir.join("job-1-1-0.home")).unwrap().set_modified(two_hours_ago).unwrap();
+            sweep(&dir);
+            assert!(!dir.join("job-1-1-0.home").exists() && dir.join("notes.txt").exists());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
