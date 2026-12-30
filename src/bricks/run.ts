@@ -11,6 +11,9 @@ import { plainWhy } from '../workflow/steps';
 import { t } from '../i18n/i18n';
 import { StopRun, type BrickStep, type Flow, type Item, type ModuleSource } from './types';
 
+/** Signing comes last: anything that changes the file after it would break the signature. */
+export const signedTooSoon = (steps: BrickStep[]) => { const i = steps.findIndex(s => s.brick === 'sign-cert'); return i >= 0 && i < steps.length - 1 ? t('Sign with certificate must be the last step: a step after it would break the signature') : undefined; };
+
 export interface Review { files: string[]; why: string }
 export interface RunResult {
   /** Items a brick made or changed: these are written out. */
@@ -63,6 +66,7 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
     return { outputs, untouched, held: untouched.filter(i => steps.some(s => s.first && could(s, i))), review, notes: [...notes, ...new Set(outputs.flatMap(o => o.losses))], stopped: stop?.message, byYou: stop?.byYou, trace, ms };
   };
   try {
+    const soon = signedTooSoon(steps); if (soon) throw new StopRun(soon, 0);
     // limits first: a file too large, with too many pages or pixels, or unpacking too big goes to Review, named
     /* (by name, unless a step is to take them as they were put in) */
     for (const it of steps.some(s => s.params.order === 'as-is') ? input : [...input].sort(byName)) {

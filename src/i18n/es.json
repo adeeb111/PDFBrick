@@ -11909,5 +11909,41 @@
     "one": "{n} archivo recibido",
     "many": "{n} archivos recibidos",
     "other": "{n} archivos recibidos"
-  }
+  },
+  "A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.": "Un bloque que firma no se puede plegar ni guardar como archivo: tu certificado nunca se guarda. Ejecuta el flujo de trabajo aquí.",
+  "Certificates of the people who may open it": "Certificados de las personas que pueden abrirlo",
+  "Choose your certificate file.": "Elige tu archivo de certificado.",
+  "Give {who} access to “{title}”?": "¿Dar a {who} acceso a «{title}»?",
+  "Go on when a page could not be read (a scan)": "Seguir cuando una página no se pudo leer (un escaneo)",
+  "Lock for certificates: choose them first": "Bloquear para certificados: elígelos primero",
+  "Lock for {n} certificate|Lock for {n} certificates": {
+    "one": "Bloquear para {n} certificado",
+    "many": "Bloquear para {n} certificados",
+    "other": "Bloquear para {n} certificados"
+  },
+  "Not run: the Sign with certificate step needs your certificate.": "No se ejecutó: el paso Firmar con certificado necesita tu certificado.",
+  "Redact: say what to take out first": "Censurar: indica primero qué quitar",
+  "Sign in first: in the PDFBrick window, open the Terminal and type: rights in {server}": "Inicia sesión primero: en la ventana de PDFBrick, abre el Terminal y escribe: rights in {server}",
+  "Sign with certificate must be the last step: a step after it would break the signature": "Firmar con certificado debe ser el último paso: un paso posterior rompería la firma",
+  "Sign with your certificate": "Firmar con tu certificado",
+  "Take out details for good": "Quitar datos para siempre",
+  "Take out {n} text for good|Take out {n} texts for good": {
+    "one": "Quitar {n} texto para siempre",
+    "many": "Quitar {n} textos para siempre",
+    "other": "Quitar {n} textos para siempre"
+  },
+  "The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.": "El certificado y su contraseña se conservan solo hasta que PDFBrick se cierra; nunca se guardan con el flujo de trabajo.",
+  "The certificate was not kept: {why}.": "El certificado no se conservó: {why}.",
+  "The words are saved with the workflow. A file that cannot be redacted in full is not done.": "Las palabras se guardan con el flujo de trabajo. Un archivo que no se puede censurar por completo no se hace.",
+  "Words to remove, one on each line": "Palabras que quitar, una por línea",
+  "Your certificate file (.p12 or .pfx)": "Tu archivo de certificado (.p12 o .pfx)",
+  "a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step": "una página no se pudo leer como texto, así que las palabras pueden estar ahí sin verse: añade el paso de OCR antes, o permítelo en los ajustes de este paso",
+  "choose the certificates in the settings of this step first": "elige primero los certificados en los ajustes de este paso",
+  "say what to take out in the settings of this step first": "indica primero qué quitar en los ajustes de este paso",
+  "the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it": "el paso Firmar con certificado necesita tu certificado: ejecuta este flujo de trabajo a mano una vez desde que se inició PDFBrick y elígelo",
+  "the certificate for {who} is valid {from} to {to}, not today": "el certificado de {who} es válido del {from} al {to}, no hoy",
+  "{name}: your certificate": "{name}: tu certificado",
+  "{n} chosen": "{n} elegidos",
+  "{where} ({brick}) cannot run from a flow file: your certificate is never saved": "{where} ({brick}) no puede ejecutarse desde un archivo: tu certificado nunca se guarda",
+  "{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio": "{where} ({step}) no puede ejecutarse desde un archivo: tu certificado nunca se guarda. Ejecuta este flujo de trabajo en Workflow Studio"
 }

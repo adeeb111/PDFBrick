@@ -1,6 +1,6 @@
 // The bricks a flow can stack. Workflow Studio's PDF steps are bricks as they are (per file, PDFs only); bricks that
 // read and build other kinds of file are added beside them (builders.ts).
-import { STEPS, type StepDef } from '../workflow/steps';
+import { SECRET, STEPS, type StepDef } from '../workflow/steps';
 import type { Field } from '../app/form';
 import type { Renderer } from '../engine/pdfium';
 import { t } from '../i18n/i18n';
@@ -35,6 +35,8 @@ export interface Brick {
   run(items: Item[], p: Params, c: BrickCtx): Promise<Item[]>;
   /** Its settings cannot come from a file (a password): a flow file using it is refused. */
   sessionOnly?: boolean;
+  /** A person chooses files in its settings: a model that writes flows is not offered it. */
+  byHand?: boolean;
   /** What comes out, for the dry run: the same kinds (default) or one kind. */
   gives?: (p: Params) => Kind;
 }
@@ -50,7 +52,7 @@ export const bricks = () => [...byId.values()];
 /** A PDF step as a brick: each PDF in, the same PDF changed out, its sources and losses kept. */
 function fromStep(s: StepDef): Brick {
   return {
-    id: s.id, label: s.label, takes: ['pdf'], mode: 'each', defaults: s.defaults, fields: s.fields, sessionOnly: s.id === 'protect',
+    id: s.id, label: s.label, takes: ['pdf'], mode: 'each', defaults: s.defaults, fields: s.fields, sessionOnly: SECRET.has(s.id), byHand: s.id === 'cert-lock',
     async run(items, p, c) {
       const out: Item[] = [];
       for (const it of items) {
@@ -73,7 +75,7 @@ export function checkParams(b: Brick, raw: unknown, where: string, loose = false
     const known = Object.hasOwn(b.defaults, k) || b.fields(b.defaults).some(fd => 'id' in fd && fd.id === k && fd.id !== 'pw');
     if (!known && loose) continue;
     if (!known) throw new Error(t('{where}: "{setting}" is not a setting of {brick}', { where, setting: k.slice(0, 40), brick: t(b.label) }));
-    if (typeof v === 'string' ? v.length <= 2000 : typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean') p[k] = v as string | number | boolean;
+    if (typeof v === 'string' ? v.length <= (k === 'certs' ? 400_000 : 2000) : typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean') p[k] = v as string | number | boolean;
     else throw new Error(t('{where}: {setting} has a value {brick} cannot use', { where, setting: k, brick: t(b.label) }));
   }
   for (const fd of b.fields(p)) {

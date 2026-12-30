@@ -2,16 +2,17 @@
 import { PDFDocument, degrees } from 'pdf-lib';
 import { langFields, langOf, langName } from '../tools/optimize/ocr-langs';
 import type { Renderer } from '../engine/pdfium';
-import type { Field } from '../app/form';
+import { fromText, type Field } from '../app/form';
 import { compress, levels } from '../tools/optimize/compress';
-import { turns, watermarkPlaces, blankPlaces, bookletPapers, paperSizes } from '../tools/choices';
+import { turns, watermarkPlaces, signPlaces, blankPlaces, bookletPapers, paperSizes } from '../tools/choices';
 import { secureClean, CLEAN_DEFAULTS } from '../secure/clean';
 import { makePdfa } from '../tools/convert/pdfa';
 import { applyWatermark } from '../tools/edit/watermark';
 import { applyPageNumbers, positions } from '../tools/edit/page-numbers';
 import { recognise, poorly, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
-import { t, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
+import { PATTERNS } from '../secure/patterns';
 import { visibleBox } from '../core/page-size';
 
 export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string; /** asked between pages: throws when the run was stopped */ check?(): void }
@@ -27,6 +28,29 @@ export const sessionPasswords = new Map<string, string>();
 export const pwFields = (flowId: string): Field[] => sessionPasswords.get(flowId)
   ? [{ k: 'note', text: 'A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.' }, { k: 'check', id: '_forget', label: 'Forget that password', value: false }]
   : [];
+/** The certificate a Sign with certificate step signs with. As a password it is kept only in memory until PDFBrick closes. */
+export interface Signer { name: string; p12: Uint8Array; pass: string }
+export const sessionSigners = new Map<string, Signer>();
+export const signFields = (flowId: string, file = ''): Field[] => [
+  { k: 'files', id: '_p12', label: 'Your certificate file (.p12 or .pfx)', value: file, accept: '.p12,.pfx,application/x-pkcs12', shown: file ? t('{n} chosen', { n: 1 }) : sessionSigners.get(flowId)?.name ?? '' },
+  { k: 'text', id: '_pass', label: 'Certificate password', value: '', password: true },
+  { k: 'note', text: 'The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.' },
+];
+/** Keeps the certificate just chosen, when its password opens it. Throws in plain words when not. */
+export async function takeSigner(flowId: string, v: Record<string, unknown>) {
+  const file = typeof v._p12 === 'string' ? fromText(v._p12)[0] : undefined, had = sessionSigners.get(flowId), p12 = file ?? (v._pass ? had?.p12 : undefined);
+  if (!p12) return;
+  const who = (await import('../secure/certs')).readIdentity(p12, String(v._pass ?? ''));
+  sessionSigners.set(flowId, { name: who.info.subject, p12, pass: String(v._pass ?? '') });
+}
+/** What a workflow still needs from the person since PDFBrick started, or null. */
+export function lacking(f: Workflow): string | null {
+  if (f.steps.some(s => s.step === 'protect') && !sessionPasswords.get(f.id)) return t('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it');
+  if (f.steps.some(s => s.step === 'sign-cert') && !sessionSigners.get(f.id)) return t('the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it');
+  return null;
+}
+/** Steps whose secret is never saved, so they cannot run from a file. */
+export const SECRET = new Set(['protect', 'sign-cert']);
 /** A new password replaces the one typed before; Forget, with the box empty, drops it. */
 export function takePw(flowId: string, v: Record<string, unknown>) {
   if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(flowId, v.pw);
@@ -72,6 +96,9 @@ async function searchable(b: Uint8Array, p: Params, c: StepCtx): Promise<Uint8Ar
   return addTextLayer(b, found);
 }
 
+let redacting = 0;
+const linesOf = (v: unknown) => [...new Set(String(v ?? '').split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
+
 export const STEPS: StepDef[] = [
   { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => t('Read text ({lang})', { lang: langName(langOf(p)) }),
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
@@ -108,6 +135,39 @@ export const STEPS: StepDef[] = [
       /* opening with the owner password lifts every limit, so with a limit it is a random one nobody knows, as in the tool */
       const owner = p.print && p.copy && edit ? String(p.pw) : [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
       return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), owner, flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
+    } },
+  /* (certificates are public: they are saved with the workflow, and in a workflow file) */
+  { id: 'cert-lock', label: 'Lock for certificates', defaults: { certs: '', print: true, copy: true, edit: false }, summary: p => { const n = String(p.certs || '').split(' ').filter(Boolean).length; return n ? tn(n, 'Lock for {n} certificate', 'Lock for {n} certificates') : t('Lock for certificates: choose them first'); },
+    fields: p => { const n = String(p.certs || '').split(' ').filter(Boolean).length; return [{ k: 'files', id: 'certs', label: 'Certificates of the people who may open it', value: String(p.certs || ''), accept: '.cer,.crt,.pem,.der,.p7b,.p7c', many: true, shown: n ? t('{n} chosen', { n }) : '' }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'check', id: 'edit', label: 'Allow changes (editing, comments, forms, pages)', value: !!p.edit }, { k: 'note', text: 'Only these people can open the copy, each with their own certificate. Choose your own certificate too if you want to open it.' }]; },
+    run: async (b, p) => {
+      let certs: Uint8Array[] = []; try { certs = fromText(String(p.certs || '')); } catch { /* not what this step saved: none */ }
+      if (!certs.length) throw new Error(t('choose the certificates in the settings of this step first'));
+      const { lockForCertificates, recipientOf } = await import('../secure/cert-lock');
+      certs.forEach(c => recipientOf(c));
+      const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0) | (p.edit ? P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument : 0);
+      return lockForCertificates(b, certs, p.print && p.copy && p.edit ? -1 : flags);
+    } },
+  { id: 'sign-cert', label: 'Sign with certificate', defaults: { reason: '', location: '', show: 'bottom-right' }, summary: () => t('Sign with your certificate'),
+    fields: p => [{ k: 'text', id: 'reason', label: 'Reason (optional)', value: String(p.reason) }, { k: 'text', id: 'location', label: 'Place (optional)', value: String(p.location) }, { k: 'select', id: 'show', label: 'Show it on the page', value: String(p.show), options: signPlaces() }],
+    run: async (b, p, c) => {
+      const s = c.flowId ? sessionSigners.get(c.flowId) : undefined;
+      if (!s) throw new Error(t('the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it'));
+      const [{ readIdentity }, { signPdf }] = await Promise.all([import('../secure/certs'), import('../secure/sign-pdf')]), who = readIdentity(s.p12, s.pass), now = new Date(), day = (d: Date) => d.toLocaleDateString(currentLang());
+      if (now < who.info.notBefore || now > who.info.notAfter) throw new Error(t('the certificate for {who} is valid {from} to {to}, not today', { who: who.info.subject, from: day(who.info.notBefore), to: day(who.info.notAfter) }));
+      return signPdf(b, who, { reason: String(p.reason).trim(), location: String(p.location).trim(), visible: p.show as 'none', when: now });
+    } },
+  { id: 'redact', label: 'Redact', defaults: { words: '', pattern: '', strongest: false, attachments: false, unread: false }, summary: p => { const n = linesOf(p.words).length; return n ? tn(n, 'Take out {n} text for good', 'Take out {n} texts for good') : p.pattern ? t('Take out details for good') : t('Redact: say what to take out first'); },
+    fields: p => [{ k: 'area', id: 'words', label: 'Words to remove, one on each line', value: String(p.words), rows: 4, raw: false }, { k: 'select', id: 'pattern', label: 'What to find', value: String(p.pattern), options: PATTERNS.map(([k, l]) => [k, l]) }, { k: 'check', id: 'strongest', label: 'Strongest (marked pages become pictures)', value: !!p.strongest }, { k: 'check', id: 'attachments', label: 'Remove attached files too', value: !!p.attachments }, { k: 'check', id: 'unread', label: 'Go on when a page could not be read (a scan)', value: !!p.unread }, { k: 'note', text: 'The words are saved with the workflow. A file that cannot be redacted in full is not done.' }],
+    run: async (b, p, c) => {
+      const words = linesOf(p.words), pat = String(p.pattern);
+      if (!words.length && !pat) throw new Error(t('say what to take out in the settings of this step first'));
+      const { redactWords } = await import('../tools/protect/redact-run'), pageCount = (await PDFDocument.load(b, { updateMetadata: false })).getPageCount();
+      const key = `redact-step-${++redacting}`;
+      const r = await redactWords(c.renderer, key, { id: 1, bytes: b, pageCount }, words, pat, { strongest: !!p.strongest, attachments: !!p.attachments }, async () => !!p.unread);
+      if (!r) throw new Error(t('a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step'));
+      if (r.out) { r.notes.forEach(([x]) => c.log(t('{name}: {why}', { name: c.name, why: x }))); return r.out; }
+      if (r.nothing) { c.log(t('{name}: {why}', { name: c.name, why: r.why! })); return b; }
+      throw new Error(r.why);
     } },
   // ---- more of the toolbox, each with its settings kept in the workflow
   { id: 'stamp', label: 'Stamp', defaults: { word: 'Approved', spot: 'tr', sub: '', all: false }, summary: p => (p.all ? t('Stamp “{word}” on every page', { word: String(p.word) }) : t('Stamp “{word}” on the first page', { word: String(p.word) })),

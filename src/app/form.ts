@@ -18,6 +18,9 @@ export type Field =
   | { k: 'range'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
   | { k: 'pages'; id: string; label: string; value: string; total: number }
   | { k: 'area'; id: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean; raw?: boolean }
+  /* files chosen here: the value is what is in them (base64, one after another with a space); shown: what is said while
+     nothing new is chosen */
+  | { k: 'files'; id: string; label: string; value: string; accept: string; many?: boolean; shown?: string }
   | { k: 'note'; text: string };
 
 export type FormValues = Record<string, string | number | boolean>;
@@ -59,6 +62,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? (f.unit ? 'any' : 1)}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
         : f.k === 'area' ? `<textarea id="${id}" name="${f.id}"${raw ? ' dir="auto"' : ''} rows="${f.rows ?? 8}" placeholder="${esc(t(f.placeholder ?? ''))}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
+        : f.k === 'files' ? `<span class="ffiles"><button type="button" class="secondary press" id="${id}" data-files="${f.id}">${esc(t(f.many ? 'Choose files' : 'Choose a file'))}</button><span dir="auto" aria-live="polite">${esc(f.shown ?? '')}</span><input type="hidden" name="${f.id}" value="${esc(f.value)}"></span>`
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
         : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="${esc(t('All pages, or e.g. 1-3, 5, 8-'))}" data-total="${f.total}">`
         : `<input id="${id}" name="${f.id}"${raw ? ' dir="auto"' : ''} type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
@@ -115,6 +119,15 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       if (U) for (const f of fields) if ((f.k === 'select' || f.k === 'range') && !('raw' in f && f.raw)) U.chose(tool, f.id, String(out[f.id]));
       done(out);
     });
+    wrap.addEventListener('click', e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-files]'), f = b && fields.find(x => 'id' in x && x.id === b.dataset.files);
+      if (!b || f?.k !== 'files') return;
+      void import('./dom').then(d => d.pickWith(f.accept, !!f.many)).then(got => {
+        if (!got.length) return;
+        (form.elements.namedItem(f.id) as HTMLInputElement).value = got.map(x => toText(x.bytes)).join(' ');
+        b.nextElementSibling!.textContent = got.map(x => x.name).join(', ');
+      });
+    });
     /* "Use the default": the tool's own choice back, in one click */
     wrap.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-default]');
@@ -130,6 +143,10 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
   });
 }
+
+/** The value of a files field: each file as base64. */
+export const toText = (b: Uint8Array): string => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+export const fromText = (v: string): Uint8Array[] => v.split(/\s+/).filter(Boolean).map(x => Uint8Array.from(atob(x), c => c.charCodeAt(0)));
 
 /** "1-3, 5, 8-" → [0,1,2,4,7,…]; empty = all pages. 1-based in, 0-based out. */
 export function parsePages(s: string, total: number, inOrder = false): number[] {

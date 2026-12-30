@@ -36,6 +36,8 @@ export interface ToolContext {
   step?(share: number, text?: string): void;
   /** Run from the command line (no window): hints name settings as flags. */
   unattended?: boolean;
+  /** Started only to learn its settings: a tool that needs files first goes on to its form without them. */
+  describing?: boolean;
   /** Asks for a tool's options; null when cancelled. */
   form(title: string, fields: Field[], ok?: string, intro?: string): Promise<FormValues | null>;
   /** Any files (images, Office documents…). */

@@ -221,7 +221,7 @@ export async function runCli(job: CliJob) {
         const withs = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
         const settings = (await U.settingsOf(def.id, id, asFile ? [f, ...withs] : withs)).flatMap(x => U.schemaOf(x, !job.inputs.length));
         const fields = def.id === 'form-data' && f && job.inputs.length && !await refusedOf(raw ?? f.bytes, ...reads) ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
-        say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
+        say(JSON.stringify({ tool: def.id, settings, ...(U.NEEDS_WITH[def.id] ? { with: U.NEEDS_WITH[def.id] } : {}), ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
         if (U.INTERACTIVE.has(def.id)) say('  a window to work in, in the app; it does not run from the command line');
@@ -235,6 +235,7 @@ export async function runCli(job: CliJob) {
           }
           try {
             const forms = await U.settingsOf(def.id, id, await Promise.all(job.withs.map((n, i) => read('with', i, n))));
+            if (U.NEEDS_WITH[def.id]) say(`needs:\n  --with FILE\n      ${U.NEEDS_WITH[def.id]}`);
             say(forms.length ? `settings:\n${forms.flatMap(U.describe).join('\n')}` : '  no settings: it runs as it is');
           } catch (e) { warn(text(e)); fail(); }
         }

@@ -3,7 +3,7 @@
 import { controller, renderer, state, refresh } from '../app/state';
 import { toast, download, readFiles, openPicker } from '../app/dom';
 import { askForm } from '../app/form';
-import { sessionPasswords, type Workflow } from './steps';
+import { sessionPasswords, sessionSigners, signFields, takeSigner, type Workflow } from './steps';
 import { runFlow } from '../bricks/run';
 import { checkFile, dryRun, type DryRun } from '../bricks/dryrun';
 import { appProbe } from '../bricks/probe';
@@ -35,7 +35,25 @@ export function pick(accept = ''): Promise<Input[]> {
 export const openInputs = (): Input[] => controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes, doc: d.id }));
 const asItems = (inputs: Input[], id: string) => itemsFrom(inputs.map(x => ({ name: x.name, size: x.bytes.length, read: async () => x.bytes, head: x.bytes.subarray(0, 8) })), id);
 
-/** Run by hand: an Add password step with no password yet this session asks for it now (kept in memory only). */
+/** Run by hand: what a step needs and is never saved (a password, a certificate) is asked for now when it was not given
+ *  since PDFBrick started. True when nothing is missing. */
+async function ready(f: Workflow, s: Pick<Screen, 'log'>): Promise<boolean> {
+  if (!await password(f)) { s.log(t('Not run: the Add password step needs a password.')); return false; }
+  if (!await signer(f)) { s.log(t('Not run: the Sign with certificate step needs your certificate.')); return false; }
+  return true;
+}
+async function signer(f: Workflow): Promise<boolean> {
+  if (!f.steps.some(s => s.step === 'sign-cert') || sessionSigners.get(f.id)) return true;
+  /* (the file chosen stays chosen when only the password was wrong) */
+  for (let said = '', file = ''; ;) {
+    const v = await askForm(t('{name}: your certificate', { name: f.name }), signFields(f.id, file), t('Run'), said);
+    if (!v) return false;
+    file = String(v._p12 ?? '');
+    try { await takeSigner(f.id, v); } catch (e) { said = `${(e as Error).message}.`; continue; }
+    if (sessionSigners.get(f.id)) return true;
+    said = t('Choose your certificate file.');
+  }
+}
 async function password(f: Workflow): Promise<boolean> {
   if (!f.steps.some(s => s.step === 'protect') || sessionPasswords.get(f.id)) return true;
   const v = await askForm(t('{name}: password', { name: f.name }), [{ k: 'text', id: 'pw', label: t('Password to open the results'), value: '', password: true }, { k: 'note', text: t('Kept only until PDFBrick closes; never saved with the workflow.') }], t('Run'));
@@ -45,7 +63,7 @@ async function password(f: Workflow): Promise<boolean> {
 
 /** Runs the workflow on the files. Returns the ones not done (for Run them again), or null when it did not start. */
 export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRes: boolean, last: Checked | null): Promise<Again | null> {
-  if (!await password(f)) { s.log(t('Not run: the Add password step needs a password.')); return null; }
+  if (!await ready(f, s)) return null;
   const started = Date.now(), run = `by-hand-${started.toString(36)}`, flow = studioFlow(f);
   // a file open here is run as it is now
   inputs = inputs.map(x => (x.doc && controller.list().some(d => d.id === x.doc) ? { ...x, bytes: controller.current(x.doc).bytes } : x));
@@ -128,7 +146,7 @@ export async function runOnFolder(f: Workflow, s: Screen, last: Checked | null, 
   // (results going into another watched folder run on from there; only a way back into this one is refused)
   const loop = outDir && W.loopProblem({ flowId: '', inDir, outDir }, W.watches());
   if (loop) toast(loop, 'bad');
-  if (!outDir || loop || !await password(f)) { await W.release(...[inDir, outDir].filter(x => !!x) as string[]); return null; }
+  if (!outDir || loop || !await ready(f, s)) { await W.release(...[inDir, outDir].filter(x => !!x) as string[]); return null; }
   const [{ runFolder, retryReview }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]), d = appDisk(), flow = studioFlow(f);
   let seq = 0;
   s.log(t('— {name}: {folder} —', { name: f.name, folder: W.shown(inDir) }));

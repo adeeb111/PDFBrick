@@ -107,7 +107,29 @@ export async function signIn(server: string, asks: Asks, why = ''): Promise<bool
     catch (e) { if (e instanceof RightsError && ['wrong-password', 'wait', 'busy', 'unreachable'].includes(e.code)) said = e.message; else throw e; }
   }
 }
-export async function signOut(server: string) { if (sessions.has(server)) await call(server, 'POST', 'logout').catch(() => undefined); sessions.delete(server); setOut(server, true); }
+export async function signOut(server: string) { if (sessions.has(server)) await call(server, 'POST', 'logout').catch(() => undefined); sessions.delete(server); setOut(server, true); await unlend(server); }
+
+/** The sign-in a person lets the command line and AI apps use (Terminal: rights in ADDRESS), kept in the password store. It
+ *  ends when the server ends it (half a day), or with rights out. */
+const LENT = 'command-line';
+export async function lend(server: string): Promise<boolean> {
+  /* (one that ended meanwhile is not lent: this says so and forgets it) */
+  await call(server, 'GET', 'me');
+  const s = sessions.get(server); if (!s) return false;
+  return invoke<boolean>('rights_keep', { name: LENT, value: JSON.stringify([server, s.token, s.name, s.role]) }).catch(() => false);
+}
+export async function lentTo(): Promise<{ server: string; name: string; token: string; role: string } | null> {
+  try { const v: unknown = JSON.parse(await invoke<string | null>('rights_kept', { name: LENT }) ?? 'null'); return Array.isArray(v) && v.length === 4 && v.every(x => typeof x === 'string') ? { server: v[0] as string, token: v[1] as string, name: v[2] as string, role: v[3] as string } : null; } catch { return null; }
+}
+/** Takes the lent sign-in back (`server`: only when it is for that one). */
+export async function unlend(server?: string) { const l = await lentTo(); if (l && (!server || l.server === server)) await invoke('rights_keep', { name: LENT, value: null }).catch(() => false); }
+/** Signed in to the server without asking anyone: in this window, or by the sign-in lent to the command line. */
+export async function signedIn(server: string): Promise<boolean> {
+  if (sessions.has(server)) return true;
+  const l = await lentTo(); if (l?.server !== server) return false;
+  sessions.set(server, { token: l.token, name: l.name, role: l.role });
+  return true;
+}
 
 /** This device's own number, made once and kept in the password store, and its name. */
 let own: Promise<{ id: string; label: string }> | null = null;

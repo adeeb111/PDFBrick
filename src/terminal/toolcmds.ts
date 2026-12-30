@@ -8,7 +8,7 @@ import { FULL, rightsOf, setRights } from '../core/rights';
 import { pdfRights } from '../core/pdf-rights';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
-import { parseFlags, runUnattended, settingsOf, describe, schemaOf, samplePdf, INTERACTIVE, type Output } from './unattended';
+import { parseFlags, runUnattended, settingsOf, describe, schemaOf, samplePdf, INTERACTIVE, NEEDS_WITH, type Output } from './unattended';
 import { mounts, pickMount, unmount, splitMount, readMount, writeMount } from './mounts';
 
 type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
@@ -227,6 +227,23 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     await deliver(made, out, made.length > 1, io, sh);
     return failed.size ? 1 : 0;
   });
+  def('rights', 'rights [in ADDRESS | out]', 'Signs in to your rights server for Protect for people (protect-people), here, on the command line and for AI apps, until the server ends it (half a day) or rights out.', async (a, io) => {
+    const C = await import('../rights/client');
+    if (!C.canUse()) throw new ShError('this works in the PDFBrick app on a computer');
+    if (!a.length) { const l = await C.lentTo(); io.out(l ? `signed in to ${l.server} as ${l.name} (rights out ends it)\n` : 'not signed in for the Terminal, the command line and AI apps (rights in ADDRESS)\n'); return 0; }
+    if (a[0] === 'out' && a.length === 1) { const l = await C.lentTo(); if (l) { await C.signedIn(l.server); await C.signOut(l.server); } await C.unlend(); io.out('signed out\n'); return 0; }
+    if (a[0] !== 'in' || a.length !== 2) throw new ShError('rights in ADDRESS signs in, rights out signs out, rights says who is signed in');
+    const server = C.plainAddress(a[1]); if (!server) throw new ShError('that is not the address of a rights server; it starts with https://');
+    const { asks } = await import('../app/rights-window');
+    const enter = () => C.signIn(server, { ...asks, trust: async () => true });
+    if (!await enter()) { io.out('not signed in\n'); return 1; }
+    /* (signed in here long ago, and over by now: once more) */
+    const kept = await C.lend(server).catch(async e => { if (!(e instanceof C.RightsError) || e.code !== 'sign-in') throw e; return await enter() && C.lend(server); });
+    if (!C.signedInAs(server)) { io.out('not signed in\n'); return 1; }
+    io.out(`signed in to ${server} as ${C.signedInAs(server)?.name ?? ''}\n`);
+    if (!kept) { io.err('this computer could not keep it, so it counts only in this window\n'); return 1; }
+    io.out('the command line and AI apps can now protect documents for people; giving access still needs --yes, or your yes to the AI app\n'); return 0;
+  });
   def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in the system\'s folder window. It shows as /mnt/NAME.', async (a, io) => {
     if (a[0] === 'pick') {
       const m = await pickMount(a.includes('--write'));
@@ -258,7 +275,7 @@ export async function toolSchemas(docId: string | null, emit?: (line: string) =>
   try {
     for (const t of TOOLS) {
       if (!t.load || (only && !only.includes(t.id))) continue;
-      const base = { id: t.id, label: t.label, group: t.group, needsPdf: !!t.needsDocument };
+      const base = { id: t.id, label: t.label, group: t.group, needsPdf: !!t.needsDocument, needs: NEEDS_WITH[t.id] ?? null };
       if (INTERACTIVE.has(t.id)) { put({ ...base, scriptable: false, settings: [] }); continue; }
       try {
         /* (one that asks for a file before its settings is given a blank one: Remove password and its password; none seen

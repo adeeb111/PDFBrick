@@ -35,7 +35,8 @@ open it. It needs a Linux from 2022 or newer (glibc 2.35), and FUSE, which most 
   too, without a password to share
 - **Protect for people (experimental):** choose who can open a PDF and until when, and take access away later. It needs a
   small rights server of your own ([pdfbrick-rights](https://github.com/adeeb111/pdfbrick-rights)); the document itself
-  never goes there
+  never goes there. It works from the Terminal, the command line and AI apps too, and nobody gets access without your yes
+- **Workflow Studio:** Redact, Lock for certificates and Sign with certificate as steps
 - **On the phone:** a new Home, Write, Slides, Sheets and Scan
 
 ## Fixed

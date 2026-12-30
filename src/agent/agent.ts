@@ -93,7 +93,7 @@ export function hint(typed: string): string {
 export async function catalog(): Promise<string> {
   const { bricks } = await import('../bricks/registry');
   await import('../bricks/builders');
-  return bricks().filter(b => !/^(test|gate)-/.test(b.id) && !b.sessionOnly).map(b => {
+  return bricks().filter(b => !/^(test|gate)-/.test(b.id) && !b.sessionOnly && !b.byHand).map(b => {
     const fields = b.fields(b.defaults).filter(f => 'id' in f).map(f => {
       const ff = f as { id: string; k: string; options?: [string, string][] | string[][] };
       return ff.options ? `${ff.id}: one of ${ff.options.map(o => o[0]).join('|')}` : `${ff.id}: ${ff.k}`;
@@ -114,7 +114,7 @@ export async function flowSchema(): Promise<object> {
   const { bricks } = await import('../bricks/registry');
   await import('../bricks/builders');
   const KINDS = ['pdf', 'image', 'word', 'sheet', 'slides', 'text', 'html'];
-  const one = bricks().filter(b => !/^(test|gate)-/.test(b.id) && !b.sessionOnly).map(b => {
+  const one = bricks().filter(b => !/^(test|gate)-/.test(b.id) && !b.sessionOnly && !b.byHand).map(b => {
     const props: Record<string, object> = {};
     for (const f of b.fields(b.defaults)) {
       if (!('id' in f) || !(f.id in b.defaults)) continue;

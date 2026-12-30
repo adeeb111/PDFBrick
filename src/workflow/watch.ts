@@ -6,7 +6,7 @@
 // Each watch is looked at on its own, so a slow network folder or a long run does not hold up the others. What goes
 // wrong is kept for the watch's row in Studio, and tried again after a pause that grows.
 import { pathKey, plainPath } from '../core/paths';
-import { sessionPasswords, type Workflow } from './steps';
+import { lacking, type Workflow } from './steps';
 import type { Entry } from '../bricks/safe';
 import { during } from './active';
 import { onLinux } from '../core/system';
@@ -216,8 +216,9 @@ async function look(w: Watch, l: Live, first: boolean) {
     if (!x.busy) ready.push(x.name);
   }
   if (held.length || !files.length) l.note = held.join('; ');
-  // an Add password step has no password after a restart: the files wait for it, they do not go to Review
-  if (ready.length && f.steps.some(s => s.step === 'protect') && !sessionPasswords.get(f.id)) { trouble(l, f, w, t('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it')); return; }
+  // an Add password step has no password after a restart, nor a signing step its certificate: the files wait for it, they do not go to Review
+  const lacks = ready.length ? lacking(f) : null;
+  if (lacks) { trouble(l, f, w, lacks); return; }
   // the files that stopped changing run together, so a Combine into brick gets them all
   if (!ready.length || paused || lives.get(w.flowId) !== l) return;
   for (const n of ready) { const s = l.files.get(n)!; s.tries++; s.next = now + Math.min(10 * MINUTE, 15_000 * 2 ** (s.tries - 1)); }

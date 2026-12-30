@@ -10530,5 +10530,37 @@
   "{phone} is connected": "{phone} 已连接",
   "{n} file came|{n} files came": {
     "other": "已收到 {n} 个文件"
-  }
+  },
+  "A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.": "用于签名的积木无法折叠或保存为文件：您的证书从不保存。请在此处运行工作流。",
+  "Certificates of the people who may open it": "可以打开它的人的证书",
+  "Choose your certificate file.": "请选择您的证书文件。",
+  "Give {who} access to “{title}”?": "允许 {who} 访问“{title}”吗？",
+  "Go on when a page could not be read (a scan)": "有页面无法读取（扫描件）时继续",
+  "Lock for certificates: choose them first": "为证书锁定：请先选择证书",
+  "Lock for {n} certificate|Lock for {n} certificates": {
+    "other": "为 {n} 个证书锁定"
+  },
+  "Not run: the Sign with certificate step needs your certificate.": "未运行：“使用证书签名”步骤需要您的证书。",
+  "Redact: say what to take out first": "涂黑：请先指定要删除的内容",
+  "Sign in first: in the PDFBrick window, open the Terminal and type: rights in {server}": "请先登录：在 PDFBrick 窗口中打开终端并输入：rights in {server}",
+  "Sign with certificate must be the last step: a step after it would break the signature": "“使用证书签名”必须是最后一步：其后的步骤会破坏签名",
+  "Sign with your certificate": "使用您的证书签名",
+  "Take out details for good": "永久删除详细信息",
+  "Take out {n} text for good|Take out {n} texts for good": {
+    "other": "永久删除 {n} 处文本"
+  },
+  "The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.": "证书及其密码仅保留到 PDFBrick 关闭为止，从不随工作流保存。",
+  "The certificate was not kept: {why}.": "未保留证书：{why}。",
+  "The words are saved with the workflow. A file that cannot be redacted in full is not done.": "这些词会随工作流保存。无法完全涂黑的文件不会处理。",
+  "Words to remove, one on each line": "要删除的词，每行一个",
+  "Your certificate file (.p12 or .pfx)": "您的证书文件（.p12 或 .pfx）",
+  "a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step": "有页面无法作为文本读取，其中可能有未发现的词：请在上方添加 OCR 步骤，或在此步骤的设置中允许",
+  "choose the certificates in the settings of this step first": "请先在此步骤的设置中选择证书",
+  "say what to take out in the settings of this step first": "请先在此步骤的设置中指定要删除的内容",
+  "the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it": "“使用证书签名”步骤需要您的证书：请在 PDFBrick 启动后手动运行一次此工作流，并选择证书",
+  "the certificate for {who} is valid {from} to {to}, not today": "{who} 的证书有效期为 {from} 至 {to}，今天无效",
+  "{name}: your certificate": "{name}：您的证书",
+  "{n} chosen": "已选择 {n} 个",
+  "{where} ({brick}) cannot run from a flow file: your certificate is never saved": "{where}（{brick}）无法从流程文件运行：您的证书从不保存",
+  "{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio": "{where}（{step}）无法从工作流文件运行：您的证书从不保存。请在 Workflow Studio 中运行此工作流"
 }

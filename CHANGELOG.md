@@ -27,6 +27,11 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
   pages, and access that can be taken away. It needs a rights server of your own
   (https://github.com/adeeb111/pdfbrick-rights). The document never goes to the server
 
+- Workflow Studio: Lock for certificates, Sign with certificate and Redact as steps. Your own certificate and its password are
+  kept only until PDFBrick closes
+- Protect for people also from the Terminal, the command line and AI apps: you sign in yourself (rights in ADDRESS in the
+  Terminal), and nobody gets access without your yes
+
 ### Fixed
 - Sheets: a code typed as 007, or a number of 16 digits or more, is text from the moment it is typed, as it is saved, so a
   total stays the same. A date worked out by a formula is a date in the Excel file too

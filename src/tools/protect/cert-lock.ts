@@ -7,7 +7,7 @@ import { t } from '../../i18n/i18n';
  *  Their public certificate files are enough; nothing is sent anywhere. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), { lockForCertificates, recipientOf, signsOnly } = await import('../../secure/cert-lock');
-  const files = await ctx.pickFiles('.cer,.crt,.pem,.der,.p7b,.p7c', true); if (!files.length) return;
+  const files = ctx.describing ? [] : await ctx.pickFiles('.cer,.crt,.pem,.der,.p7b,.p7c', true); if (!files.length && !ctx.describing) return;
   const people: string[] = [], signers: string[] = [];
   for (const f of files) try { const c = recipientOf(f.bytes); people.push(c.subject); if (signsOnly(c)) signers.push(c.subject); } catch (e) { ctx.toast(`${f.name}: ${(e as Error).message}. ${t('Nothing was saved.')}`, 'bad'); return; }
   const signed = await (await import('../../inspect/doc-tests')).isSigned(ctx.controller.current(id).bytes);

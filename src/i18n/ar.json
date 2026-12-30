@@ -13980,5 +13980,47 @@
     "few": "وصلت {n} ملفات",
     "many": "وصل {n} ملفًا",
     "other": "وصل {n} ملف"
-  }
+  },
+  "A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.": "لا يمكن طيّ لبنة توقّع أو حفظها كملف: لا تُحفظ شهادتك أبدًا. شغّل سير العمل من هنا.",
+  "Certificates of the people who may open it": "شهادات الأشخاص الذين يمكنهم فتحه",
+  "Choose your certificate file.": "اختر ملف شهادتك.",
+  "Give {who} access to “{title}”?": "هل تمنح {who} الوصول إلى «{title}»؟",
+  "Go on when a page could not be read (a scan)": "المتابعة عند تعذّر قراءة صفحة (مسح ضوئي)",
+  "Lock for certificates: choose them first": "القفل لشهادات: اخترها أولًا",
+  "Lock for {n} certificate|Lock for {n} certificates": {
+    "zero": "القفل دون شهادات",
+    "one": "القفل لشهادة واحدة",
+    "two": "القفل لشهادتين",
+    "few": "القفل لـ {n} شهادات",
+    "many": "القفل لـ {n} شهادة",
+    "other": "القفل لـ {n} شهادة"
+  },
+  "Not run: the Sign with certificate step needs your certificate.": "لم يُشغَّل: تحتاج خطوة «التوقيع بشهادة» إلى شهادتك.",
+  "Redact: say what to take out first": "حجب: حدّد أولًا ما يُزال",
+  "Sign in first: in the PDFBrick window, open the Terminal and type: rights in {server}": "سجّل الدخول أولًا: في نافذة PDFBrick افتح الطرفية واكتب: rights in {server}",
+  "Sign with certificate must be the last step: a step after it would break the signature": "يجب أن يكون «التوقيع بشهادة» الخطوة الأخيرة: أي خطوة بعده تُبطل التوقيع",
+  "Sign with your certificate": "التوقيع بشهادتك",
+  "Take out details for good": "إزالة بيانات نهائيًا",
+  "Take out {n} text for good|Take out {n} texts for good": {
+    "zero": "لا نصوص لإزالتها",
+    "one": "إزالة نص واحد نهائيًا",
+    "two": "إزالة نصين نهائيًا",
+    "few": "إزالة {n} نصوص نهائيًا",
+    "many": "إزالة {n} نصًا نهائيًا",
+    "other": "إزالة {n} نص نهائيًا"
+  },
+  "The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.": "تُحفظ الشهادة وكلمة مرورها فقط حتى يُغلق PDFBrick، ولا تُحفظان أبدًا مع سير العمل.",
+  "The certificate was not kept: {why}.": "لم تُحفظ الشهادة: {why}.",
+  "The words are saved with the workflow. A file that cannot be redacted in full is not done.": "تُحفظ الكلمات مع سير العمل. الملف الذي لا يمكن حجبه بالكامل لا يُنجز.",
+  "Words to remove, one on each line": "الكلمات المراد إزالتها، واحدة في كل سطر",
+  "Your certificate file (.p12 or .pfx)": "ملف شهادتك (.p12 أو .pfx)",
+  "a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step": "تعذّرت قراءة صفحة كنص، فقد تكون الكلمات فيها دون أن تُرى: أضف خطوة OCR قبلها، أو اسمح بذلك في إعدادات هذه الخطوة",
+  "choose the certificates in the settings of this step first": "اختر الشهادات أولًا في إعدادات هذه الخطوة",
+  "say what to take out in the settings of this step first": "حدّد أولًا ما يُزال في إعدادات هذه الخطوة",
+  "the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it": "تحتاج خطوة «التوقيع بشهادة» إلى شهادتك: شغّل سير العمل هذا يدويًا مرة واحدة منذ بدء PDFBrick، واخترها",
+  "the certificate for {who} is valid {from} to {to}, not today": "شهادة {who} صالحة من {from} إلى {to}، وليس اليوم",
+  "{name}: your certificate": "{name}: شهادتك",
+  "{n} chosen": "المختار: {n}",
+  "{where} ({brick}) cannot run from a flow file: your certificate is never saved": "لا يمكن تشغيل {where} ({brick}) من ملف: لا تُحفظ شهادتك أبدًا",
+  "{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio": "لا يمكن تشغيل {where} ({step}) من ملف: لا تُحفظ شهادتك أبدًا. شغّل سير العمل هذا في Workflow Studio"
 }

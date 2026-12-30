@@ -14,7 +14,15 @@ import { forgetRights, rightsOf, setRights } from '../core/rights';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks', 'protect-people']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks']);
+
+/** What --with is for in tools that cannot start without a file beside the PDF: said in their help. */
+export const NEEDS_WITH: Record<string, string> = {
+  'cert-lock': 'the certificate of a person who may open the copy (.cer, .crt, .pem, .p7b); --with again for each person',
+  'sign-cert': 'your certificate file (.p12 or .pfx)',
+};
+/** Files given to a tool that is started only for its settings. */
+const SAMPLE: Record<string, string> = { 'sign-cert': 'certificate.p12', 'to-markdown': 'text.txt' };
 
 /** Tools that ask nothing: they begin at once. Started only to look for settings, they started Word, which stayed
  *  running out of sight after the lookup had given up. */
@@ -191,6 +199,7 @@ async function lookUp(toolId: string, docId: string | null, /** files for a tool
   let why = '';
   const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
   if (docId && copy) setRights(copy, rightsOf(docId));
+  if (!extra.length && SAMPLE[toolId]) extra = [{ name: SAMPLE[toolId], bytes: new TextEncoder().encode('Sample') }];
   const ctx = context(copy, { flags: new Map(), extra, yes: false, say() {}, warn(s) { why = s; } }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
   // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
   // them; with no document it is answered no. Either way no window waits for a person.
@@ -235,7 +244,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
     get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
   }));
   return shut({
-    unattended: true,
+    unattended: true, describing: !!gate,
     controller: shut(controller), renderer: shut(renderer), docId, selection: [], currentPage: 0,
     docName: () => (docId ? controller.get(docId).name : 'document.pdf'),
     async form(_title, fields) {

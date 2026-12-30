@@ -57,6 +57,17 @@ For Word add `--track`: each change is marked, and the person accepts or rejects
 
 Common ones: `merge`, `split`, `compress`, `ocr`, `tables-to-excel`, `pdf-to-word`, `office-to-pdf`, `redact`, `protect`.
 
+**Protecting a file.** The original is not changed; each makes a copy.
+
+| To | Command |
+| --- | --- |
+| A password | `pdfbrick run protect FILE.pdf --user PASSWORD --again PASSWORD -o OUT.pdf` |
+| Only people with these certificates | `pdfbrick run cert-lock FILE.pdf --with ANN.cer --with BEN.cer -o OUT.pdf` |
+| Sign with the person's certificate, last of all | `pdfbrick run sign-cert FILE.pdf --with ME.p12 --pass PASSWORD -o OUT.pdf` |
+| Only people named on the person's own rights server, until a day | `pdfbrick run protect-people FILE.pdf --server https://… --people "ann, ben" --ends 7 --yes -o OUT.pdf` |
+
+Before `protect-people`, tell the person who would get access, to what, and until when. Add `--yes` (`confirm` in `run_tool`) only after they agree. "Sign in first" means the person signs in themselves, in PDFBrick's Terminal: `rights in ADDRESS`. Never ask them for that password. Ask for any other password; never make one up without telling them.
+
 ## When it does not work
 
 - `[hidden 1]` stands for words the person hides from AI. Write the mark as it is: PDFBrick puts the words back. Do not guess them or look for them elsewhere. A part of one is not found, replaced or redacted, a formula that takes one apart is refused, and in pictures of pages they are covered.

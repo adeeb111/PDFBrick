@@ -5,7 +5,7 @@ import { onLinux } from '../core/system';
 import { READABLE, byName } from './kinds';
 import { expand } from './flowfile';
 import { brick } from './registry';
-import { brickLabel, takes } from './run';
+import { brickLabel, signedTooSoon, takes } from './run';
 import { limitProblem, unnamed } from './limits';
 import { hash } from './safe';
 import { plainWhy } from '../workflow/steps';
@@ -92,7 +92,7 @@ export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modul
   const bricks: BrickCheck[] = [], suggestions: string[] = [], fixes: Fix[] = [];
   const flat = flow.steps.every(s => !('module' in s));
   const suggest = (f: Fix) => { suggestions.push(f.text); fixes.push(flat ? f : { text: f.text }); };
-  let willStop: string | undefined, combinedAt = -1;
+  let willStop = signedTooSoon(steps), combinedAt = -1;
   steps.forEach((s, i) => {
     const b = brick(s.brick), label = brickLabel(s, from[i]);
     const took = b ? takes(s, basket) : [];

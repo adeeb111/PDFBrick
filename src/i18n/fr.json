@@ -11909,5 +11909,41 @@
     "one": "{n} fichier reçu",
     "many": "{n} fichiers reçus",
     "other": "{n} fichiers reçus"
-  }
+  },
+  "A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.": "Une brique qui signe ne peut pas être repliée ni enregistrée dans un fichier : votre certificat n'est jamais enregistré. Lancez le flux de travail ici.",
+  "Certificates of the people who may open it": "Certificats des personnes autorisées à l'ouvrir",
+  "Choose your certificate file.": "Choisissez votre fichier de certificat.",
+  "Give {who} access to “{title}”?": "Donner à {who} l'accès à « {title} » ?",
+  "Go on when a page could not be read (a scan)": "Continuer quand une page n'a pas pu être lue (un scan)",
+  "Lock for certificates: choose them first": "Verrouiller pour des certificats : choisissez-les d'abord",
+  "Lock for {n} certificate|Lock for {n} certificates": {
+    "one": "Verrouiller pour {n} certificat",
+    "many": "Verrouiller pour {n} certificats",
+    "other": "Verrouiller pour {n} certificats"
+  },
+  "Not run: the Sign with certificate step needs your certificate.": "Non lancé : l'étape Signer avec un certificat a besoin de votre certificat.",
+  "Redact: say what to take out first": "Caviarder : dites d'abord quoi retirer",
+  "Sign in first: in the PDFBrick window, open the Terminal and type: rights in {server}": "Connectez-vous d'abord : dans la fenêtre de PDFBrick, ouvrez le Terminal et tapez : rights in {server}",
+  "Sign with certificate must be the last step: a step after it would break the signature": "Signer avec un certificat doit être la dernière étape : une étape après elle casserait la signature",
+  "Sign with your certificate": "Signer avec votre certificat",
+  "Take out details for good": "Retirer définitivement des informations",
+  "Take out {n} text for good|Take out {n} texts for good": {
+    "one": "Retirer définitivement {n} texte",
+    "many": "Retirer définitivement {n} textes",
+    "other": "Retirer définitivement {n} textes"
+  },
+  "The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.": "Le certificat et son mot de passe ne sont conservés que jusqu'à la fermeture de PDFBrick, jamais enregistrés avec le flux de travail.",
+  "The certificate was not kept: {why}.": "Le certificat n'a pas été conservé : {why}.",
+  "The words are saved with the workflow. A file that cannot be redacted in full is not done.": "Les mots sont enregistrés avec le flux de travail. Un fichier qui ne peut pas être caviardé en entier n'est pas traité.",
+  "Words to remove, one on each line": "Mots à retirer, un par ligne",
+  "Your certificate file (.p12 or .pfx)": "Votre fichier de certificat (.p12 ou .pfx)",
+  "a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step": "une page n'a pas pu être lue comme du texte, les mots peuvent donc s'y trouver sans être vus : ajoutez Rendre interrogeable (OCR) au-dessus, ou autorisez-le dans les réglages de cette étape",
+  "choose the certificates in the settings of this step first": "choisissez d'abord les certificats dans les réglages de cette étape",
+  "say what to take out in the settings of this step first": "dites d'abord quoi retirer dans les réglages de cette étape",
+  "the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it": "l'étape Signer avec un certificat a besoin de votre certificat : exécutez ce flux de travail à la main une fois depuis le démarrage de PDFBrick et choisissez-le",
+  "the certificate for {who} is valid {from} to {to}, not today": "le certificat de {who} est valable du {from} au {to}, pas aujourd'hui",
+  "{name}: your certificate": "{name} : votre certificat",
+  "{n} chosen": "{n} choisi(s)",
+  "{where} ({brick}) cannot run from a flow file: your certificate is never saved": "{where} ({brick}) ne peut pas tourner depuis un fichier : votre certificat n'est jamais enregistré",
+  "{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio": "{where} ({step}) ne peut pas tourner depuis un fichier : votre certificat n'est jamais enregistré. Lancez ce flux de travail dans Workflow Studio"
 }

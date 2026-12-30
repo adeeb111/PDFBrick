@@ -2,6 +2,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { rightsOf } from '../../core/rights';
 import { limited } from '../../app/going-out';
+import { signPlaces } from '../choices';
 import { t, currentLang } from '../../i18n/i18n';
 
 /** Signs with a certificate file (.p12 / .pfx). The signature is added as an update to the file, so earlier
@@ -16,7 +17,7 @@ export async function run(ctx: ToolContext) {
     { k: 'text', id: 'pass', label: 'Certificate password', value: '', password: true },
     { k: 'text', id: 'reason', label: 'Reason (optional)', value: '', placeholder: 'Approved' },
     { k: 'text', id: 'location', label: 'Place (optional)', value: '', placeholder: 'Ottawa' },
-    { k: 'select', id: 'show', label: 'Show it on the page', value: 'bottom-right', options: [['bottom-right', 'A box at the bottom right of the last page'], ['bottom-left', 'A box at the bottom left of the last page'], ['none', 'Not shown (the signature is still in the file)']] },
+    { k: 'select', id: 'show', label: 'Show it on the page', value: 'bottom-right', options: signPlaces() },
     { k: 'note', text: 'Sign last: any change after signing shows as a change to the signed file. The password is used here once and is not kept.' },
   ], 'Sign');
   if (!v) return;

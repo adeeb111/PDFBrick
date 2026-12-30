@@ -5,7 +5,7 @@ import { addSheetTab, showTabOf } from '../app/sheet-tabs';
 import { controller } from '../app/state';
 import { esc, toast, download } from '../app/dom';
 import { askForm, ask } from '../app/form';
-import { STEPS, plainWhy, pwFields, takePw, type Workflow, type WorkStep } from './steps';
+import { STEPS, plainWhy, pwFields, signFields, takePw, takeSigner, type Workflow, type WorkStep } from './steps';
 import { loadFlows, save } from './store';
 import type { Again, Checked, Input, Screen } from './studio-run';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -322,15 +322,17 @@ async function settings(f: Workflow, s: WorkStep, { U, B, brick }: Parts): Promi
   }
   const own = s.step === 'merge' ? STEPS.find(x => x.id === 'merge')!.fields(s.params) : brick(s.step)?.fields(s.params);
   if (!own) { toast(t('This PDFBrick does not have that brick: the workflow cannot run until it is removed'), 'bad'); return false; }
-  const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'protect' ? pwFields(f.id) : []), ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save')) as Record<string, unknown> | null;
+  const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'protect' ? pwFields(f.id) : s.step === 'sign-cert' ? signFields(f.id) : []), ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save')) as Record<string, unknown> | null;
   if (!v) return false;
   takePw(f.id, v);
+  if (s.step === 'sign-cert') try { await takeSigner(f.id, v); } catch (e) { toast(t('The certificate was not kept: {why}.', { why: (e as Error).message }), 'bad'); }
   U.applyFields(s, v);
   return true;
 }
 
 async function fold(f: Workflow, { B }: Parts) {
   if (!f.steps.length) { toast(t('Add a brick first.')); return; }
+  if (f.steps.some(s => s.step === 'sign-cert')) { toast(t('A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.'), 'bad'); return; }
   if (f.steps.some(s => s.step === 'protect')) { toast(t('A brick with a password cannot be folded: its password is never saved.'), 'bad'); return; }
   const v = await askForm(t('Fold into a brick'), [{ k: 'text', id: 'name', label: t('Name of the brick'), value: f.name }, { k: 'note', text: t('Workflows that use it keep this version until you take a newer one.') }], t('Fold'));
   const name = String(v?.name ?? '').trim();
@@ -345,6 +347,7 @@ async function fold(f: Workflow, { B }: Parts) {
 async function exportFlow(f: Workflow, { U, B }: Parts) {
   if (!f.steps.length) { toast(t('Add a brick first.')); return; }
   // an Add password step's password is never saved, so a script could never run it: said now, not at every file
+  if (f.steps.some(s => s.step === 'sign-cert')) { toast(t('A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.'), 'bad'); return; }
   if (f.steps.some(s => s.step === 'protect')) { toast(t('This workflow has an Add password step, which cannot run from a file: its password is never saved. Remove the step to save it, or run the workflow here.'), 'bad'); return; }
   const [{ flowToText, expand }, { zipSync }] = await Promise.all([import('../bricks/flowfile'), import('fflate')]);
   const flow = B.studioFlow(f), enc = (s: string) => new TextEncoder().encode(s), name = `${U.fileOf(f.name)}.brickflow`;

@@ -51,6 +51,7 @@ export function flowFromText(text: string): Flow {
     onlyKeys(st, STEP, where);
     const b = typeof st.brick === 'string' ? brick(st.brick) : undefined;
     if (!b) throw new Error(t('{where} is not a PDFBrick brick ({name})', { where, name: String(st.brick).slice(0, 40) }));
+    if (b.id === 'sign-cert') throw new Error(t('{where} ({brick}) cannot run from a flow file: your certificate is never saved', { where, brick: t(b.label) }));
     if (b.sessionOnly) throw new Error(t('{where} ({brick}) cannot run from a flow file: its password is never saved', { where, brick: t(b.label) }));
     const out: Step = { brick: b.id, params: checkParams(b, st.params, where) };
     if (st.only !== undefined) {

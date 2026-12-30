@@ -11231,5 +11231,39 @@
   "{n} file came|{n} files came": {
     "one": "{n}টি ফাইল এসেছে",
     "other": "{n}টি ফাইল এসেছে"
-  }
+  },
+  "A brick that signs cannot be folded or saved as a file: your certificate is never saved. Run the workflow here.": "যে ব্রিক স্বাক্ষর করে তা ভাঁজ করা বা ফাইল হিসেবে সেভ করা যায় না: আপনার সার্টিফিকেট কখনও সেভ হয় না। ওয়ার্কফ্লোটি এখানেই চালান।",
+  "Certificates of the people who may open it": "যারা এটি খুলতে পারবেন তাদের সার্টিফিকেট",
+  "Choose your certificate file.": "আপনার সার্টিফিকেট ফাইল বেছে নিন।",
+  "Give {who} access to “{title}”?": "{who}-কে “{title}” খোলার অনুমতি দেবেন?",
+  "Go on when a page could not be read (a scan)": "কোনো পৃষ্ঠা পড়া না গেলেও (স্ক্যান) চালিয়ে যান",
+  "Lock for certificates: choose them first": "সার্টিফিকেটের জন্য লক: আগে সেগুলি বেছে নিন",
+  "Lock for {n} certificate|Lock for {n} certificates": {
+    "one": "{n}টি সার্টিফিকেটের জন্য লক",
+    "other": "{n}টি সার্টিফিকেটের জন্য লক"
+  },
+  "Not run: the Sign with certificate step needs your certificate.": "চালানো হয়নি: সার্টিফিকেট দিয়ে স্বাক্ষর করুন ধাপের জন্য আপনার সার্টিফিকেট লাগবে।",
+  "Redact: say what to take out first": "রিড্যাক্ট: আগে বলুন কী সরাতে হবে",
+  "Sign in first: in the PDFBrick window, open the Terminal and type: rights in {server}": "আগে সাইন ইন করুন: PDFBrick উইন্ডোতে টার্মিনাল খুলে টাইপ করুন: rights in {server}",
+  "Sign with certificate must be the last step: a step after it would break the signature": "সার্টিফিকেট দিয়ে স্বাক্ষর করুন শেষ ধাপ হতে হবে: এর পরের কোনো ধাপ স্বাক্ষরটি নষ্ট করবে",
+  "Sign with your certificate": "আপনার সার্টিফিকেট দিয়ে স্বাক্ষর",
+  "Take out details for good": "তথ্য স্থায়ীভাবে সরান",
+  "Take out {n} text for good|Take out {n} texts for good": {
+    "one": "{n}টি লেখা স্থায়ীভাবে সরান",
+    "other": "{n}টি লেখা স্থায়ীভাবে সরান"
+  },
+  "The certificate and its password are kept only until PDFBrick closes, never saved with the workflow.": "সার্টিফিকেট ও এর পাসওয়ার্ড শুধু PDFBrick বন্ধ না হওয়া পর্যন্ত রাখা হয়, কখনো ওয়ার্কফ্লোর সঙ্গে সংরক্ষিত হয় না।",
+  "The certificate was not kept: {why}.": "সার্টিফিকেটটি রাখা হয়নি: {why}।",
+  "The words are saved with the workflow. A file that cannot be redacted in full is not done.": "শব্দগুলি ওয়ার্কফ্লোর সঙ্গে সংরক্ষিত হয়। যে ফাইল পুরোপুরি রিড্যাক্ট করা যায় না তা করা হয় না।",
+  "Words to remove, one on each line": "যে শব্দ সরাতে হবে, প্রতি লাইনে একটি",
+  "Your certificate file (.p12 or .pfx)": "আপনার সার্টিফিকেট ফাইল (.p12 বা .pfx)",
+  "a page could not be read as text, so the words may be there unseen: add Make searchable (OCR) above, or allow it in the settings of this step": "একটি পৃষ্ঠা লেখা হিসেবে পড়া যায়নি, তাই শব্দগুলি সেখানে অদেখা থাকতে পারে: উপরে OCR ধাপ যোগ করুন, অথবা এই ধাপের সেটিংসে অনুমতি দিন",
+  "choose the certificates in the settings of this step first": "আগে এই ধাপের সেটিংসে সার্টিফিকেট বেছে নিন",
+  "say what to take out in the settings of this step first": "আগে এই ধাপের সেটিংসে বলুন কী সরাতে হবে",
+  "the Sign with certificate step needs your certificate: run this workflow by hand once since PDFBrick started, and choose it": "সার্টিফিকেট দিয়ে স্বাক্ষর করুন ধাপের জন্য আপনার সার্টিফিকেট লাগবে: PDFBrick চালু হওয়ার পর একবার এই ওয়ার্কফ্লো নিজে চালান এবং সেটি বেছে নিন",
+  "the certificate for {who} is valid {from} to {to}, not today": "{who}-এর সার্টিফিকেট {from} থেকে {to} পর্যন্ত বৈধ, আজ নয়",
+  "{name}: your certificate": "{name}: আপনার সার্টিফিকেট",
+  "{n} chosen": "{n}টি বেছে নেওয়া হয়েছে",
+  "{where} ({brick}) cannot run from a flow file: your certificate is never saved": "{where} ({brick}) ফ্লো ফাইল থেকে চলতে পারে না: আপনার সার্টিফিকেট কখনও সেভ হয় না",
+  "{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio": "{where} ({step}) ওয়ার্কফ্লো ফাইল থেকে চলতে পারে না: আপনার সার্টিফিকেট কখনও সেভ হয় না। এই ওয়ার্কফ্লো Workflow Studio-তে চালান"
 }

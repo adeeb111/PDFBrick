@@ -1,7 +1,7 @@
 // The workflow files 1.0 saved (NAME.flow.json), still run by the Terminal (flow) and pdfbrick flow. New files are
 // .brickflow (bricks/flowfile.ts). Read back with the same checks: every step must be one of Workflow Studio's own, with
 // settings its window offers; nothing in the file is ever run as code.
-import { STEPS, type Workflow } from './steps';
+import { SECRET, STEPS, type Workflow } from './steps';
 import { brick, checkParams } from '../bricks/registry';
 import { plainText } from '../bricks/flowfile';
 import { t } from '../i18n/i18n';
@@ -22,7 +22,8 @@ export function flowFromFile(text: string): Workflow {
     const def = STEPS.find(d => d.id === st?.step);
     if (!def) throw new Error(t('{where} is not a Workflow Studio step ({name})', { where, name: String(st?.step).slice(0, 40) }));
     // its password is never saved, so a workflow file cannot carry it: refused here rather than at every file
-    if (def.id === 'protect') throw new Error(t('{where} ({step}) cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio', { where, step: t(def.label) }));
+    if (def.id === 'sign-cert') throw new Error(t('{where} ({step}) cannot run from a workflow file: your certificate is never saved. Run this workflow in Workflow Studio', { where, step: t(def.label) }));
+    if (SECRET.has(def.id)) throw new Error(t('{where} ({step}) cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio', { where, step: t(def.label) }));
     return { step: def.id, params: checkParams(brick(def.id) ?? { ...def, takes: [], mode: 'all', run: async () => [] }, st!.params, where) };
   });
   return { id: 'file', name: plainText((x.name as string | undefined) ?? '') || t('Workflow'), steps };
