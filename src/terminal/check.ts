@@ -2,7 +2,7 @@
 // goes out, checked like a software test. Each condition passes or fails with a reason; a failure makes the exit
 // code 1, so a script or a workflow can stop there. Used by the Terminal (check) and by pdfbrick.exe check.
 import { partOf } from '../app/hidden-part';
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 
 export interface CheckResult { check: string; ok: boolean; detail: string }
@@ -122,7 +122,8 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       if (depth > 200) return;
       if (o instanceof PDFStream) o = o.dict;
       if (o instanceof PDFDict) {
-        if (o.get(PDFName.of('S')) === PDFName.of('JavaScript') || o.has(PDFName.of('JS'))) js++;
+        if (o.get(PDFName.of('S')) === PDFName.of('JavaScript') || o.has(PDFName.of('JS')) || o.has(PDFName.of('OnInstantiate'))) js++;
+        else { const u = o.lookup(PDFName.of('URI')); if ((u instanceof PDFString || u instanceof PDFHexString) && /^\s*javascript:/i.test(u.decodeText())) js++; }
         for (const [, v] of o.entries()) look(v, depth + 1);
       } else if (o instanceof PDFArray) for (const v of o.asArray()) look(v, depth + 1);
     };
@@ -131,7 +132,7 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
     if (acro instanceof PDFDict && acro.get(PDFName.of('XFA')) && !doc.isEncrypted) {
       const { xfaParts } = await import('../forms/xfa');
-      for (const x of xfaParts(doc).values()) js += x.match(/<(?:[\w.-]+:)?script\b/g)?.length ?? 0;
+      for (const x of xfaParts(doc).values()) js += x.match(/<(?:[\w.-]+:)?script\b/gi)?.length ?? 0;
     }
     add('no JavaScript', !js, js ? `${js} script${js === 1 ? '' : 's'} in the file` : 'none');
   }
@@ -140,15 +141,18 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     // project as well as the author can, and XMP metadata repeats them
     const found = [['Title', doc.getTitle()], ['Author', doc.getAuthor()], ['Subject', doc.getSubject()], ['Keywords', doc.getKeywords()], ['Creator', doc.getCreator()], ['Producer', doc.getProducer()]].filter(([, v]) => v && String(v).trim()).map(([k]) => k);
     if (doc.catalog.get(PDFName.of('Metadata'))) found.push('XMP metadata');
-    add('no personal details in the properties', !found.length, found.length ? `${found.join(', ')} filled in (Secure Export removes them)` : 'title, author, subject, keywords, programs and XMP are empty');
+    found.push(...(await import('../secure/clean')).otherDetails(doc));
+    add('no personal details in the properties', !found.length, found.length ? `${found.join(', ')} filled in (Secure Export removes them)` : 'title, author, subject, keywords, programs and XMP are empty, and no picture, part or comment says who, where or when');
   }
   if (want.has('fields-filled') && !sealed('every field filled')) {
     // a checkbox counts as empty only when it must be ticked (required): unticked is an answer otherwise. A form that
     // cannot be read fails the check: it was not shown to be filled
     const empty: string[] = []; let broken = '';
     try {
-      for (const f of doc.getForm().getFields()) {
-        const blank = f instanceof PDFTextField ? !(f.getText() ?? '').trim() : f instanceof PDFDropdown ? !f.getSelected().length : f instanceof PDFRadioGroup ? !f.getSelected() : f instanceof PDFCheckBox ? f.isRequired() && !f.isChecked() : false;
+      const acro = doc.catalog.lookup(PDFName.of('AcroForm')), xfa = acro instanceof PDFDict && acro.has(PDFName.of('XFA')), fields = doc.getForm().getFields();
+      if (xfa && !fields.length) broken = 'its fields are in XFA only';
+      for (const f of fields) {
+        const blank = f instanceof PDFTextField ? !(f.getText() ?? '').trim() : f instanceof PDFDropdown ? !f.getSelected().length : f instanceof PDFRadioGroup ? !f.getSelected() : f instanceof PDFCheckBox ? f.isRequired() && !f.isChecked() : f instanceof PDFOptionList ? !f.getSelected().length : f instanceof PDFSignature ? !f.acroField.dict.lookup(PDFName.of('V')) : false;
         if (blank) empty.push(f.getName());
       }
     } catch (e) { broken = e instanceof Error ? e.message : String(e); }

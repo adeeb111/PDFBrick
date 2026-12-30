@@ -3,6 +3,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { dropPageScripts } from '../../core/page-scripts';
 import type { ToolContext } from '../types';
+import { insist } from '../../core/controller';
 import { drawings } from '../../draw/store';
 import { saveDrawingsOp } from '../../draw/pdf';
 import { layoutPages } from '../../text/layout';
@@ -114,6 +115,7 @@ export async function run(ctx: ToolContext) {
     { k: 'select', id: 'name', label: 'Name each file by', value: head.find(Boolean) ?? '', options: [['', 'Row number'], ...head.filter(Boolean).map(h => [h, h] as [string, string])] },
   ], 'Make files');
   if (!v) return;
+  if (v.out === 'print') insist(id, 'print');
   const skip = new Set(v.blanks === 'skip' ? check.blank.map(b => b.row) : []);
   const base = ctx.controller.current(id).bytes, flow = flowFrame(pages.get(0));
   const paper = flow ? (() => { const [w, h] = flowSize(flow.flow); return { w, h }; })() : null;

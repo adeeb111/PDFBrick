@@ -56,6 +56,8 @@ function said(v: Asn1): string {
   if (type === 28) return (s.match(/[\s\S]{4}/g) ?? []).map(q => { const c = [...q].reduce((n, x) => n * 256 + x.charCodeAt(0), 0); return c <= 0x10ffff ? String.fromCodePoint(c) : '\ufffd'; }).join('');
   return s;
 }
+/** All of a name, for comparing: its parts in order, whatever kind of string each is kept in. */
+const lettersOf = (n: Asn1) => JSON.stringify(kids(n).flatMap(r => kids(r).map(a => { const [k, v] = kids(a), s = said(v); let x = s; try { x = new TextDecoder('utf-8', { fatal: true }).decode(bytes(s)); } catch { /* not kept as bytes */ } return [oidOf(k), [...s].some(c => c > '\xff') ? s : x]; })));
 const time = (t: Asn1) => (t.type === asn1.Type.UTCTIME ? asn1.utcTimeToDate(t.value as string) : asn1.generalizedTimeToDate(t.value as string));
 
 /** The settings beside an RSA-PSS signature (SHA-1 and 20 where they are left out), or null for another kind. */
@@ -147,6 +149,8 @@ export interface CmsCheck {
   issuedByIncluded: boolean | null; selfSigned: boolean; problem?: string;
   /** a broken hash (SHA-1) somewhere in the signature or the signer's certificate: the signature is not trusted */
   weak?: string;
+  /** the certificate itself says it is for something else */
+  notForSigning?: boolean;
 }
 
 export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<CmsCheck> {
@@ -163,14 +167,16 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
   const attrs = f[i].tagClass === asn1.Class.CONTEXT_SPECIFIC && f[i].type === 0 ? f[i++] : null;
   const algOf = f[i++], sigAlg = oidOf(kids(algOf)[0]), pss = quiet(() => pssOf(algOf), { hash: '', salt: 0 }), sig = bytes(f[i].value as string);
   const sid = f[1];
-  // the signer's certificate: by issuer and serial number (or the only one there)
-  let signer: Cert | null = chain.length === 1 ? chain[0] : null;
+  // the signer's certificate: the one the signature names, by issuer and serial number
+  let signer: Cert | null = null;
   if (sid.type === asn1.Type.SEQUENCE) {
     const [iss, ser] = kids(sid), want = forge.util.bytesToHex(ser.value as string), issDer = asn1.toDer(iss).getBytes();
-    signer = chain.find(c => c.serial === want && c.issuerDer === issDer) ?? signer;
+    signer = chain.find(c => c.serial === want && c.issuerDer === issDer)
+      /* (some programs write the same name with another kind of letters than the certificate has) */
+      ?? chain.find(c => c.serial === want && lettersOf(iss) === lettersOf(asn1.fromDer(c.issuerDer))) ?? null;
   }
-  /* (the other way to name the signer: the key identifier in the certificate) */
-  else if (sid.tagClass === asn1.Class.CONTEXT_SPECIFIC && sid.type === 0 && typeof sid.value === 'string') { const want = forge.util.bytesToHex(sid.value); signer = chain.find(c => c.keyId && c.keyId === want) ?? signer; }
+  /* (the other way to name the signer: the key identifier in the certificate; the only one there may not give its own) */
+  else if (sid.tagClass === asn1.Class.CONTEXT_SPECIFIC && sid.type === 0 && typeof sid.value === 'string') { const want = forge.util.bytesToHex(sid.value); signer = chain.find(c => c.keyId && c.keyId === want) ?? (chain.length === 1 && !chain[0].keyId ? chain[0] : null); }
   const out: CmsCheck = { hash, signer, chain, digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false };
   if (hashOid === '1.2.840.113549.2.5') { out.problem = t('It uses MD5, a broken hash anyone can forge, so it cannot be trusted'); out.weak = 'MD5'; return out; }
   if (!hash) { out.problem = t('It uses a digest PDFBrick does not know'); return out; }
@@ -196,6 +202,7 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
   out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg, pss);
   if (!attrs && out.signatureOk === false) out.digestOk = false;
   out.selfSigned = signer.subjectDer === signer.issuerDer;
+  if (!mayUse(signer, 0xc0)) out.notForSigning = true;
   // SHA-1 can be forged: a signature (or signer certificate) made with it is checked, but never shown as trusted
   const weak = [hash === 'SHA-1' && t('the document hash'), (SIG_HASH[sigAlg] === 'SHA-1' || pss?.hash === 'SHA-1') && t('the signature'), (SIG_HASH[signer.sigAlg] === 'SHA-1' || signer.pss?.hash === 'SHA-1') && t('the signer\u2019s certificate')].filter(Boolean);
   if (weak.length) out.weak = t('SHA-1 in {parts}', { parts: weak.join(', ') });
@@ -215,7 +222,7 @@ export function mayUse(cert: Cert, bits: number): boolean {
 }
 
 /** The one to sign with. */
-export function readIdentity(p12: Uint8Array, password: string): Identity { const all = readIdentities(p12, password); return all.find(i => mayUse(i.info, 0xc0)) ?? all[0]; }
+export function readIdentity(p12: Uint8Array, password: string): Identity { const all = readIdentities(p12, password); const one = all.find(i => mayUse(i.info, 0xc0)); if (!one) throw new Error(t('The certificate in this file is not made for signing, so it cannot sign')); return one; }
 /** Every key in the file with its certificate: some hold one for signing and another for opening documents. */
 export function readIdentities(p12: Uint8Array, password: string): Identity[] {
   let parsed: forge.pkcs12.Pkcs12Pfx;

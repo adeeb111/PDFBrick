@@ -5,7 +5,7 @@ import { t } from '../i18n/i18n';
 import { isTauri } from '../app/native';
 import type { Rights, What } from '../core/rights';
 import { b64, seal, sealedIn, unb64, unseal, type Header, type Sealed } from './format';
-import { offlineNow, rightsOfLicence, verified, type Kept, type Licence, type Signed } from './licence';
+import { offlineNow, rightsOfLicence, signsWith, verified, type Kept, type Licence, type Signed } from './licence';
 
 /** A refusal: `code` is the server's (revoked, expired, no-access, device-off, sign-in, wait…) or 'unreachable'. */
 export class RightsError extends Error { constructor(readonly code: string, message: string) { super(message); } }
@@ -172,9 +172,9 @@ async function checked(s: Signed, header: Header): Promise<Licence> {
 /** Refusals that end a kept licence too: the server has spoken. */
 const ENDS = new Set(['revoked', 'expired', 'no-access', 'device-off', 'account-off']);
 /** Takes the kept licence away: only the one of this document on this server, and of the person who was refused. */
-async function drop(header: Header, name?: string) {
+async function drop(header: Header, name: string | undefined) {
   const k = await keptFor(header.doc), l = k && await verified(k, header, (await device()).id);
-  if (l && (name === undefined || name === l.name)) await keep(header.doc, null);
+  if (l && name === l.name) await keep(header.doc, null);
 }
 /** Asks the server whether a licence still counts, without signing in: the refusal's code; the licence cut down to what
  *  its author allows by now; or null (nothing changed, or no answer). */
@@ -218,7 +218,7 @@ export async function openSealed(s: Sealed, asks: Asks, now = () => Date.now()):
     try {
       const at = now(), r = await call<Signed & { key: string }>(header.server, 'POST', `docs/${header.doc}/open`, { device: await device() }), l = await checked(r, header), key = unb64(r.key), skew = l.issued - Math.round((at + now()) / 2);
       const bytes = await clear(key);
-      const kept = l.offlineUntil !== null ? await keep(header.doc, { licence: r.licence, signature: r.signature, key: r.key, skew, seen: l.issued }) : (await drop(header), true);
+      const kept = l.offlineUntil !== null ? await keep(header.doc, { licence: r.licence, signature: r.signature, key: r.key, skew, seen: l.issued }) : (await drop(header, l.name), true);
       return { signed: { licence: r.licence, signature: r.signature }, bytes, header, key, licence: l, rights: rightsOfLicence(l, skew), skew, offline: false, ...(kept ? {} : { unkept: true }) };
     } catch (e) {
       if (!(e instanceof RightsError)) throw e;
@@ -267,7 +267,7 @@ export async function askAgain(o: Opened, lastYes: number, now = () => Date.now(
     /* (someone else signed in here meanwhile: this one stays the first person's) */
     if (l.user !== o.licence.user) return late(true);
     o.signed = { licence: r.licence, signature: r.signature }; o.licence = l; o.rights = rightsOfLicence(l, o.skew);
-    if (l.offlineUntil === null) await drop(header); else await keep(header.doc, { ...r, key: b64(o.key), skew: o.skew, seen: l.issued });
+    if (l.offlineUntil === null) await drop(header, l.name); else await keep(header.doc, { ...r, key: b64(o.key), skew: o.skew, seen: l.issued });
     return { then: 'stay', rights: o.rights, yes: true };
   } catch (e) {
     if (e instanceof RightsError && ENDS.has(e.code)) { await drop(header, o.licence.name); return { then: 'end', why: e.message }; }
@@ -282,6 +282,8 @@ const OUTSIDE = { title: 'This document is protected', text: 'Open it in PDFBric
 export async function protectFor(pdf: Uint8Array, server: string, title: string, people: Person[], watermark = false): Promise<Uint8Array> {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const { signKey } = await call<{ signKey: string }>(server, 'GET', 'about');
+  /* (its licences are checked with this key: with one that is no such key, nobody could ever open the copy) */
+  if (!await signsWith(signKey)) throw refusal('not-the-server');
   const { id } = await call<{ id: string }>(server, 'POST', 'docs', { title, key: b64(key), people, watermark });
   const out = await seal(pdf, { v: 1, server, doc: id, signKey }, key, OUTSIDE);
   /* (read back before it is handed over: a file nobody can open must not leave here) */

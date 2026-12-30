@@ -124,9 +124,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // a linearized ("fast web view") file has one more: its first-page section ends like a save but is part of the
   // first one
   /* (counted as Time Machine lists them) */
-  let eofs = 1;
-  try { eofs = (await import('./structure-scan')).scanFile(bytes).versions.length + 1; } catch { /* could not be followed */ }
-  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? tn(eofs - 1, 'Changed {n} time after it was first saved', 'Changed {n} times after it was first saved') : t('Saved once'), detail: eofs > 1 ? t('Each save added changes after the original. Earlier versions are still inside the file and can be recovered.') : t('No later changes were appended to the file.') }];
+  let eofs = 1, followed = true;
+  try { eofs = (await import('./structure-scan')).scanFile(bytes).versions.length + 1; } catch { followed = false; }
+  const rev: Finding[] = [!followed ? { level: 'note', title: t('How often it was saved is not known'), detail: t('The file could not be read through, so there may be earlier versions in it.') } : { level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? tn(eofs - 1, 'Changed {n} time after it was first saved', 'Changed {n} times after it was first saved') : t('Saved once'), detail: eofs > 1 ? t('Each save added changes after the original. Earlier versions are still inside the file and can be recovered.') : t('No later changes were appended to the file.') }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');
   const { judge } = await import('../secure/sig-words');
@@ -184,7 +184,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const imgRows: string[][] = [];
   // a page tree can list one page object many times (a hostile file lists one 300,000 times): each is scanned once,
   // and the thread is given back now and then so a long file does not freeze the window
-  const pages = doc.getPages(), scanned = new Set<object>();
+  const pages = doc.getPages(), scanned = new Set<object>(), missed: number[] = [];
   for (let i = 0; i < pages.length; i++) {
     const p = pages[i];
     if (scanned.has(p.node)) continue;
@@ -192,7 +192,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
     /* (a damaged page, one with no readable page box, is passed over: the rest of the file is still looked at) */
     let s: ReturnType<typeof scanPage>, wide: number;
-    try { s = scanPage(doc, p); wide = shownWidth(p); } catch { continue; }
+    try { s = scanPage(doc, p); wide = shownWidth(p); } catch { missed.push(i + 1); continue; }
     if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > wide * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
@@ -208,6 +208,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     hid.push({ level: n ? 'warn' : 'note', title: n ? tn(n, '{n} hidden layer', '{n} hidden layers') : t('Has layers'), detail: n ? t('Some content is switched off and only shows when its layer is turned on.') : t('Content is split into layers; all are on.') });
   }
   if (ART_KEYS.some(k => doc.catalog.get(PDFName.of(k)))) hid.push({ level: 'note', title: t('Edited with PDFBrick'), detail: t('Drawings or replaced text from PDFBrick. Replaced PDF text is still in the file under its cover unless it was redacted.') });
+  if (missed.length) hid.push({ level: 'warn', title: tn(missed.length, '{n} page could not be looked through', '{n} pages could not be looked through'), detail: t('There may be hidden text or pictures there. Pages: {pages}.', { pages: `${missed.slice(0, 8).join(', ')}${missed.length > 8 ? '…' : ''}` }) });
   if (!hid.length) hid.push({ level: 'ok', title: t('Nothing hidden found'), detail: t('No invisible or white text, hidden layers or off-page pictures.') });
   out.push({ id: 'hidden', title: t('Hidden content'), findings: hid });
 

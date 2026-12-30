@@ -18,7 +18,7 @@ const NEEDS: Record<string, What[]> = {
 
 /* tools that write the document to another file or tab, beside those above that need copying anyway: what they write has
    none of its limits any more */
-const COPIES = new Set(['protect', 'protect-people', 'cert-lock', 'secure-export', 'grayscale', 'dark-copy', 'pdfa', 'redact', 'fill-many', 'n-up', 'booklet', 'poster', 'one-page']);
+const COPIES = new Set(['protect', 'protect-people', 'cert-lock', 'secure-export', 'grayscale', 'dark-copy', 'pdfa', 'redact', 'fill-many', 'n-up', 'booklet', 'poster', 'one-page', 'factory']);
 /* and one that can do either, in a document from a rights server */
 const EITHER = new Set(['compress']);
 

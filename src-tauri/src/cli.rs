@@ -73,7 +73,8 @@ Checks what a document must be before it goes out. Each condition passes or fail
   --pages N  --min-pages N  --max-pages N   page count
   --contains TEXT                           the text is on a page (repeat for more)
   --fonts-embedded                          every font that needs its file has it
-  --no-metadata                             no title, author, subject, keywords, programs or XMP
+  --no-metadata                             no title, author, keywords, programs or XMP, and no
+                                            camera details or names in photos and comments
   --no-javascript                           no scripts in the file
   --signed                                  signed, every signature valid, nothing changed after
   --fields-filled                           no empty form field

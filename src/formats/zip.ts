@@ -15,15 +15,17 @@ const TEXT = /\.(xml|rels|vml|svg|x?html?|json|csv|txt|opf|ncx)$/i;
 /** The archive is over a limit (not damaged: it would unpack, to more than is safe). */
 export class TooBig extends Error {}
 
-export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
+export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}, /** told of a name that stands in the archive twice: only one of the two is given back */ twice?: (name: string) => void): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? ALL, maxText = o.maxText ?? maxTotal / 2, maxFiles = o.maxFiles ?? 20000;
   let total = 0, words = 0, count = 0, seen = 0;
+  const names = new Set<string>();
   // (fflate's own errors carry a code; ours do not, and keep their words)
   try { const got = unzipSync(bytes, {
     filter: f => {
       /* every entry in the directory takes at least 46 bytes: a directory claiming more entries than fit in the file
          (a zip64 end record says up to 4 billion) is damage, refused before it is walked for hours; found by tests/fuzz */
       if (++seen * 46 > bytes.length) throw new Error(t('the file looks damaged or cut short'));
+      if (twice) { const n = partName(f.name).toLowerCase(); if (names.has(n)) twice(f.name); names.add(n); }
       if (o.want && !o.want(partName(f.name))) return false;
       if (++count > maxFiles) throw new TooBig(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
       // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than

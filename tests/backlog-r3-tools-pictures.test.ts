@@ -143,8 +143,10 @@ describe('Extract pictures saves pictures, not their parts (tester round)', () =
     const doc = await PDFDocument.create(), page = doc.addPage(), ctx = doc.context;
     const gray = (w: number, h: number, extra: Record<string, unknown> = {}) => ctx.register(ctx.flateStream(new Uint8Array(w * h).fill(200), { Type: 'XObject', Subtype: 'Image', Width: w, Height: h, ColorSpace: 'DeviceGray', BitsPerComponent: 8, ...extra }));
     const stencil = ctx.register(ctx.flateStream(new Uint8Array(100 * 100 / 8), { Type: 'XObject', Subtype: 'Image', Width: 100, Height: 100, ImageMask: true, BitsPerComponent: 1 }));
-    gray(100, 100, { SMask: gray(100, 100) });
-    gray(100, 100, { Mask: stencil });
+    page.node.newXObject('A', gray(100, 100, { SMask: gray(100, 100) }));
+    page.node.newXObject('B', gray(100, 100, { Mask: stencil }));
+    /* (one no page shows any more is not a picture of the document) */
+    gray(100, 100);
     page.node.set(PDFName.of('Thumb'), gray(100, 100));
     const saved: { name: string; bytes: Uint8Array }[] = [], said: string[] = [];
     const tool = { docId: 'a', controller: { current: () => ({ bytes: bytes }) }, docName: () => 'logo.pdf', toast: (m: string) => said.push(m), saveFiles: async (f: { name: string; bytes: Uint8Array }[]) => { saved.push(...f); } } as unknown as ToolContext;

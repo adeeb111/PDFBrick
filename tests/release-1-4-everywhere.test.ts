@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 const io = vi.hoisted(() => {
   (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; };
-  return { kept: new Map<string, string>(), calls: [] as { path: string; body: Record<string, unknown> | null; token: string | null }[], ended: false };
+  return { kept: new Map<string, string>(), calls: [] as { path: string; body: Record<string, unknown> | null; token: string | null }[], ended: false, signKey: '' };
 });
 vi.mock('../src/app/native', async o => ({ ...await o<object>(), isTauri: () => true }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (c: string, a: Record<string, never>) => {
@@ -15,7 +15,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (c: string, a: Record<str
   if (c !== 'rights_call') return null;
   io.calls.push({ path: a.path, body: a.body, token: a.token });
   if (io.ended && a.path !== 'login') return { status: 401, body: { code: 'sign-in' } };
-  return { status: 200, body: a.path === 'about' ? { signKey: 'AAAA' } : a.path === 'login' ? { token: 'T', name: 'Ann', role: 'author' } : a.path === 'docs' ? { id: '11111111-1111-1111-1111-111111111111' } : {} };
+  io.signKey ||= btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('spki', (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).publicKey))));
+  return { status: 200, body: a.path === 'about' ? { signKey: io.signKey } : a.path === 'login' ? { token: 'T', name: 'Ann', role: 'author' } : a.path === 'docs' ? { id: '11111111-1111-1111-1111-111111111111' } : {} };
 } }));
 import { lacking, sessionSigners, STEPS, takeSigner, type StepCtx, type Workflow } from '../src/workflow/steps';
 import { toText } from '../src/app/form';

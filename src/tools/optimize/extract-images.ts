@@ -1,4 +1,5 @@
-import { stripJpegMeta } from '../../formats/photo-meta';
+import { collectGarbage } from '../../core/gc';
+import { stripJpegMeta, stripJp2Meta } from '../../formats/photo-meta';
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, PDFArray, PDFString, PDFHexString, decodePDFRawStream, type PDFContext, type PDFObject, type PDFDict } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
@@ -86,6 +87,8 @@ export async function exportPicture(obj: PDFRawStream, ctx: PDFContext, name: st
       pre.dict.delete(PDFName.of('DecodeParms'));
       bytes = decodePDFRawStream(pre).decode();
     }
+    /* (saved without what a camera writes in a photo: where, when and with what it was taken) */
+    bytes = last === '/DCTDecode' ? stripJpegMeta(bytes) : stripJp2Meta(bytes).out;
     const ext = last === '/DCTDecode' ? 'jpg' : 'jp2';
     /* a JPEG with a soft or colour-key mask, or one stored inverted, is drawn and saved as a PNG with it applied (as it
        shows in the PDF); where it cannot be drawn here, or is CMYK, it is saved as it is */
@@ -114,6 +117,8 @@ export async function exportPicture(obj: PDFRawStream, ctx: PDFContext, name: st
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
+  /* (a picture taken out of its page earlier may still be in the file: it is not one of the document's) */
+  collectGarbage(doc);
   const files: { name: string; bytes: Uint8Array }[] = [];
   let skipped = 0, n = 0, tiny = 0;
   /* a picture's transparency (its soft mask or stencil mask) is part of that picture, saved in it, and a page's

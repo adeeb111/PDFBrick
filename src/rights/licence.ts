@@ -11,10 +11,14 @@ export interface Kept extends Signed { key: string; skew: number; seen: number }
 const WHAT: What[] = ['print', 'copy', 'edit', 'annotate', 'fill', 'assemble', 'ai'], SLACK = 5 * 60_000;
 const time = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
 
+const signerOf = (key: string) => crypto.subtle.importKey('spki', unb64(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+/** Whether a server's key is one its licences can be checked with. */
+export const signsWith = (key: unknown): Promise<boolean> => (typeof key === 'string' ? signerOf(key).then(() => true, () => false) : Promise.resolve(false));
+
 /** The licence in what the server signed, or null when the signature, the document or the device is not right. */
 export async function verified(s: Signed, header: Header, device: string): Promise<Licence | null> {
   try {
-    const key = await crypto.subtle.importKey('spki', unb64(header.signKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const key = await signerOf(header.signKey);
     if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(s.signature), new TextEncoder().encode(s.licence))) return null;
     const l = JSON.parse(s.licence) as Licence;
     if (l.v !== 1 || l.doc !== header.doc || l.device !== device || !Array.isArray(l.rights) || !time(l.issued) || !(l.until === null || time(l.until)) || !(l.offlineUntil === null || time(l.offlineUntil)) || !time(l.recheck)) return null;

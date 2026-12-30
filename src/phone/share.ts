@@ -29,9 +29,10 @@ async function opened(f: Shared): Promise<string> {
   const id = idOf(f) ?? await f.open?.(); if (!id) throw new Error(t('Document is not loaded'));
   return id;
 }
-/** The file as a PDF with everything in it; null when the person decided against it. */
+/** The file as a PDF with everything in it; null when the person decided against it. (One whose author limits what may be
+ *  done with it is opened first, so those limits count and go with it.) */
 export async function pdfOf(f: Shared): Promise<Uint8Array | null> {
-  if (!idOf(f) && f.key) { const copy = await recovery.get(f.key); if (copy && !copy.drawings && !copy.redacted && !copy.book) return copy.bytes; }
+  if (!idOf(f) && f.key) { const copy = await recovery.get(f.key); if (copy && !copy.drawings && !copy.redacted && !copy.book && !copy.rights) return copy.bytes; }
   return (await import('../app/sign')).shareBytes(await opened(f));
 }
 /** The words of a file, page by page. */

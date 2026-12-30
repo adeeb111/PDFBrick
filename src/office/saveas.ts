@@ -2,6 +2,7 @@
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
 import { nextTurn } from '../core/save-turn';
 import { plainPath } from '../core/paths';
+import { may, refused, rightsOf } from '../core/rights';
 import { state, controller, renderer, refresh, shownName } from '../app/state';
 import { toast } from '../app/dom';
 import { keepFile, type Place } from '../app/native';
@@ -47,6 +48,8 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'ppt') {
     const hasArt = [...pages.values()].some(p => !isEmpty(p));
     if (!hasArt || flow) return void runTool('pdf-to-ppt');
+    /* (its pages go into the file as pictures) */
+    if (!may(id, 'copy')) { toast(refused('copy', rightsOf(id)), 'bad'); return; }
     const { bytes, notes } = await pptBytes(id);
     said(await keepFile(`${base()}.pptx`, bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'), t('PowerPoint file saved to your downloads.'), notes);
     return;

@@ -214,3 +214,18 @@ it('gives a whole group access, and carries the reader\'s name and the AI choice
   const l = { v: 1 as const, doc: DOC, title: '', user: 'u', name: 'Ben', device: 'd', rights: [], issued: 0, until: null, offlineUntil: null, recheck: 1 };
   expect(rightsOfLicence({ ...l, watermark: true }, 0).mark).toBe('Ben'); expect(rightsOfLicence(l, 0).mark).toBeUndefined();
 });
+
+it('makes no copy with a key no licence could be checked with, and tells the server nothing of it', async () => {
+  const was = io.answer!; io.calls = [];
+  io.answer = async (p, b) => p === 'about' ? { signKey: 'AAAA' } : was(p, b);
+  expect(await code(C.protectFor(pdf, SERVER, 'Plan', []))).toBe('not-the-server'); expect(io.calls).not.toContain('docs');
+});
+it('a person who may read only online does not end another person\'s offline time on the same computer', async () => {
+  grant.offline = 48; await C.openSealed(await sealed(), yes, now); expect(io.kept.has(DOC)).toBe(true);
+  /* (Cleo signs in here, and may read only while online) */
+  const was = io.answer!; grant.offline = 0;
+  io.answer = async (p, b) => { const r = await was(p, b); if (typeof r.licence !== 'string') return p === 'login' ? { ...r, name: 'Cleo' } : r; const licence = r.licence.replace('"user":"u","name":"Ben"', '"user":"c","name":"Cleo"'); return { ...r, licence, signature: b64(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(licence)))) }; };
+  await C.signOut(SERVER); const kept = io.kept.get(DOC); await C.signIn(SERVER, { trust: async () => true, signIn: async () => ({ name: 'Cleo', password: 'x' }) });
+  const o = (await C.openSealed(await sealed(), yes, now))!; expect(o.licence.name).toBe('Cleo'); expect(io.kept.get(DOC)).toBe(kept);
+  expect((await C.askAgain(o, clock, now)).then).toBe('stay'); expect(io.kept.get(DOC)).toBe(kept);
+});

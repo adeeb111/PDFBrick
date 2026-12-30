@@ -1,7 +1,7 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFSignature, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext, type PDFPage } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 import { tokens, scanPage } from '../core/content';
 import { visibleBox } from '../core/page-size';
@@ -301,6 +301,66 @@ function dropUndrawn(doc: PDFDocument): void {
   for (const xo of lists) for (const k of xo.keys()) if (!drawn.has(k.decodeText())) xo.delete(k);
 }
 
+/** Where a photo is written inside page content (BI … ID data EI), it keeps its camera details like any other: the content
+ *  with them taken out of each, or null when there was nothing to take out. */
+export function cleanInlinePhotos(src: string): string | null {
+  let out = '', from = 0; const re = /(?:^|\s)BI(?=\s)/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    const at = m.index + m[0].length, end = inlineImageEnd(src, at), id = /[\s\]>)]ID\s/g; id.lastIndex = at;
+    const d = id.exec(src); if (!d || d.index > end) continue;
+    const head = src.slice(at, d.index + 1), data = d.index + d[0].length;
+    if (!/\/(?:F|Filter)\s*\[?\s*\/DCT(?:Decode)?(?![A-Za-z])/.test(head) || !src.startsWith('\xff\xd8', data)) { re.lastIndex = Math.max(at, end); continue; }
+    const stop = data + src.slice(data, end).replace(/\s*EI$/, '').length, photo = enc(src.slice(data, stop)), clean = stripJpegMeta(photo);
+    if (clean !== photo) { out += src.slice(from, at) + head.replace(/(\/(?:L|Length)\s+)\d+/, `$1${clean.length}`) + src.slice(at + head.length, data) + latin1(clean); from = stop; }
+    re.lastIndex = Math.max(at, end);
+  }
+  return from ? out + src.slice(from) : null;
+}
+/** Every stream that is content: what the pages are drawn with, reused parts, patterns and letters that are drawings. */
+function contentStreams(doc: PDFDocument): [PDFRef, PDFRawStream][] {
+  const ctx = doc.context, refs = new Set<PDFRef>(), out: [PDFRef, PDFRawStream][] = [], add = (r: unknown) => { if (r instanceof PDFRef) refs.add(r); };
+  for (const p of doc.getPages()) { const c = p.node.get(PDFName.of('Contents')), l = p.node.lookup(PDFName.of('Contents')); if (l instanceof PDFArray) l.asArray().forEach(add); else add(c); }
+  for (const [ref, o] of ctx.enumerateIndirectObjects()) {
+    if (o instanceof PDFRawStream && (o.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || o.dict.lookup(PDFName.of('PatternType'))?.toString() === '1')) refs.add(ref);
+    const cp = o instanceof PDFDict && o.get(PDFName.of('Subtype'))?.toString() === '/Type3' ? o.lookup(PDFName.of('CharProcs')) : undefined;
+    if (cp instanceof PDFDict) for (const [, g] of cp.entries()) add(g);
+  }
+  for (const r of refs) { const s = ctx.lookup(r); if (s instanceof PDFRawStream) out.push([r, s]); }
+  return out;
+}
+/** What of a file, beside its properties, says who made it, where or when: for a check, in plain English words. */
+export function otherDetails(doc: PDFDocument): string[] {
+  const ctx = doc.context, out: string[] = [], cat = doc.catalog; let parts = cat.get(PDFName.of('PieceInfo')) ? 1 : 0, photos = 0, names = 0, signed = 0;
+  for (const d of everyDict(ctx)) {
+    if (d !== cat && ['Metadata', 'PieceInfo'].some(k => d.get(PDFName.of(k)))) parts++;
+    if (d.has(PDFName.of('ByteRange')) && d.has(PDFName.of('Contents'))) signed++;
+  }
+  for (const [, o] of ctx.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFRawStream)) continue;
+    const f = o.dict.lookup(PDFName.of('Filter')), l = f instanceof PDFArray ? f.asArray() : [f], kind = String(l[l.length - 1]);
+    if (kind !== '/DCTDecode' && kind !== '/JPXDecode') continue;
+    try {
+      let b = o.contents;
+      if (l.length > 1) { const outer = o.dict.clone(ctx); outer.set(PDFName.of('Filter'), ctx.obj(l.slice(0, -1) as PDFName[])); outer.delete(PDFName.of('DecodeParms')); b = decodePDFRawStream(PDFRawStream.of(outer, o.contents)).decode(); }
+      if ((kind === '/DCTDecode' ? stripJpegMeta(b) : stripJp2Meta(b).out) !== b) photos++;
+    } catch { /* (a picture that cannot be read) */ }
+  }
+  for (const [, s] of contentStreams(doc)) try { if (cleanInlinePhotos(latin1(decodePDFRawStream(s).decode()))) photos++; } catch { /* (content that cannot be read) */ }
+  for (const p of doc.getPages()) {
+    const an = p.node.lookup(PDFName.of('Annots')); if (!(an instanceof PDFArray)) continue;
+    for (let i = 0; i < an.size(); i++) { const a = an.lookup(i); if (a instanceof PDFDict && !['/Link', '/Widget', '/Popup'].includes(String(a.get(PDFName.of('Subtype')))) && COMMENT_SAYS.some(k => a.get(PDFName.of(k)))) names++; }
+  }
+  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  if (parts) out.push(`metadata in ${n(parts, 'picture or other part', 'pictures or other parts')}`);
+  if (photos) out.push(`camera details in ${n(photos, 'photo')}`);
+  if (names) out.push(`the name or date of ${n(names, 'comment')}`);
+  if (signed) out.push(`the signer of ${n(signed, 'signature')}`);
+  return out;
+}
+/* what a comment says of who wrote it and when (its number is one of a kind, and its subject is typed by the person) */
+const COMMENT_SAYS = ['T', 'M', 'CreationDate', 'Subj', 'NM'];
+const latin1 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
+
 /** Takes out the letters of a page that stand wholly outside its visible area. True when any went; 'unread' when there
  *  may be some that cannot be followed (in a reused part, or a font whose widths are not given). */
 function pastTheEdge(doc: PDFDocument, page: PDFPage): boolean | 'unread' {
@@ -312,6 +372,19 @@ function pastTheEdge(doc: PDFDocument, page: PDFPage): boolean | 'unread' {
   if (!r.removed) return false;
   page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(r.content)));
   return true;
+}
+
+/** Whether a comment or a field's box is drawn wholly see-through. */
+const seeThrough = (d: PDFDict) => { const v = d.lookup(PDFName.of('CA')); return v instanceof PDFNumber && v.asNumber() === 0; };
+/** Whether its box has no size, or stands wholly outside what the page shows. */
+function nowhere(d: PDFDict, page: PDFPage): boolean {
+  const r = d.lookup(PDFName.of('Rect')); if (!(r instanceof PDFArray) || r.size() < 4) return false;
+  const n = [0, 1, 2, 3].map(i => { const v = r.lookup(i); return v instanceof PDFNumber ? v.asNumber() : NaN; }); if (n.some(Number.isNaN)) return false;
+  const [x, X] = [Math.min(n[0], n[2]), Math.max(n[0], n[2])], [y, Y] = [Math.min(n[1], n[3]), Math.max(n[1], n[3])];
+  /* (a note's icon has a size of its own) */
+  if (X - x < 0.01 && Y - y < 0.01) return String(d.get(PDFName.of('Subtype'))) !== '/Text';
+  let b: ReturnType<typeof visibleBox>; try { b = visibleBox(page); } catch { return false; }
+  return x >= b.x + b.width || y >= b.y + b.height || X <= b.x || Y <= b.y;
 }
 
 /** The file without the words nobody sees on its pages (invisible, wholly see-through, outside the page, on a hidden
@@ -384,6 +457,23 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const clean = strip(only, obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }
+    for (const [ref, s] of contentStreams(doc)) {
+      let clean: string | null = null; try { clean = cleanInlinePhotos(latin1(decodePDFRawStream(s).decode())); } catch { /* (content that cannot be read) */ }
+      if (clean === null) continue;
+      const ns = ctx.flateStream(enc(clean));
+      for (const [k, v] of s.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
+      ctx.assign(ref, ns); photos++;
+    }
+    /* (a signature says who signed, when and where, and holds their certificate; in a copy that is changed it does not count) */
+    let signatures = 0;
+    for (const d of everyDict(ctx)) {
+      if (d.has(PDFName.of('ByteRange')) && d.has(PDFName.of('Contents'))) { for (const k of d.keys()) if (k !== PDFName.of('Type')) d.delete(k); signatures++; }
+    }
+    if (signatures) {
+      for (const d of everyDict(ctx)) { const v = d.lookup(PDFName.of('V')); if (d.lookup(PDFName.of('FT')) === PDFName.of('Sig') && v instanceof PDFDict && !v.has(PDFName.of('Contents'))) d.delete(PDFName.of('V')); }
+      for (const k of ['Perms', 'DSS']) cat.delete(PDFName.of(k));
+      removed.push(tn(signatures, 'The signer\u2019s details in {n} signature, which does not count in a changed copy', 'The signers\u2019 details in {n} signatures, which do not count in a changed copy'));
+    }
     if (photos) removed.push(tn(photos, 'Camera details in {n} photo (place, camera, serial number, date)', 'Camera details in {n} photos (place, camera, serial number, date)'));
     if (unsure) left.push(tn(unsure, 'Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)', 'Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)'));
   }
@@ -446,11 +536,14 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (unread.length) left.push(tn(unread.length, 'Page {pages}: there may be text outside its visible area', 'Pages {pages}: there may be text outside their visible area', { pages: list(unread) }));
     /* an answer in a field that shows neither on the screen nor on paper; flattened, the field goes whole */
     if (!o.forms) {
+      const shows = new Map<PDFDict, boolean>();
+      for (const p of doc.getPages()) { const l = p.node.lookup(PDFName.of('Annots')); if (l instanceof PDFArray) for (let i = 0; i < l.size(); i++) { const a = l.lookup(i); if (a instanceof PDFDict) shows.set(a, shows.get(a) || !nowhere(a, p)); } }
       let n = 0;
       try {
         for (const f of doc.getForm().getFields()) {
           const ws = f.acroField.getWidgets(), num = (d: PDFDict) => { const v = d.lookup(PDFName.of('F')); return v instanceof PDFNumber ? v.asNumber() : 0; };
-          if (!ws.length || ws.some(w => showsOn(num(w.dict), 'screen') || showsOn(num(w.dict), 'paper'))) continue;
+          /* (nor one with no size, or outside its page; a signature often has none) */
+          if (!ws.length || ws.some(w => (showsOn(num(w.dict), 'screen') || showsOn(num(w.dict), 'paper')) && (f instanceof PDFSignature || shows.get(w.dict) !== false))) continue;
           let had = false;
           for (const d of [f.acroField.dict, ...ws.map(w => w.dict)]) for (const k of ['V', 'DV', 'RV', 'AP']) if (d.has(PDFName.of(k))) { if (k !== 'AP') had = true; d.delete(PDFName.of(k)); }
           if (had) n++;
@@ -500,7 +593,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const st = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() ?? '' : '';
       const isComment = st && !['/Link', '/Widget'].includes(st);
       const flags = a instanceof PDFDict ? a.lookup(PDFName.of('F')) : undefined;
-      const unseen = isComment && st !== '/Popup' && flags instanceof PDFNumber && (flags.asNumber() & (HIDDEN | NO_VIEW)) !== 0;
+      const unseen = isComment && st !== '/Popup' && ((flags instanceof PDFNumber && (flags.asNumber() & (HIDDEN | NO_VIEW)) !== 0) || seeThrough(a as PDFDict) || nowhere(a as PDFDict, p));
       if (o.attachments && MEDIA_ANNOTS.has(st)) { annots.remove(i); mediaRemoved++; }
       else if ((o.comments && isComment) || (o.attachments && st === '/FileAttachment')) { annots.remove(i); annRemoved++; }
       else if (o.hiddenText && unseen) {
@@ -510,7 +603,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
         if (pop) for (let j = annots.size() - 1; j >= 0; j--) if (annots.get(j) === pop) { annots.remove(j); if (j < i) i--; }
       } else if (o.metadata && isComment && a instanceof PDFDict) {
         let hit = false;
-        for (const k of ['T', 'M', 'CreationDate']) if (a.get(PDFName.of(k))) { a.delete(PDFName.of(k)); hit = true; }
+        for (const k of COMMENT_SAYS) if (a.get(PDFName.of(k))) { a.delete(PDFName.of(k)); hit = true; }
         if (hit && st !== '/Popup') signed++;
       }
     }

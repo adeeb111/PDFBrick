@@ -3,6 +3,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from '
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { t, currentLang } from '../../i18n/i18n';
+import { named } from '../../core/xmp-names';
 
 const xmlText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -20,11 +21,11 @@ export function xmpWith(xml: string, changed: Record<string, string>): string {
     const inner = kind === 'text' ? xmlText(value)
       : kind === 'alt' ? `<rdf:Alt><rdf:li xml:lang="x-default">${xmlText(value)}</rdf:li></rdf:Alt>`
         : `<rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>${items.map(i => `<rdf:li>${xmlText(i)}</rdf:li>`).join('')}</rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>`;
-    const p = prop.replace(':', '\\:');
+    const p = named(xml, prop), as = (all: string) => /([\w.-]+:[\w.-]+)/.exec(all)![1];
     /* (the new text is given by a function, so a $ typed in a value is written as it is, not read as $& or $1) */
-    xml = xml.replace(new RegExp(`<${p}(?=[\\s/>])[^>]*?/>|<${p}(?=[\\s>])[^>]*>[\\s\\S]*?</${p}\\s*>`, 'g'), () => (value.trim() ? `<${prop}>${inner}</${prop}>` : ''));
+    xml = xml.replace(new RegExp(`<${p}(?=[\\s/>])[^>]*?/>|<${p}(?=[\\s>])[^>]*>[\\s\\S]*?</${p}\\s*>`, 'g'), all => (value.trim() ? `<${as(all)}>${inner}</${as(all)}>` : ''));
     /* (written as an attribute of its description: <rdf:Description pdf:Producer="…">) */
-    xml = xml.replace(new RegExp(`\\s${p}\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), () => (kind === 'text' && value.trim() ? ` ${prop}="${xmlText(value)}"` : ''));
+    xml = xml.replace(new RegExp(`\\s${p}\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), all => (kind === 'text' && value.trim() ? ` ${as(all)}="${xmlText(value)}"` : ''));
   }
   return xml;
 }

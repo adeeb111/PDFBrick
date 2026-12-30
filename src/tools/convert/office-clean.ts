@@ -216,10 +216,10 @@ const MAX_NESTED = 3;
  */
 export async function offlinePackage(bytes: Uint8Array, depth = 0, left?: Left): Promise<Uint8Array> {
   const { zipSync } = await import('fflate'), { safeUnzip, TooBig } = await import('../../formats/zip');
-  let files: Record<string, Uint8Array>;
-  try { files = safeUnzip(bytes); } catch (e) { if (e instanceof TooBig) throw e; throw cannotCheck(); }
+  let files: Record<string, Uint8Array>, changed = false;
+  /* (a part that is in it twice: only one of them is seen here, and the program may read the other, so it is packed anew) */
+  try { files = safeUnzip(bytes, {}, () => { changed = true; }); } catch (e) { if (e instanceof TooBig) throw e; throw cannotCheck(); }
   const odf = (!!files.mimetype && /^application\/vnd\.oasis\.opendocument/.test(strFromU8(files.mimetype, true))) || 'META-INF/manifest.xml' in files;
-  let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!data.length || path.endsWith('/') || path === 'mimetype') continue;
     const now = await cleanPart(path, data, odf, depth, left);

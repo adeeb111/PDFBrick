@@ -21,9 +21,11 @@ export function checks(s: SigReport): string[] {
         ? (expired ? t('Certificate dates: not valid when signed, expired {date}', { date }) : t('Certificate dates: not valid when signed, valid until {date}', { date }))
         : (expired ? t('Certificate dates: valid when signed, expired {date}', { date }) : t('Certificate dates: valid when signed, valid until {date}', { date })));
     lines.push(s.selfSigned ? t('Issuer: self-signed (it vouches for itself); not checked against trusted authorities')
+      : s.issuedByIncluded === null && s.signatureOk ? t('Issuer: {issuer} (its certificate is not in the file); not checked against trusted authorities', { issuer: c.issuer })
       : s.issuedByIncluded === false ? t('Issuer: {issuer} (its certificate in the file does not match); not checked against trusted authorities', { issuer: c.issuer })
         : t('Issuer: {issuer}; not checked against trusted authorities', { issuer: c.issuer }));
   }
+  if (s.notForSigning) lines.push(t('Use of the certificate: it is not made for signing'));
   if (s.weak) lines.push(t('Hash: {weak}, which is broken (it can be forged), so this signature is not trusted', { weak: s.weak }));
   lines.push(t('Revocation: not checked (that needs the internet)'));
   lines.push(t('Trusted timestamp: none checked'));
@@ -45,7 +47,7 @@ export function judge(s: SigReport): { verdict: Verdict; result: string; meaning
   if (s.changedAfter && s.mdp === 1) return { verdict: 'bad', result: t('Changed against the signer\u2019s rule'), meaning: lines };
   if (s.weak) return { verdict: 'bad', result: t('Broken hash (not trusted)'), meaning: lines };
   const c = s.signer, at = s.signingTime ?? new Date();
-  const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
+  const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || !s.issuedByIncluded || s.notForSigning || s.changedAfter || (c && new Date() > c.notAfter);
   /* (changed after it was signed: "intact" would say more than is known, though the signed version is still whole) */
   if (s.changedAfter) return { verdict: 'warn', result: t('Changed since it was signed'), meaning: lines };
   return { verdict: notes ? 'warn' : 'ok', result: notes ? t('Intact, with notes') : t('Intact'), meaning: lines };

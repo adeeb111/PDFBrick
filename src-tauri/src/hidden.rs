@@ -50,7 +50,7 @@ impl Hidden {
             let at = f[i].1;
             if let Some(n) = mark_at(c, at) { while i < f.len() && f[i].1 < at + n { i += 1; } continue; }
             /* ("&" stands in a web page as &amp;, "<" in Markdown as &lt;) */
-            let key = entity(&f, i).map_or(f[i].0, |(c, _)| c);
+            let key = entity(&f, i).map_or(f[i].0, |(c, _)| c[0]);
             let hit = by.get(&key).into_iter().flatten().find_map(|(n, w)| fits(&f, c, i, w).or_else(|| wide(&f, i, w)).map(|e| (*n, e))).or_else(|| if i > 0 && f[i - 1].0 == CUT { words.iter().find_map(|(n, w)| (1..w.len().saturating_sub(PART - 1)).find_map(|b| fits(&f, c, i, &w[b..])).map(|e| (*n, e))) } else { None });
             /* (an amount written another way, 1450 for $1,450.00, is that amount) */
             let hit = hit.or_else(|| if sums.is_empty() { None } else { number_at(&f, i).and_then(|(e, v)| sums.iter().find(|(_, s)| s.iter().any(|x| v.contains(x))).map(|(n, _)| (*n, e))) });
@@ -133,7 +133,7 @@ const CUT: char = '\u{2026}';
 const PART: usize = 3;
 fn accent(c: char) -> bool { matches!(c, '\u{300}'..='\u{36f}') }
 /// Signs nobody sees, or that only say where a line may break.
-fn unseen(c: char) -> bool { matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}' | '\u{fffe}') || (c.is_control() && !c.is_whitespace()) }
+fn unseen(c: char) -> bool { matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}' | '\u{fffe}' | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{e0000}'..='\u{e007f}') || (c.is_control() && !c.is_whitespace()) }
 /// The letters in one form for comparing, each with its place in the text: small ones, joined and wide letters and accents
 /// taken apart, one kind of quote and of dash, and without what nobody sees (with the line break after a hyphen of that kind).
 fn folded(c: &[char]) -> Vec<(char, usize)> {
@@ -159,9 +159,25 @@ fn folded(c: &[char]) -> Vec<(char, usize)> {
     let mut a = 0; while a < out.len() { let mut b = a; while b < out.len() && accent(out[b].0) { b += 1; } if b > a + 1 { let mut l: Vec<char> = out[a..b].iter().map(|x| x.0).collect(); l.sort_unstable(); for (x, c) in out[a..b].iter_mut().zip(l) { x.0 = c; } } a = b + 1; }
     out
 }
-fn entity(c: &[(char, usize)], a: usize) -> Option<(char, usize)> {
-    if c[a].0 != '&' { return None; }
-    [('&', "&amp;"), ('<', "&lt;"), ('>', "&gt;"), ('"', "&quot;")].into_iter().find(|(_, e)| e.chars().enumerate().all(|(i, x)| c.get(a + i).is_some_and(|y| y.0 == x))).map(|(x, e)| (x, e.len()))
+/// The letter written at `a` as a web page or an address may write it (&amp;, &#65;, &#x41;, %41, %C3%AB), in the form for
+/// comparing, and how long that is.
+fn entity(c: &[(char, usize)], a: usize) -> Option<(Vec<char>, usize)> {
+    if !matches!(c[a].0, '&' | '%') { return None; }
+    let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
+    let letters = |x: char, n: usize| { let l: Vec<char> = folded(&[x]).into_iter().map(|(c, _)| c).collect(); (!l.is_empty()).then_some((l, n)) };
+    if at(a) == '%' {
+        let byte = |i: usize| if at(i) == '%' { at(i + 1).to_digit(16).zip(at(i + 2).to_digit(16)).map(|(h, l)| (h * 16 + l) as u8) } else { None };
+        let n = match byte(a)? { 0x21..=0x7e => 1, 0xc2..=0xdf => 2, 0xe0..=0xef => 3, 0xf0..=0xf4 => 4, _ => return None };
+        let l: Vec<u8> = (0..n).map_while(|k| byte(a + 3 * k)).collect();
+        return letters(std::str::from_utf8(&l).ok()?.chars().next()?, 3 * n);
+    }
+    if at(a + 1) == '#' {
+        let hex = at(a + 2) == 'x'; let from = a + if hex { 3 } else { 2 };
+        let s: String = (from..from + 8).map(at).take_while(|x| x.is_digit(if hex { 16 } else { 10 })).collect(); let end = from + s.len();
+        if at(end) != ';' { return None; }
+        return letters(char::from_u32(u32::from_str_radix(&s, if hex { 16 } else { 10 }).ok()?)?, end + 1 - a);
+    }
+    [('&', "&amp;"), ('<', "&lt;"), ('>', "&gt;"), ('"', "&quot;")].into_iter().find(|(_, e)| e.chars().enumerate().all(|(i, x)| c.get(a + i).is_some_and(|y| y.0 == x))).map(|(x, e)| (vec![x], e.len()))
 }
 /// How long the space between two words is at `a`: spaces, line breaks, those written \n in JSON or %20 in an address, and
 /// Markdown's stars.
@@ -204,6 +220,8 @@ fn new_word(c: &[(char, usize)], orig: &[char], k: usize) -> bool {
 /// Where the word (folded) ends when it starts at `i`. Inside it a line may break after a hyphen, and Markdown's stars and
 /// the backslash before a sign may stand. A word cut off by "…" ends there when enough of it is left to know it by.
 fn fits(c: &[(char, usize)], orig: &[char], i: usize, w: &[char]) -> Option<usize> {
+    /* (most words are another word from one of their first letters on: seen before anything else is looked at) */
+    for (x, y) in c[i..].iter().zip(w) { if !x.0.is_alphanumeric() || !y.is_alphanumeric() { break; } if x.0 != *y { return None; } }
     /* (`other`: something else than what is written in the entry parts its words; `bare`: nothing does, and no capital says so) */
     let (mut a, mut b, mut other, mut bare) = (i, 0, false, false); let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
     while b < w.len() {
@@ -222,7 +240,7 @@ fn fits(c: &[(char, usize)], orig: &[char], i: usize, w: &[char]) -> Option<usiz
             while at(a) != w[b] && matches!(at(a), '*' | '\\') { a += 1; }
         }
         if a >= c.len() { return None; }
-        match entity(c, a) { Some((x, n)) if x == w[b] => a += n, _ if c[a].0 == w[b] => a += 1, _ => return None }
+        match entity(c, a) { Some((x, n)) if w[b..].starts_with(&x) => { a += n; b += x.len() - 1; } _ if c[a].0 == w[b] => a += 1, _ => return None }
         b += 1;
     }
     (!other || is_name(c, orig, i, a, false, bare)).then_some(a)
@@ -332,7 +350,8 @@ mod tests {
     }
     /// Text, and what stands in its place: read by tests/round4-agent.test.ts too, which holds cli-hidden.ts to the same.
     const SAME_CASES: &str = r#"[
-        ["Tarn Hollow Ltd", "Will Ow", "Nora Quill", "Griffin-Smith", "$1,450.00", "613 555 0100", "Studio 54"],
+        ["Tarn Hollow Ltd", "Will Ow", "Nora Quill", "Griffin-Smith", "$1,450.00", "613 555 0100", "Studio 54", "Zo\u00eb Quimby"],
+        ["T&#97;rn &#x48;ollow Ltd", "[1]"], ["/%54arn%20Hollo%77%20Ltd/a", "/[1]/a"], ["Zo%C3%AB%20Quimby", "[8]"], ["Zo&#235; Quimby", "[8]"], ["Tarn\u3164 Ho\udb40\udc63llow Ltd", "[1]"], ["100%25 of R&#38;D", "100%25 of R&#38;D"],
         ["Tarn_Hollow_Ltd.pdf", "[1].pdf"], ["tarn-hollow-ltd.example", "[1].example"], ["TarnHollowLtd", "[1]"], ["http://tarnhollowltd.example/a", "http://[1].example/a"], ["TARNHOLLOWLTD", "[1]"],
         ["info@mytarnhollowltd.example", "info@my[1].example"], ["tarn.hollow.ltd@post.example", "[1]@post.example"], ["TarnHollowLtdInvoice2", "[1]Invoice2"], ["a tarn+hollow+ltd b", "a [1] b"],
         ["| Nora | Quill |", "| [3] |"], ["\"Nora\",\"Quill\",7", "\"[3]\",7"], ["Nora\tQuill", "[3]"], ["noraquill@post.example", "[3]@post.example"], ["Tarn Ho\u2026", "[1]\u2026"], ["Tarn_Ho\u2026", "[1]\u2026"],
@@ -343,7 +362,7 @@ mod tests {
     #[test]
     fn a_name_with_other_signs_or_none_between_its_words() {
         let l: Vec<Vec<String>> = serde_json::from_str(SAME_CASES).unwrap(); let h = Hidden(l[0].clone());
-        for x in &l[1..] { let a = h.hide(&x[0]); let mut short = a.clone(); for n in 1..8 { for how in ["", " lower", " upper", " title", " other"] { short = short.replace(&format!("[hidden {n}{how}]"), &format!("[{n}]")); } } assert_eq!(short, x[1], "{}", x[0]); assert_eq!(h.hide(&a), a); }
+        for x in &l[1..] { let a = h.hide(&x[0]); let mut short = a.clone(); for n in 1..9 { for how in ["", " lower", " upper", " title", " other"] { short = short.replace(&format!("[hidden {n}{how}]"), &format!("[{n}]")); } } assert_eq!(short, x[1], "{}", x[0]); assert_eq!(h.hide(&a), a); }
         /* cells next to each other, each a text of its own */
         let mut v = json!({ "rows": [["Nora", "Quill", 7], ["Nora", 7, "Quill"], ["Will", "Own"]], "content": [{ "cell": "A1", "value": "to Nora" }, { "cell": "B1", "value": "Quill, Ottawa" }] }); h.hide_all(&mut v);
         assert_eq!(v, json!({ "rows": [["[hidden 3 other]", "[hidden 3 other]", 7], ["Nora", 7, "Quill"], ["Will", "Own"]], "content": [{ "cell": "A1", "value": "to [hidden 3 other]" }, { "cell": "B1", "value": "[hidden 3 other], Ottawa" }] }));

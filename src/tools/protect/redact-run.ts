@@ -54,7 +54,7 @@ export async function redactWords(renderer: ToolContext['renderer'], key: string
   if (elsewhere.length) { return stop(t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: elsewhere.join(', ') })); }
   if (!f.boxes.length && !f.cleaned.length && !(o.attachments && f.elsewhere.length)) {
     /* (not found is not the same as not there: a scan has no words to look in) */
-    return stop([t('Nothing found on the pages.'), bare.length ? unreadSaid(bare) : ''].filter(Boolean).join(' '), !bare.length);
+    return stop([t('Nothing found on the pages.'), bare.length ? unreadSaid(bare) : t('Words inside pictures are not found: look at the pages before you send the file.')].join(' '), !bare.length);
   }
   /* (nobody is looking: the person has to know of the pages that could not be read) */
   if (bare.length && !(await sure(tn(bare.length, 'Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?', 'Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?', { pages: some(bare) })))) return null;

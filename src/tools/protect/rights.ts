@@ -47,11 +47,13 @@ export async function run(ctx: ToolContext) {
           if (!await C.signedIn(server)) { ctx.toast(signInFirst(server), 'bad'); return; }
           /* (nobody gets access without a person's yes: --yes, or the AI app's confirm) */
           const who = [...names, ...groups].join(', ');
-          if (who && !await ask(t('Give {who} access to “{title}”?', { who, title: String(v.title).trim() }))) return;
+          const title = String(v.title).trim();
+          /* (nor does a server get the title and the key of a document) */
+          if (!await ask(who ? t('Give {who} access to “{title}”?', { who, title }) : t('Keep the key of “{title}” on {server}? Only you can open the copy then.', { title, server }))) return;
         }
         /* (the person typed this address just now, so it is not asked about again) */
         else if (!await C.signIn(server, { ...asks, trust: async () => true })) return;
-        const rights = [...(['print', 'copy', 'annotate', 'fill', 'ai'] as What[]).filter(w => v![w]), ...(v.edit ? ['edit', 'assemble'] as What[] : [])], ends = Number(v.ends), offline = Number(v.offline);
+        const rights = [...(['print', 'copy', 'annotate', 'fill', 'ai'] as What[]).filter(w => v![w]), ...(v.edit ? (['edit', 'assemble'] as What[]).filter(w => may(id, w)) : [])], ends = Number(v.ends), offline = Number(v.offline);
         const out = await C.protectFor(ctx.controller.current(id).bytes, server, String(v.title).trim(), [...names.map(name => ({ name })), ...groups.map(group => ({ group }))].map(who => ({ ...who, rights, ...(ends ? { until: Date.now() + ends * DAY } : {}), ...(offline ? { offline } : {}) })), !!v.mark);
         try { localStorage.setItem(LAST, server); } catch { /* typed again next time */ }
         ctx.download(`${baseName(ctx.docName())}-protected.pdf`, out);

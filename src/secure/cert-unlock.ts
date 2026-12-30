@@ -387,7 +387,9 @@ export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, pa
   try { dict = await reader.read(); } catch { throw new CertUnlockError('damaged', t('The file is damaged')); }
   if (!dict || nameIn(dict, 'Filter') !== 'Adobe.PubSec') throw new CertUnlockError('not-certificate-lock', t('This document is not locked with a certificate, so a certificate does not open it'));
   const lock = new Lock(dict, identitiesOf(p12, password)), { context } = reader;
-  for (const name of [lock.streams, lock.strings, lock.files]) await lock.way(name);
+  for (const name of [lock.streams, lock.strings]) await lock.way(name);
+  /* (attachments may be for other people: that counts only when there are any) */
+  if ([...reader.found].some(([, o]) => o instanceof PDFRawStream && o.dict.lookup(N('Type')) === N('EmbeddedFile'))) await lock.way(lock.files);
 
   const lockAt = reader.lock instanceof PDFRef ? reader.lock : undefined;
   let packed = false;

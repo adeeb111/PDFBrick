@@ -7,7 +7,7 @@ export interface Place { at: number; end: number; /** which of the words */ n: n
 interface Folded { c: string[]; /** where each letter stands in the text, and where it ends */ at: number[]; to: number[]; /** as written */ was: string[] }
 
 const CUT = '\u2026', PART = 3;
-const UNSEEN = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f\ufffe]|(?!\s)\p{Cc}/u;
+const UNSEEN = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f\ufffe\u115f\u1160\u3164\uffa0\u{e0000}-\u{e007f}]|(?!\s)\p{Cc}/u;
 const accent = (c: string) => c >= '\u0300' && c <= '\u036f';
 const SAME: [RegExp, string][] = [[/[\u2018-\u201b\u02bc\u2032\u00b4]/, "'"], [/[\u201c-\u201f\u00ab\u00bb\u2033]/, '"'], [/[\u2010-\u2015\u2212]/, '-']];
 /** The letters in one form for comparing: small, joined and wide letters and accents apart, one kind of quote and dash. */
@@ -29,7 +29,20 @@ function folded(s: string): Folded {
 const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c), digit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9' && c.length === 1;
 const letter = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c), gap = (c: string | undefined) => isSpace(c) || c === '-' || c === '_';
 const ENTITY: [string, string][] = [['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;'], ['"', '&quot;']];
-const entity = (c: string[], a: number) => (c[a] === '&' ? ENTITY.find(([, e]) => [...e].every((x, i) => c[a + i] === x)) : undefined);
+/** The letter written at `a` as a web page or an address may write it (&amp;, &#65;, %41, %C3%AB), in the form for comparing,
+ *  and how long that is. */
+function entity(c: string[], a: number): [string[], number] | undefined {
+  const letters = (x: string, n: number): [string[], number] | undefined => { const l = folded(x).c; return l.length ? [l, n] : undefined; };
+  if (c[a] === '%') {
+    const s = c.slice(a, a + 12).join(''), b = parseInt(s.slice(1, 3), 16), n = b > 0x20 && b < 0x7f ? 1 : b >= 0xc2 && b < 0xe0 ? 2 : b >= 0xe0 && b < 0xf0 ? 3 : b >= 0xf0 && b < 0xf5 ? 4 : 0;
+    const hex = n ? new RegExp(`^(?:%[0-9a-f]{2}){${n}}`).exec(s)?.[0] : undefined; if (!hex) return undefined;
+    try { return letters(decodeURIComponent(hex), 3 * n); } catch { return undefined; }
+  }
+  if (c[a] !== '&') return undefined;
+  const m = c[a + 1] === '#' ? /^&#(?:x([0-9a-f]{1,8})|(\d{1,8}));/.exec(c.slice(a, a + 12).join('')) : null;
+  if (m) { const n = m[1] ? parseInt(m[1], 16) : Number(m[2]); return n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? letters(String.fromCodePoint(n), m[0].length) : undefined; }
+  const e = ENTITY.find(([, x]) => [...x].every((y, i) => c[a + i] === y)); return e && [[e[0]], e[1].length];
+}
 function space(c: string[], a: number): number {
   let e = a, any = false;
   for (;;) {
@@ -76,7 +89,7 @@ function fits(f: Folded, i: number, w: string[], from = 0): number {
       while (c[a] !== w[b] && (c[a] === '*' || c[a] === '\\')) a++;
     }
     if (a >= c.length) return -1;
-    const en = entity(c, a); if (en && en[0] === w[b]) a += en[1].length; else if (c[a] === w[b]) a++; else return -1;
+    const en = entity(c, a); if (en && en[0].every((x, k) => w[b + k] === x)) { a += en[1]; b += en[0].length - 1; } else if (c[a] === w[b]) a++; else return -1;
     b++;
   }
   return !other || isName(f, i, a, false, bare) ? a : -1;
@@ -126,7 +139,7 @@ export function placesIn(words: string[]): (text: string) => Place[] {
       const mark = c[i] === '[' ? /^\[hidden \d{1,4}(?: (?:lower|upper|title|other))?\]/.exec(text.slice(f.at[i], f.at[i] + 24)) : null;
       if (mark) { const to = f.at[i] + mark[0].length; while (i < c.length && f.at[i] < to) i++; continue; }
       let n = -1, e = -1;
-      for (const x of by.get(entity(c, i)?.[0] ?? c[i]) ?? []) { e = fits(f, i, x.w); if (e < 0) e = wide(c, i, x.w); if (e >= 0) { n = x.n; break; } }
+      for (const x of by.get(entity(c, i)?.[0][0] ?? c[i]) ?? []) { e = fits(f, i, x.w); if (e < 0) e = wide(c, i, x.w); if (e >= 0) { n = x.n; break; } }
       if (n < 0 && c[i - 1] === CUT) out2: for (const x of list) for (let b = 1; b <= x.w.length - PART; b++) { e = fits(f, i, x.w, b); if (e >= 0) { n = x.n; break out2; } }
       if (n < 0 && sums.length) { const m = numberAt(c, i), s = m && sums.find(q => q.v.some(v => m.v.includes(v))); if (s) { n = s.n; e = m.end; } }
       if (n < 0 || e <= i) { i++; continue; }

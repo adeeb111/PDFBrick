@@ -1,8 +1,15 @@
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
-import { secureClean, CLEAN_DEFAULTS } from '../../secure/clean';
+import { PDFDocument, PDFName } from 'pdf-lib';
+import { secureClean, otherDetails, CLEAN_DEFAULTS } from '../../secure/clean';
 import { investigate } from '../../inspect/detective';
 import { t } from '../../i18n/i18n';
+
+/** Whether the properties or the XMP of a file say anything. */
+async function namesIn(b: Uint8Array): Promise<boolean> {
+  const d = await PDFDocument.load(b, { updateMetadata: false });
+  return d.catalog.has(PDFName.of('Metadata')) || [d.getTitle(), d.getAuthor(), d.getSubject(), d.getKeywords(), d.getCreator(), d.getProducer()].some(x => x?.trim());
+}
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), d = CLEAN_DEFAULTS;
@@ -27,7 +34,9 @@ export async function run(ctx: ToolContext) {
   const { out, removed, left: kept } = await secureClean(ctx.controller.current(id).bytes, v as never, flatten);
   // check the copy like the PDF Detective would
   const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => [t('Still in the copy'), `${s.title}: ${f.title}`]));
+  /* (the Detective tells of the author and the programs, but does not call them a finding) */
+  if (otherDetails(await PDFDocument.load(out, { updateMetadata: false })).length || await namesIn(out)) left.push([t('Still in the copy'), t('Details about who made it, when or with what')]);
   left.unshift(...kept.map(k => [t('Still in the copy'), k]));
   ctx.download(`${baseName(ctx.docName())}-clean.pdf`, out);
-  await ctx.report(t('Secure Export'), ['', t('What')], [...undrawn.map(n => [t('Not in the copy'), t('The answer in {name}: no font here has all its letters, so it could not be drawn on the page.', { name: n })]), ...removed.map(r => [t('Removed'), r]), ...left], kept.length ? t('Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.') : left.length ? t('The points marked "Still in the copy" were not part of what you chose to remove.') : t('The Detective found nothing else to report in the copy.'));
+  await ctx.report(t('Secure Export'), ['', t('What')], [...undrawn.map(n => [t('Not in the copy'), t('The answer in {name}: no font here has all its letters, so it could not be drawn on the page.', { name: n })]), ...removed.map(r => [t('Removed'), r]), ...left], kept.length ? t('Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.') : left.length ? t('The points marked "Still in the copy" were not chosen, or PDFBrick does not remove them.') : t('The Detective found nothing else to report in the copy.'));
 }

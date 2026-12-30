@@ -8,6 +8,7 @@ import { OperationError, stopIfAborted } from './controller';
 import { notCarried } from './carry-left';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
 import { collectGarbage } from './gc';
+import { named as xmpName, prefixes } from './xmp-names';
 import { dropPageScripts } from './page-scripts';
 import { t, tn } from '../i18n/i18n';
 
@@ -374,14 +375,14 @@ function carriedXmp(src: PDFDocument, tagged: boolean): string | undefined {
     if (!/<x:xmpmeta|<rdf:RDF/.test(xml)) return undefined;
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), id = typeof crypto !== 'undefined' && crypto.randomUUID ? `uuid:${crypto.randomUUID()}` : undefined;
     const set = (prop: string, value: string | undefined) => {
-      const p = prop.replace(':', '\\:');
+      const p = xmpName(xml, prop);
       xml = xml.replace(new RegExp(`(<${p}(?=[\\s>])[^>]*>)[^<]*(</${p}\\s*>)`, 'g'), (_w, a, b) => (value === undefined ? '' : `${a}${value}${b}`))
         .replace(new RegExp(`(\\s${p}\\s*=\\s*)("[^"]*"|'[^']*')`, 'g'), (_w, a) => (value === undefined ? '' : `${a}"${value}"`));
     };
     for (const p of ['xmp:ModifyDate', 'xmp:MetadataDate']) set(p, now);
     set('xmpMM:InstanceID', id);
     /* (the PDF/A part, conformance and amendment, and PDF/UA's part when untagged: elements and attributes) */
-    for (const ns of tagged ? ['pdfaid'] : ['pdfaid', 'pdfuaid']) xml = xml.replace(new RegExp(`<${ns}:(\\w+)(?=[\\s/>])[^>]*?/>|<${ns}:(\\w+)(?=[\\s>])[^>]*>[\\s\\S]*?</${ns}:\\2\\s*>`, 'g'), '').replace(new RegExp(`\\s${ns}:\\w+\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), '');
+    for (const ns of (tagged ? ['pdfaid'] : ['pdfaid', 'pdfuaid']).map(n => prefixes(xml, n))) xml = xml.replace(new RegExp(`<${ns}:(\\w+)(?=[\\s/>])[^>]*?/>|<${ns}:(\\w+)(?=[\\s>])[^>]*>[\\s\\S]*?</${ns}:\\2\\s*>`, 'g'), '').replace(new RegExp(`\\s${ns}:\\w+\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), '');
     return xml;
   } catch { return undefined; }
 }
