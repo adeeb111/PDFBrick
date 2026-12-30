@@ -52,7 +52,9 @@ $names = @{ pdf = "PDF document"; docx = "Word document"; pptx = "PowerPoint pre
 $verbText = [ordered]@{ open = "Open with PDFBrick"; combine = "Combine into one PDF with PDFBrick"; convert = "Convert to PDF with PDFBrick"; markdown = "Markdown with PDFBrick"; studio = "Edit with PDFBrick Web Studio" }
 $verbFlag = @{ open = ""; combine = "--combine "; convert = "--convert "; markdown = "--markdown "; studio = "--studio " }
 $groups = [ordered]@{}
-foreach ($ext in ($opens + $backup + $combines + $converts + $markdowns + $studio | Select-Object -Unique)) {
+# (types that run as programs: Windows refuses a package that asks for one. They still open from inside PDFBrick)
+$reserved = "bat", "cmd", "com", "exe", "msi", "reg", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "scr", "pif", "lnk", "url", "inf", "cpl", "dll"
+foreach ($ext in ($opens + $backup + $combines + $converts + $markdowns + $studio | Select-Object -Unique | Where-Object { $reserved -notcontains $_ })) {
   $verbs = @(); if ($opens -contains $ext) { $verbs += "open" }
   if ($combines -contains $ext) { $verbs += "combine" }; if ($converts -contains $ext) { $verbs += "convert" }; if ($markdowns -contains $ext) { $verbs += "markdown" }; if ($studio -contains $ext) { $verbs += "studio" }
   $kind = if ($kinds.ContainsKey($ext)) { $kinds[$ext] } else { "other" }
@@ -108,7 +110,7 @@ if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed" }
 & "$bin\makepri.exe" new /pr $stage /cf $cfg /mn (Join-Path $stage "AppxManifest.xml") /of (Join-Path $stage "resources.pri") /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makepri new failed" }
 $pkg = Join-Path $out "PDFBrick-$v-x64.msix"
-& "$bin\makeappx.exe" pack /d $stage /p $pkg /o | Select-Object -Last 3
+& "$bin\makeappx.exe" pack /d $stage /p $pkg /o | Where-Object { $_ -match 'error|succe' }
 if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed" }
 if ($Sign) {
   & "$bin\signtool.exe" sign /sha1 $Sign /fd sha256 /tr http://time.certum.pl /td sha256 $pkg | Select-Object -Last 1
