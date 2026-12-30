@@ -49,6 +49,8 @@ h2 { font-size: 1.3rem; letter-spacing: -0.02em; margin: 12px 0 0; }
 .onlinux .sendlist + h2 { margin-top: 8px; }
 .onlinux pre { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--mortar); color: var(--ink); font-size: 0.88rem; overflow-x: auto; }
 #content, .onpc, .onlinux, .onphone, .block { min-width: 0; display: grid; gap: 16px; }
+.pishots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pishots img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 [hidden] { display: none !important; }
 /* keyboard: the first stop jumps to the page; hidden until it has focus */
 .skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 10px 16px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px var(--brick); }
@@ -96,6 +98,12 @@ h2 { font-size: 1.3rem; letter-spacing: -0.02em; margin: 12px 0 0; }
 <pre tabindex="0"><code>tar xzf PDFBrick-kit.tar.gz</code></pre>
 <!-- linux:files:end -->
 <!-- linux:wait <p>The files are not ready yet. Until then, use <a href="app/">PDFBrick Web</a> in the browser.</p> -->
+<div class="block" id="linux-pi">
+<h2>For a small touch screen on a Raspberry Pi <span class="tag">early</span></h2>
+<p>A lighter PDFBrick for a screen of about 5 inches: Draw, Word, Excel, PowerPoint, Notes and Scan, made for a finger. In English.</p>
+<div class="pishots"><img src="assets/pi-home.webp" width="720" height="1120" loading="lazy" alt="The start page: Draw, Word, Excel, PowerPoint, Notes and Scan, and Open a file."><img src="assets/pi-draw.webp" width="720" height="1120" loading="lazy" alt="A house and a sun drawn by finger, with the pen tools along the bottom."><img src="assets/pi-sheet.webp" width="720" height="1120" loading="lazy" alt="A sheet with the costs of a garden and their total."></div>
+<p>There is no download yet. The code is open: <a href="https://github.com/adeeb111/PDFBrick/tree/pi">see it on GitHub</a>. For a Pi with a normal screen, take the Raspberry Pi app above.</p>
+</div>
 <p class="towin">On Windows? <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" data-here download>Download for PC</a></p>
 </div>
 <div class="onphone" hidden>

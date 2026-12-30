@@ -12,10 +12,14 @@
     const mail = ph.querySelector('a[href^="mailto:"]'); if (mail) mail.href = mail.href.replace(/pdfbrick\.com%2Fget(%23linux)?/, `pdfbrick.com%2Fget${linux ? '%23linux' : ''}`);
     // PDFBrick itself sends here, and says when it is the AppImage: that one first
     if (location.hash === '#linux-appimage') { const b = document.getElementById('linux-appimage'); if (b) lx.querySelector('.sendlist')?.before(b); }
+    // from the Raspberry Pi button: its own file first
+    if (location.hash === '#linux-pi') { const li = lx.querySelector('[data-arch=arm64]'); li?.parentElement.prepend(li); }
   };
   addEventListener('hashchange', () => { clearTimeout(starts); show(); if (asked()) { if (phone) lx.scrollIntoView(); else scrollTo(0, 0); } });
   show();
   if (!lx.hidden) {
+    // (the browser goes to a part of the page by itself, but this one was hidden when it tried)
+    if (location.hash === '#linux-pi' && !phone) scrollTo(0, 0);
     const arm = () => { const li = lx.querySelector('[data-arch=arm64]'); li?.parentElement.prepend(li); };
     if (/aarch64|arm64/i.test(navigator.userAgent)) arm();
     else if (window.PDFBRICK_LINUX) navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then(v => { if (v.architecture === 'arm') arm(); }).catch(() => {});
