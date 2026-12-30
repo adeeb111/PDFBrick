@@ -180,3 +180,24 @@ describe('after atomic-agent: lessons, name resolution, the answer held to a sha
     expect(got).toEqual(s);
   });
 });
+
+describe('a protecting step the request asks for', () => {
+  const flow = (text: string, steps: object[]) => fromModel(text, {}, async () => JSON.stringify({ steps }));
+  const small = { brick: 'compress', params: {} };
+  it('cannot be left out, turned off or done to only some files by the model', async () => {
+    const q = 'remove metadata and compress it';
+    expect(await flow(q, [small])).toBeNull();
+    expect(await flow(q, [{ brick: 'secure', params: { metadata: false } }, small])).toBeNull();
+    expect(await flow(q, [{ brick: 'secure', params: {}, first: 1 }, small])).toBeNull();
+    expect((await flow(q, [{ brick: 'secure', params: {} }, small]))!.steps.map(s => s.step)).toEqual(['secure', 'compress']);
+    expect((await flow(q, [{ brick: 'secure', params: {}, only: ['pdf'] }, small]))!.steps).toHaveLength(2);
+  });
+  it('redacting too, which the request is not otherwise read for', async () => {
+    const q = 'redact the word Oak and compress it';
+    expect(await flow(q, [small])).toBeNull();
+    expect(await flow(q, [{ brick: 'redact', params: { words: '', pattern: '' } }, small])).toBeNull();
+    expect(await flow(q, [{ brick: 'redact', params: { words: 'Oak' }, first: 1 }, small])).toBeNull();
+    expect((await flow(q, [{ brick: 'redact', params: { words: 'Oak' } }, small]))!.steps).toHaveLength(2);
+    expect((await flow('compress it, do not redact anything', [small]))!.steps).toHaveLength(1);
+  });
+});

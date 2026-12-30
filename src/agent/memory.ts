@@ -87,8 +87,11 @@ const LEANS = /^\W*(?:and|or|but|also|then|what about|how about|same|why|really|
 const asked = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Whether an answer kept for this question is given when it is asked again. */
 export const answersAgain = (q: string) => !LEANS.test(q) && asked(q).split(' ').length > 1;
-/** The answer kept for exactly this question about the same file, the newest first; null when there is none. */
-export const pinnedFor = (q: string, on: string): Pin | null => (answersAgain(q) ? pins().filter(p => p.on === on && asked(p.q) === asked(q)).at(-1) ?? null : null);
+/** Whether any answer is kept for this question, whatever file it was about. */
+export const pinnedAny = (q: string) => answersAgain(q) && pins().some(p => asked(p.q) === asked(q));
+/** The answer kept for exactly this question about the same file, the newest first; null when there is none. (The file's
+ *  mark ends in # and what it holds; one kept before that was there has only the name and size.) */
+export const pinnedFor = (q: string, on: string): Pin | null => (answersAgain(q) ? pins().filter(p => (p.on === on || (!!p.on && on.startsWith(`${p.on}#`))) && asked(p.q) === asked(q)).at(-1) ?? null : null);
 export function unpin(at: number) { store('pins', pins().filter(p => p.at !== at)); }
 
 // ---- working memory while the app is open: kept under its budget, the oldest entries dropped first

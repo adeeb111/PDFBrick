@@ -65,3 +65,26 @@ it('what was said before from the files is shown first too', async () => {
   await modelAnswer('is that expensive for a flat?', { ...src, beforePlain: true }); expect(plain).toBe(true);
   await modelAnswer('Hello Claude', src); expect(plain).toBe(true);
 });
+
+it('a file that cannot be read again now is not sent: whether its author lets an AI read it is not known', async () => {
+  const pdf = [{ ...doc('lease.txt', 'The monthly rent is $1,450.'), path: 'C:/w/lease.pdf', name: 'lease.pdf' }];
+  let sent = '';
+  const src = { docs: async () => pdf, attached: [], model: true, read: async () => { throw new Error('held by another program'); }, ask: async (_s: string, u: string) => { sent = u; return 'It is not in your files.'; } } as unknown as Sources;
+  await modelAnswer('what is the monthly rent?', src);
+  expect(sent).toContain('Question:'); expect(sent).not.toContain('1,450');
+});
+it('two files given with the same name are both looked at for hidden text', async () => {
+  const { hiddenIn } = await import('../src/agent/chat'), { PDFDocument, StandardFonts, TextRenderingMode, setTextRenderingMode } = await import('pdf-lib');
+  const make = async (hide: boolean) => { const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica), p = d.addPage([300, 300]); if (hide) p.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible)); p.drawText('The rent is 900', { x: 20, y: 200, size: 12, font: f }); return d.save(); };
+  const p = { path: '', name: 'a.pdf', where: 'Page 1', page: 1, text: 'The rent is 900', score: 1 } as never, [plain, hid] = [await make(false), await make(true)];
+  expect((await hiddenIn([p], undefined, [{ name: 'a.pdf', bytes: plain }])).get(p)).toBeUndefined();
+  for (const two of [[plain, hid], [hid, plain]]) expect((await hiddenIn([p], undefined, two.map(bytes => ({ name: 'a.pdf', bytes })))).get(p)).toBe('invisible');
+  expect((await hiddenIn([p], undefined, [{ name: 'a.pdf', bytes: new Uint8Array(4) }])).get(p)).toBe('unread');
+});
+it('a small number, or one with its point moved, is said too when no file has it', async () => {
+  const { oddNumbers } = await import('../src/agent/model-answer'), from = 'Notice is 30 days. The fee is 15 percent, the rent $1,450.00 from 2026-03-04, for three years.';
+  expect(oddNumbers('Notice is 7 days.', from)).toEqual(['7']);
+  expect(oddNumbers('The fee is 1.5 percent.', from)).toEqual(['1.5']);
+  expect(oddNumbers('1. The rent is $1450 from March 4, 2026.\n2. It runs 3 years, Q3 included, 30.0 days.', from)).toEqual([]);
+  expect(oddNumbers('The rent is 1.450 a month.', from)).toEqual([]);
+});

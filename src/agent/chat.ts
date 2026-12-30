@@ -784,11 +784,12 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (aimed.length) { note(`Left out ${aimed.length === 1 ? 'a line' : 'lines'} in ${[...new Set(aimed)].join(', ')} written to an AI tool, not to a reader.`); ps = Object.assign(clean, { fixed: ps.fixed, absent: ps.absent }); }
   }
   /* text a reader cannot see never reaches a model; the answer says where it was */
-  const flags = src.model ? await hiddenIn(ps, src.read, src.attached) : new Map<Passage, Cite['hidden']>();
+  const flags = src.model ? await hiddenIn(ps, src.read, src.attached) : new Map<Passage, Cite['hidden'] | 'unread'>();
   const safe = ps.filter(p => { const h = flags.get(p); return !h || h === 'white'; });
   let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined, { before: src.before, passages: src.passages, length: src.length });
   if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
-  const kept = ps.length - safe.length;
+  const unread = ps.filter(p => flags.get(p) === 'unread').length, kept = ps.length - safe.length - unread;
+  if (unread) note(`Kept from the model: ${unread} passage${unread === 1 ? '' : 's'} from a file that could not be read again to check it.`);
   if (kept) note(`Kept from the model: ${kept} passage${kept === 1 ? '' : 's'} with hidden text or words aimed at AI tools.`);
   if (!a.found || a.cites.every(p => isPack(p.path))) {
     const c = command(); if (c) return c;
@@ -825,7 +826,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   }
   note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? late ? 'The model took too long to answer: shown as the files have it.' : 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
   const lines = a.text.split('\n');
-  const cites = a.cites.map((p, i) => ({ ...cite(p), quote: cell ? cell.raw : a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) ?? (cleaned.has(`${p.path}\u0000${p.where}`) ? 'aimed' as const : undefined) }));
+  const cites = a.cites.map((p, i) => ({ ...cite(p), quote: cell ? cell.raw : a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: seenAs(flags.get(p)) ?? (cleaned.has(`${p.path}\u0000${p.where}`) ? 'aimed' as const : undefined) }));
   const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
   /* how far it can be trusted: by checks (evidence.ts), never by what a model says of itself */
   const linesOf = a.cites.map((p, i) => ({ text: a.from === 'files' ? lines[i] ?? p.text : p.text, path: p.path }));
@@ -860,9 +861,12 @@ function lineOf(passage: string, answerText: string): string {
   const want = new Set(terms(answerText));
   return passage.split(/(?<=[.!?])\s+/).map(x => ({ x, n: terms(x).filter(w => want.has(w)).length })).sort((p, q) => q.n - p.n)[0]?.x ?? passage;
 }
-/** Which passages come from text a reader may not see, or hold words aimed at AI tools. */
-export async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>, /** files given with the question, which have no path */ attached: { name: string; bytes: Uint8Array }[] = []): Promise<Map<Passage, Cite['hidden']>> {
-  const out = new Map<Passage, Cite['hidden']>(), given = new Map(attached.map(f => [f.name, f.bytes]));
+/** Which passages come from text a reader may not see, or hold words aimed at AI tools; 'unread' where that could not be
+ *  looked at now. */
+export async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>, /** files given with the question, which have no path */ attached: { name: string; bytes: Uint8Array }[] = []): Promise<Map<Passage, Cite['hidden'] | 'unread'>> {
+  const out = new Map<Passage, Cite['hidden'] | 'unread'>(), given = new Map<string, Uint8Array[]>();
+  /* (two with the same name: which one a passage is from is not known, so both are looked at) */
+  for (const f of attached) given.set(f.name, [...(given.get(f.name) ?? []), f.bytes]);
   for (const p of ps) if (aimedAtAI(p.text)) out.set(p, 'aimed');
   const byFile = new Map<string, Passage[]>();
   /* (an attached PDF is read from its own bytes, keyed by its name) */
@@ -872,13 +876,16 @@ export async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<U
   }
   for (const [path, list] of byFile) {
     try {
-      const hid = await hiddenPages(path.startsWith('\u0000') ? given.get(path.slice(1))! : await read!(path), list.map(p => p.page!));
-      for (const p of list) { const h = hid.get(p.page!); if (h) out.set(p, h); }
-    } catch { /* a file that cannot be read again is not checked */ }
+      for (const bytes of path.startsWith('\u0000') ? given.get(path.slice(1))! : [await read!(path)]) {
+        const hid = await hiddenPages(bytes, list.map(p => p.page!));
+        for (const p of list) { const h = hid.get(p.page!); if (h && (h !== 'white' || !out.has(p))) out.set(p, h); }
+      }
+    } catch { /* a file that cannot be read again is not checked: a model is not sent what it said */ for (const p of list) out.set(p, 'unread'); }
   }
   return out;
 }
 
+const seenAs = (h: Cite['hidden'] | 'unread') => (h === 'unread' ? undefined : h);
 const factsFor = (rows: { d: Doc; f: Facts }[], d: Doc) => rows.find(r => r.d === d)!.f;
 /** "Invoice · Acme Supplies Ltd · $3,100.00 · 4 Mar 2026" */
 export function factLine(f: Facts, /** the file, to add its bill's stage when the connections show one ("Paid · receipt-12.pdf") */ path?: string): string {

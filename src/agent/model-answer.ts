@@ -44,7 +44,23 @@ async function pagesOf(h: NonNullable<Sources['here']>, from: number, to: number
   return { units, of };
 }
 
-const digits = (s: string) => new Set([...s.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map(m => m[0].replace(/[.,]/g, '')));
+/** The numbers written in a text, as written: not the letters-and-digits of a name (Q3), nor a list's own 1. 2. 3. */
+const numbersIn = (s: string) => [...s.replace(/^\s*\d+[.)]\s/gm, '').matchAll(/(?<![\p{L}\d.,])\d+(?:[.,]\d+)*/gu)].map(m => m[0]);
+/** What a number may mean, written alike: 1,450.00 and 1450 are one, 1.5 and 15 are not. 1.450 may be either kind. */
+function meant(x: string): string[] {
+  const plain = (whole: string, part = '') => `${whole.replace(/^0+(?=\d)/, '')}${part.replace(/0+$/, '') ? `.${part.replace(/0+$/, '')}` : ''}`;
+  const out: string[] = [], m = /^(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*|\d{1,3}(?:,\d{2})+,\d{3}|\d+)(?:([.,])(\d+))?$/.exec(x);
+  if (m && (!m[3] || m[3] !== m[2])) out.push(plain(m[1].replace(/[.,]/g, ''), m[4]));
+  const d = /^(\d+)[.,](\d+)$/.exec(x); if (d) out.push(plain(d[1], d[2]));
+  return out.length ? [...new Set(out)] : [x];
+}
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** The numbers of an answer that its sources do not have. */
+export function oddNumbers(answer: string, from: string): string[] {
+  const has = new Set([...from.matchAll(/\d+(?:[.,]\d+)*/g)].flatMap(([x]) => [...meant(x), ...(x.split(/[.,]/).length > 2 ? x.split(/[.,]/).flatMap(meant) : [])]));
+  WORDS.forEach((w, i) => { if (new RegExp(`\\b${w}\\b`, 'i').test(from)) has.add(String(i)); });
+  return [...new Set(numbersIn(answer).filter(x => !meant(x).some(v => has.has(v))))];
+}
 
 /** The model's reply, or null when it was not sent, stopped, or came back empty (then MindBot's own reply stands). */
 export async function modelAnswer(question: string, src: Sources, summary = false): Promise<{ reply: Reply; plain: boolean } | null> {
@@ -68,10 +84,11 @@ export async function modelAnswer(question: string, src: Sources, summary = fals
   if (front && !sums && (own || /\b(this|it|here|open)\b/i.test(question)) && !found.some(p => p.path === front.path)) {
     found = [...near(front.units, src.here!.current).map(u => ({ path: front.path, name: front.name, modified: front.modified, where: u.where, page: u.page, text: u.text.slice(0, 2500), score: 0 })), ...found].slice(0, n + 4) as typeof found;
   }
-  /* nor does a file whose author does not let an AI read it (one in your folders: read as it is on disk now) */
+  /* nor does a file whose author does not let an AI read it (one in your folders: read as it is on disk now; one that
+     cannot be read now cannot say so, and is not sent) */
   if (src.read) {
     const { refusedOf } = await import('../core/pdf-rights'), shut = new Map<string, boolean>();
-    for (const p of found) if (!shut.has(p.path)) shut.set(p.path, /\.pdf$/i.test(p.path) && !/^(open|tab|pack|pin):/.test(p.path) && !!await src.read(p.path).then(b => refusedOf(b, 'ai'), () => ''));
+    for (const p of found) if (!shut.has(p.path)) shut.set(p.path, /\.pdf$/i.test(p.path) && !/^(open|tab|pack|pin):/.test(p.path) && !!await src.read(p.path).then(b => refusedOf(b, 'ai')).catch(() => 'not read'));
     found = found.filter(p => !shut.get(p.path));
   }
   /* text a reader cannot see, and lines written to an AI tool, never reach a model */
@@ -91,6 +108,6 @@ export async function modelAnswer(question: string, src: Sources, summary = fals
   if (!used.length) return { plain, reply: { kind: 'say', text: words } };
   const cites: Cite[] = used.map(i => { const p = shown[i - 1].p; return { path: p.path, name: p.name, where: p.where, page: p.page, modified: p.modified, quote: shown[i - 1].text.split('\n')[0].slice(0, 200) } as Cite; });
   /* a number in the answer that no passage has is said, not passed on in silence */
-  const has = digits(`${question}\n${shown.map(x => x.text).join('\n')}`), odd = [...words.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map(m => m[0]).filter(x => !has.has(x.replace(/[.,]/g, '')));
-  return { plain: false, reply: { kind: 'answer', text: words, cites, from: 'model', fixed: [], ...(odd.length ? { note: `Not written in your files: ${[...new Set(odd)].slice(0, 4).join(', ')}. Check it.` } : {}) } };
+  const odd = oddNumbers(words, `${question}\n${shown.map(x => `${x.p.name}, ${x.p.where}\n${x.text}`).join('\n')}`);
+  return { plain: false, reply: { kind: 'answer', text: words, cites, from: 'model', fixed: [], ...(odd.length ? { note: `Not written in your files: ${odd.slice(0, 4).join(', ')}. Check it.` } : {}) } };
 }

@@ -15,7 +15,21 @@ export const memory = (): Memory[] => { try { const v = JSON.parse(localStorage.
    "watermark, then rotate". "all" stays: "compress all" is not "compress") */
 const key = (text: string) => tokens(text).map(t => t.word).filter(w => /\d/.test(w) || !SMALL.has(w));
 /* bricks that protect what goes out: never dropped from a flow the request asks them in */
-const SAFETY = /redact|protect|password|encrypt|lock|metadata|sanitize|clean|flatten|watermark|sign/i;
+const SAFETY = /secure|redact|protect|password|encrypt|lock|metadata|sanitize|clean|flatten|watermark|sign/i;
+/** Whether the flow's own steps do all that this protecting step was asked to do: for every kind of file it would be done
+ *  to, for as many of them, and with nothing it takes out or forbids turned off. */
+function stillDone(want: WorkStep, steps: WorkStep[], takes: readonly string[], cleans: object): boolean {
+  const on = want.only?.length ? want.only : takes, full = steps.filter(x => x.step === want.step && (!x.first || (!!want.first && x.first >= want.first)) && does(want, x, cleans));
+  return full.some(x => !x.only?.length) || (!!full.length && on.every(k => full.some(x => (x.only as readonly string[] | undefined)?.includes(k))));
+}
+function does(want: WorkStep, x: WorkStep, cleans: object): boolean {
+  if (want.step === 'secure') return Object.entries({ ...cleans, ...want.params }).every(([k, v]) => v !== true || x.params[k] === undefined || x.params[k] === true);
+  if (want.step === 'protect') return ['print', 'copy', 'edit'].every(k => want.params[k] !== false || x.params[k] === false);
+  if (want.step === 'redact') return !!(String(x.params.words ?? '').trim() || x.params.pattern);
+  return true;
+}
+/* redacting is not a step this file reads out of a request, so it is looked for by its words */
+const REDACT = /(?<!\b(?:don['’]?t|do not|without|no|not|never)\s)\b(?:redact\w*|black(?:ed|ing)?\s+out|censor\w*)\b/i;
 const SMALL = new Set(['a', 'an', 'the', 'please', 'can', 'you', 'could', 'my', 'me', 'i', 'want', 'need', 'to', 'just', 'now', 'them', 'these', 'those']);
 
 /** Remembers a request with the flow that ran (after any changes made to it): offered next time something like it is asked. */
@@ -169,8 +183,10 @@ export async function fromModel(text: string, ctx: Context, ask: (system: string
       const own = await understand(text, ctx);
       /* fail closed: a protecting step the request asks for (redact, a password, removing metadata…) that the model's
          flow leaves out refuses the whole flow, so "redact, compress, export" never runs as "compress, export" */
-      const guard = own.steps.filter(s => SAFETY.test(s.step) && !steps.some(x => x.step === s.step));
-      if (guard.length) throw new Error(`the request asks for ${guard.map(s => s.step).join(', ')}, and the flow leaves it out`);
+      const [{ brick }, { CLEAN_DEFAULTS }] = await Promise.all([import('../bricks/registry'), import('../secure/clean')]);
+      const asked: WorkStep[] = REDACT.test(text) && !own.steps.some(s => s.step === 'redact') ? [...own.steps, { step: 'redact', params: {} }] : own.steps;
+      const guard = asked.filter(s => SAFETY.test(s.step) && !stillDone(s, steps, brick(s.step)?.takes ?? [], CLEAN_DEFAULTS));
+      if (guard.length) throw new Error(`the request asks for ${guard.map(s => s.step).join(', ')}, and the flow leaves it out, or does it to only part of the files or with parts turned off`);
       return { ...own, steps, heard: steps.map(s => ({ said: 'model', brick: labelOf(s.step) })), questions: typeof o.question === 'string' && o.question ? [o.question.slice(0, 200)] : [], notes: ['Written by the model, then checked brick by brick.'] };
     } catch (e) {
       user = `${text}\nYour last answer was refused: ${(e as Error).message}. Reply with corrected JSON only.`;

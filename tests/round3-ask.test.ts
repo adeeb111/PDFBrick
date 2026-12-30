@@ -239,3 +239,14 @@ describe('in the chat window', () => {
   }, 60_000);
   afterAll(async () => { await new Promise(r => setTimeout(r, 500)); });
 });
+
+it('an answer pinned for a file is not given for another of the same name and size; one kept before still is', async () => {
+  const { pin, pinnedFor, pinnedAny } = await import('../src/agent/memory');
+  pin({ q: 'what is the parking fee', text: '40', cites: [], at: 1, on: 'Plan.pdf:10#aa' });
+  expect(pinnedFor('what is the parking fee', 'Plan.pdf:10#aa')?.text).toBe('40');
+  expect(pinnedFor('what is the parking fee', 'Plan.pdf:10#bb')).toBeNull();
+  pin({ q: 'what is the storage fee', text: '12', cites: [], at: 2, on: 'Plan.pdf:10' });
+  expect(pinnedFor('what is the storage fee', 'Plan.pdf:10#bb')?.text).toBe('12');
+  expect(pinnedFor('what is the storage fee', 'Plan.pdf:100#bb')).toBeNull();
+  expect(pinnedAny('what is the storage fee')).toBe(true); expect(pinnedAny('what is the garden fee')).toBe(false);
+});

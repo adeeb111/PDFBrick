@@ -331,12 +331,24 @@ const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
   return Array.from(out, x => x ?? '');
 };
 
-/** The file open now, by its name and size: what an answer kept for a question was about. '' with none open. */
+/** The file open now, by its name, size and what it holds: what an answer kept for a question was about. '' with none open. */
 async function openMark(): Promise<string> {
   const book = await sheetNow().catch(() => null);
-  if (book) return `book:${book.name}`;
+  const holds = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
+  if (book) return `book:${book.name}#${await holds(new TextEncoder().encode(JSON.stringify(book.sheets.map(s => [s.name, [...s.cells]]))))}`;
   const { controller, state } = await import('../app/state'), id = state.atStart ? null : state.activeDoc, d = id ? controller.list().find(x => x.id === id) : undefined;
-  return d ? `${d.name}:${controller.current(d.id).bytes.length}` : '';
+  if (!d) return '';
+  const { bytes } = controller.current(d.id);
+  return `${d.name}:${bytes.length}#${await holds(bytes)}`;
+}
+/** The answer pinned for this question about this file, unless a file it came from changed, was replaced or is gone since. */
+async function keptAnswer(q: string, mark: () => Promise<string>, own: import('./find').Doc[] = []) {
+  const { pinnedAny, pinnedFor } = await import('./memory');
+  if (!pinnedAny(q)) return null;
+  const p = pinnedFor(q, await mark());
+  if (!p?.cites.length) return p;
+  const G = await import('./graph'); await G.loadGraph();
+  return G.staleWhy(p, [...own, ...await indexDocs().catch(() => [])]) ? null : p;
 }
 /** The headings of the sheet in view, a few, to ask with. */
 async function headingsOf(book: { name: string; sheets: import('../office/sheet-io').Sheet[]; at: number }): Promise<string> {
@@ -946,7 +958,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined, plain = false;
       const done = preset ? null : await filesCommand(text, sources);
       const shut = preset || done || mine.length || bk ? '' : await shutHere(text);
-      const kept = shut || preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, bk ? bk.mark() : await openMark());
+      const kept = shut || preset || done || mine.length ? null : await keptAnswer(text, bk ? async () => bk.mark() : openMark, got0?.docs);
       const differs = bk && !preset && !done && !kept && !mine.length ? await bk.changed(text, got0!.docs) : null;
       /* "no, without the page numbers", "the lease instead": the plan just shown is changed, or called off */
       const fix = !preset && !done && !mine.length && planned ? await (await import('./corrections')).correct(text, planned.plan.steps, now.open) : null;

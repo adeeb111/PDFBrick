@@ -18,6 +18,9 @@ const allowed = (m: AiSwitch): AiSwitch => (muted && m === 'ask' ? 'off' : m);
 let cur: AiSwitch = allowed(stored());
 const desktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+/* what the desktop keeps could not be read: the agent may still be let in, whatever is shown here */
+let unsure = false;
+
 export const aiSwitch = () => cur;
 /** Mutes or brings back Ask; the switch keeps its place and Ask's own choice comes back with it. */
 export function muteAsk(on: boolean) { muted = on; cur = allowed(stored()); mark(); }
@@ -34,7 +37,7 @@ mark();
 /** Reads the switch the desktop app keeps (the same one the MCP server reads), once at start. */
 export async function loadAiSwitch(): Promise<AiSwitch> {
   let kept: AiSwitch = stored();
-  if (desktop()) { try { const m = await (await import('@tauri-apps/api/core')).invoke<string>('ai_switch_get'); if (valid(m)) kept = m; } catch { /* the last one kept here */ } }
+  if (desktop()) { try { const m = await (await import('@tauri-apps/api/core')).invoke<string>('ai_switch_get'); if (valid(m)) kept = m; unsure = !valid(m); } catch { /* the last one kept here */ unsure = true; } }
   cur = allowed(kept);
   /* a switch kept on Ask stays on Ask underneath, so Ask comes back as it was when it is no longer muted */
   try { localStorage.setItem(KEY, kept); } catch { /* this session only */ }
@@ -48,11 +51,11 @@ export async function loadAiSwitch(): Promise<AiSwitch> {
 export async function setAiSwitch(m: AiSwitch): Promise<boolean> {
   m = allowed(m);
   if (desktop()) {
-    try { await (await import('@tauri-apps/api/core')).invoke('ai_switch_set', { mode: m }); }
+    try { await (await import('@tauri-apps/api/core')).invoke('ai_switch_set', { mode: m }); unsure = false; }
     catch (e) {
-      if (m === 'mcp' || cur === 'mcp') {
+      if (m === 'mcp' || cur === 'mcp' || unsure) {
         console.warn('[PDFBrick] the AI switch', e);
-        (await import('../app/dom')).toast(cur === 'mcp' ? t('Your agent could not be turned off, so it can still use PDFBrick. Try again, or close PDFBrick and its AI app.') : t('Your agent could not be turned on. Try again.'), 'bad');
+        (await import('../app/dom')).toast(cur === 'mcp' || m !== 'mcp' ? t('Your agent could not be turned off, so it can still use PDFBrick. Try again, or close PDFBrick and its AI app.') : t('Your agent could not be turned on. Try again.'), 'bad');
         dispatchEvent(new CustomEvent('pdfbrick:ai-switch', { detail: cur }));
         return false;
       }

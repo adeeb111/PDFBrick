@@ -26,3 +26,15 @@ it('Off: Ask does not open, a line says where to turn it on, and the choice is k
   expect(toast).toHaveBeenCalledWith('AI is off. Turn it on in Settings, Intelligence.');
   expect(localStorage.getItem('pdfbrick.ai.switch')).toBe('off');
 });
+
+it('what the desktop keeps could not be read: a change that fails too leaves the switch, and is said', async () => {
+  await S.setAiSwitch('off');
+  let down = true;
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (cmd: string) => { if (down) throw new Error('no answer'); return cmd === 'ai_switch_get' ? 'off' : null; } });
+  try {
+    await S.loadAiSwitch(); toast.mockReset();
+    expect(await S.setAiSwitch('ask')).toBe(false); expect(S.aiSwitch()).toBe('off'); expect(toast).toHaveBeenCalledWith(expect.stringContaining('could not be turned off'), expect.anything());
+    down = false;
+    expect(await S.setAiSwitch('ask')).toBe(true); expect(S.aiSwitch()).toBe('ask');
+  } finally { vi.unstubAllGlobals(); }
+});
