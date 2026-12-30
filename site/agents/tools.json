@@ -3179,8 +3179,36 @@
    "group": "protect",
    "needsPdf": true,
    "scriptable": true,
-   "settings": null,
-   "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+   "settings": [
+    {
+     "flag": "--print",
+     "also": [
+      "--allow-printing"
+     ],
+     "label": "Allow printing",
+     "kind": "check",
+     "default": true
+    },
+    {
+     "flag": "--copy",
+     "also": [
+      "--allow-copying-text-and-pictures"
+     ],
+     "label": "Allow copying text and pictures",
+     "kind": "check",
+     "default": true
+    },
+    {
+     "flag": "--edit",
+     "also": [
+      "--allow-changes-editing-comments-forms-pages"
+     ],
+     "label": "Allow changes (editing, comments, forms, pages)",
+     "kind": "check",
+     "default": false
+    }
+   ],
+   "settingsNote": "Needs --with FILE (over MCP: the with list): the certificate of a person who may open the copy (.cer, .crt, .pem, .p7b); --with again for each person."
   },
   {
    "id": "protect-people",
@@ -3188,8 +3216,170 @@
    "description": "Only the people you choose can open the copy, until the day you choose, and you can take access away later. It needs a rights server of your own and opens in PDFBrick or a browser, not in other PDF readers.",
    "group": "protect",
    "needsPdf": true,
-   "scriptable": false,
-   "settings": []
+   "scriptable": true,
+   "settings": [
+    {
+     "flag": "--server",
+     "also": [
+      "--address-of-your-rights-server"
+     ],
+     "label": "Address of your rights server",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "flag": "--title",
+     "also": [
+      "--title-people-see"
+     ],
+     "label": "Title people see",
+     "kind": "text",
+     "default": null
+    },
+    {
+     "flag": "--people",
+     "also": [
+      "--who-may-open-it-one-account-name-on-each-line"
+     ],
+     "label": "Who may open it: one account name on each line",
+     "kind": "area",
+     "default": ""
+    },
+    {
+     "flag": "--groups",
+     "also": [
+      "--groups-that-may-open-it-one-on-each-line-optional"
+     ],
+     "label": "Groups that may open it: one on each line (optional)",
+     "kind": "area",
+     "default": ""
+    },
+    {
+     "flag": "--print",
+     "also": [
+      "--allow-printing"
+     ],
+     "label": "Allow printing",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--copy",
+     "also": [
+      "--allow-copying-text-and-pictures"
+     ],
+     "label": "Allow copying text and pictures",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--annotate",
+     "also": [
+      "--allow-comments"
+     ],
+     "label": "Allow comments",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--fill",
+     "also": [
+      "--allow-filling-in-forms"
+     ],
+     "label": "Allow filling in forms",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--edit",
+     "also": [
+      "--allow-changes"
+     ],
+     "label": "Allow changes",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--ai",
+     "also": [
+      "--allow-ai-assistants-to-read-it"
+     ],
+     "label": "Allow AI assistants to read it",
+     "kind": "check",
+     "default": false
+    },
+    {
+     "flag": "--mark",
+     "also": [
+      "--show-the-reader-s-name-across-the-pages"
+     ],
+     "label": "Show the reader's name across the pages",
+     "kind": "check",
+     "default": true
+    },
+    {
+     "flag": "--ends",
+     "also": [
+      "--access-ends"
+     ],
+     "label": "Access ends",
+     "kind": "select",
+     "choices": [
+      {
+       "value": "0",
+       "label": "Never, until you take it away"
+      },
+      {
+       "value": "1",
+       "label": "After 1 day"
+      },
+      {
+       "value": "7",
+       "label": "After 7 days"
+      },
+      {
+       "value": "30",
+       "label": "After 30 days"
+      },
+      {
+       "value": "90",
+       "label": "After 90 days"
+      }
+     ],
+     "default": "0"
+    },
+    {
+     "flag": "--offline",
+     "also": [
+      "--reading-without-the-server"
+     ],
+     "label": "Reading without the server",
+     "kind": "select",
+     "choices": [
+      {
+       "value": "0",
+       "label": "Not allowed"
+      },
+      {
+       "value": "1",
+       "label": "For 1 hour"
+      },
+      {
+       "value": "24",
+       "label": "For 1 day"
+      },
+      {
+       "value": "168",
+       "label": "For 7 days"
+      },
+      {
+       "value": "720",
+       "label": "For 30 days"
+      }
+     ],
+     "default": "0"
+    }
+   ]
   },
   {
    "id": "sign-cert",
@@ -3198,8 +3388,59 @@
    "group": "protect",
    "needsPdf": true,
    "scriptable": true,
-   "settings": null,
-   "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+   "settings": [
+    {
+     "flag": "--pass",
+     "also": [
+      "--certificate-password"
+     ],
+     "label": "Certificate password",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "flag": "--reason",
+     "also": [
+      "--reason-optional"
+     ],
+     "label": "Reason (optional)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "flag": "--location",
+     "also": [
+      "--place-optional"
+     ],
+     "label": "Place (optional)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "flag": "--show",
+     "also": [
+      "--show-it-on-the-page"
+     ],
+     "label": "Show it on the page",
+     "kind": "select",
+     "choices": [
+      {
+       "value": "bottom-right",
+       "label": "A box at the bottom right of the last page"
+      },
+      {
+       "value": "bottom-left",
+       "label": "A box at the bottom left of the last page"
+      },
+      {
+       "value": "none",
+       "label": "Not shown (the signature is still in the file)"
+      }
+     ],
+     "default": "bottom-right"
+    }
+   ],
+   "settingsNote": "Needs --with FILE (over MCP: the with list): your certificate file (.p12 or .pfx)."
   },
   {
    "id": "check-signatures",
