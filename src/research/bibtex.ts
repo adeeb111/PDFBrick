@@ -31,7 +31,8 @@ export function untex(s: string): string {
     .replace(/\\([cvuHkr])\s+([a-zA-Z])/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
     .replace(/\\(ss|ae|AE|oe|OE|aa|AA|textendash|textemdash|ldots|dots|[oOlLij])(?![a-zA-Z])\s?/g, (m, k: string) => SYMBOL[k] ?? m)
     .replace(/\\([&%$#_])/g, '$1')
-    .replace(/\\(?:emph|textit|textbf|textsc|texttt|mathrm|textrm|url)\s*\{([^{}]*)\}/g, '$1')
+    /* (only the command goes: its braces go below, however many are inside one another) */
+    .replace(/\\(?:emph|textit|textbf|textsc|texttt|mathrm|textrm|url)\s*(?=\{)/g, '')
     .replace(/---/g, '—').replace(/--/g, '–').replace(/~/g, ' ');
   t = t.replace(/[{}]/g, '');
   return t.replace(/\s+/g, ' ').trim().replace(/[-]/g, c => (c === '' ? '\\' : c === '' ? '~' : '^'));

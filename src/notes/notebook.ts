@@ -151,16 +151,27 @@ const asKept = new Map<string, { at: number; text: string }>();
 const textOf = (b: Notebook) => JSON.stringify({ ...b, at: 0 });
 const nowKept = (b: Notebook, text = textOf(b)) => { asKept.set(b.id, { at: b.at, text }); };
 let keeping: Promise<void> = Promise.resolve();
+/** Files taken out of a notebook, by its id: they go once the notebook is kept without them, never before. */
+const goneFiles = new Map<string, Set<string>>();
+function dropFiles(b: Notebook, ids: string[]) { if (!ids.length) return; const s = goneFiles.get(b.id) ?? new Set<string>(); ids.forEach(i => s.add(i)); goneFiles.set(b.id, s); }
+/** (one that could not be deleted is tried again at the next keeping) */
+async function clearGone(b: Notebook) {
+  const s = goneFiles.get(b.id); if (!s) return;
+  const named = new Set(filesOf(b).map(f => f.id));
+  for (const id of [...s]) { if (named.has(id)) continue; try { await be!.delFile(id); s.delete(id); } catch { /* next time */ } }
+  if (!s.size) goneFiles.delete(b.id);
+}
 /** One at a time, in the order they were asked for. */
 function keep(): Promise<void> { const b = nb; return keeping = keeping.then(() => keepBook(b)); }
 async function keepBook(b: Notebook) {
   const s = el?.querySelector<HTMLElement>('.nb-saved'), was = asKept.get(b.id), text = textOf(b);
-  if (was?.text === text) { dropDraft(b.id); return; }
+  if (was?.text === text) { dropDraft(b.id); await clearGone(b); return; }
   /* (always later than the one before, so a save by another window is told apart) */
   const at = Math.max(Date.now(), (was?.at ?? 0) + 1), kept = { ...b, at };
   try {
     if (!(await be!.putBook(kept, was?.at))) { await apart(b); return; }
     b.at = at; asKept.set(b.id, { at, text }); dropDraft(b.id);
+    await clearGone(JSON.parse(text) as Notebook);
     if (s) s.textContent = t('Kept on this computer');
   } catch { if (s) s.textContent = ''; toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); }
 }
@@ -168,6 +179,8 @@ async function keepBook(b: Notebook) {
  *  own copies of the files (deleting one never takes the other's). */
 async function apart(b: Notebook) {
   const old = b.id, name = b.name, theirs = await be!.book(old);
+  /* (the files taken out here are still in theirs) */
+  goneFiles.delete(old);
   for (const f of filesOf(b)) {
     const bytes = await be!.file(f.id); if (!bytes) continue;
     const id = uid('nf'); await be!.putFile(id, bytes);
@@ -459,7 +472,7 @@ async function fileMenu(b: HTMLElement) {
     const { ask } = await import('../app/form');
     if (!(await ask(t('Remove {name} from this page? It goes from the notebook too.', { name: f.name }), t('Remove')))) return;
     page.files = page.files!.filter(x => x !== f); if (!page.files.length) delete page.files;
-    await be!.delFile(f.id).catch(() => undefined);
+    dropFiles(nb, [f.id]);
     page.at = Date.now(); fillFiles(); void keep();
   });
 }
@@ -506,8 +519,8 @@ async function bookAction(k: string) {
     if (!(await ask(t('Delete the notebook {name}, with its pages and files? This cannot be undone.', { name: nb.name }), t('Delete')))) return;
     const gone = nb;
     await be!.delBook(gone.id);
-    for (const f of filesOf(gone)) await be!.delFile(f.id).catch(() => undefined);
     books = books.filter(x => x !== gone); nb = books[0]; sec = nb.sections[0]; page = sec.pages[0];
+    dropFiles(nb, filesOf(gone).map(f => f.id)); await keep();
     fillBooks(); show(); askFollows();
   }
 }
@@ -602,7 +615,7 @@ function goPage(id: string) {
 }
 /** Notes, as its sources and Ask use it (askpanel.ts). */
 const host = (): Host => ({
-  nb: () => nb, be: () => be!, keep,
+  nb: () => nb, be: () => be!, keep, dropFiles: ids => dropFiles(nb, ids),
   pageId: () => page.id,
   lookup: noteLookup,
   keepMade: async m => { (page.made ??= []).push(m); page.made = page.made.slice(-50); await keep(); void drawStale(); },
@@ -678,8 +691,8 @@ function wire() {
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
     if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) { toast(t('A notebook holds at most {n} sections.', { n: LIMITS.sections.toLocaleString(locale()) })); return; } const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }
     if (a === 'addpage') { flush(); if (full()) return; const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }
-    if (a === 'delpage') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the page {name}?', { name: pageName(page) }), t('Delete')))) return; const gone = page; for (const f of gone.files ?? []) await be!.delFile(f.id).catch(() => undefined); const i = sec.pages.indexOf(gone); sec.pages.splice(i, 1); page = sec.pages[Math.max(0, i - 1)]; await keep(); show(); })(); return; }
-    if (a === 'delsec') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the section {name}, with its pages?', { name: sec.name }), t('Delete')))) return; const gone = sec; for (const p of gone.pages) for (const f of p.files ?? []) await be!.delFile(f.id).catch(() => undefined); nb.sections = nb.sections.filter(s => s !== gone); sec = nb.sections[0]; page = sec.pages[0]; await keep(); show(); })(); return; }
+    if (a === 'delpage') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the page {name}?', { name: pageName(page) }), t('Delete')))) return; const gone = page; dropFiles(nb, (gone.files ?? []).map(f => f.id)); const i = sec.pages.indexOf(gone); sec.pages.splice(i, 1); page = sec.pages[Math.max(0, i - 1)]; await keep(); show(); })(); return; }
+    if (a === 'delsec') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the section {name}, with its pages?', { name: sec.name }), t('Delete')))) return; const gone = sec; dropFiles(nb, gone.pages.flatMap(p => (p.files ?? []).map(f => f.id))); nb.sections = nb.sections.filter(s => s !== gone); sec = nb.sections[0]; page = sec.pages[0]; await keep(); show(); })(); return; }
     const s = tg.closest<HTMLElement>('[data-sec]'); if (s) { flush(); sec = nb.sections.find(x => x.id === s.dataset.sec) ?? sec; page = sec.pages[0]; show(); return; }
     const to = tg.closest<HTMLElement>('[data-goto]')?.dataset.goto; if (to) { goTo(to); return; }
     const p = tg.closest<HTMLElement>('[data-page]');

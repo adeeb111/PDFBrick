@@ -14,6 +14,7 @@ import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
 import { Renderer } from '../engine/pdfium';
 import { terms } from './terms';
+import { PatternRun, TooSlow, type Found as Places } from './pattern';
 import { pdfMarks, marksOld, MARKS_V, DRM, LOCKED, NOCOPY, byNameOnly, NAMED_ONLY, READ_MAX } from './marks';
 
 type Entry = store.Entry;
@@ -36,8 +37,15 @@ export async function forgetIndex() {
 const removedFolders = new Set<string>();
 async function dropFolder(folder: string) {
   removedFolders.add(folder);
-  await store.remove([...(await store.listed()).values()].filter(e => e.folder === folder).map(e => e.path));
+  /* (a file another folder on the list holds too stays, counted to that one: H7-3) */
+  const rest = (await invoke<string[]>('search_folders').catch(() => [] as string[])).filter(f => !removedFolders.has(f));
+  const its = [...(await store.listed()).values()].filter(e => e.folder === folder), stay: [string, string][] = [], go: string[] = [];
+  for (const e of its) { const to = rest.find(f => holds(f, e.path)); if (to) stay.push([e.path, to]); else go.push(e.path); }
+  await store.refolder(stay);
+  await store.remove(go);
 }
+/** Whether a file is in this folder, or in one inside it. */
+const holds = (folder: string, path: string) => { const f = pathKey(folder).replace(/[\\/]+$/, ''), p = pathKey(path); return p.startsWith(f) && /[\\/]/.test(p[f.length] ?? ''); };
 async function drop(path: string) { await store.remove([path]); }
 /* Each file whose words were forgotten while the app runs (redacted, recycled) counts up here: a reading of it begun
    before then is not kept, even once the file is free again (GPT check 2026-12-14: a read that began before a
@@ -163,14 +171,19 @@ export const cloudOn = () => { try { return localStorage.getItem(CLOUD_KEY) === 
 export const setCloud = (on: boolean) => { try { localStorage.setItem(CLOUD_KEY, on ? '1' : '0'); } catch { /* not kept */ } };
 /** A file kept in the cloud is read only up to this size; at most CLOUD_DAY of them a day; each may take CLOUD_TIME. */
 const CLOUD_MAX = 25 * 1024 * 1024, CLOUD_DAY = 2 * 1024 ** 3, CLOUD_TIME = 120_000;
-/** Counts what is downloaded today: false when this file would go past the day's share (it waits for tomorrow). */
-function cloudSpend(bytes: number): boolean {
+/* (counted here as well, so the day's share holds when the count cannot be kept) */
+let cloudDay = { day: '', n: 0 };
+/** What was downloaded today. */
+function cloudSpent(): number {
   const day = new Date().toDateString();
-  let had = { day, n: 0 };
-  try { const got = JSON.parse(localStorage.getItem(CLOUD_DAY_KEY) ?? 'null') as typeof had | null; if (got?.day === day) had = got; } catch { /* a new count */ }
-  if (had.n + bytes > CLOUD_DAY) return false;
-  try { localStorage.setItem(CLOUD_DAY_KEY, JSON.stringify({ day, n: had.n + bytes })); } catch { /* not kept */ }
-  return true;
+  let had = cloudDay.day === day ? cloudDay.n : 0;
+  try { const got = JSON.parse(localStorage.getItem(CLOUD_DAY_KEY) ?? 'null') as typeof cloudDay | null; if (got?.day === day && got.n > had) had = got.n; } catch { /* a new count */ }
+  return had;
+}
+/** Counts a file once it was downloaded (one that failed, or was never fetched, takes nothing of the day's share). */
+function cloudSpend(bytes: number) {
+  cloudDay = { day: new Date().toDateString(), n: cloudSpent() + bytes };
+  try { localStorage.setItem(CLOUD_DAY_KEY, JSON.stringify(cloudDay)); } catch { /* not kept */ }
 }
 /* (one download at a time, however many files are read ahead) */
 let cloudChain: Promise<unknown> = Promise.resolve();
@@ -451,12 +464,16 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     /* why files kept in the cloud wait this time ('battery', 'disk', 'day'), once one had to */
     let cloudWaits = '';
     const fetching = new Map<string, boolean>();
+    /* bytes of the files chosen to be downloaded and not here yet */
+    let toFetch = 0;
     /** Whether this file kept in the cloud is downloaded to be read now (decided once a file). */
     const fromCloud = (f: Found) => {
       let r = fetching.get(f.path);
       if (r === undefined) {
         r = cloudOn() && !cloudWaits && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path);
-        if (r && !cloudSpend(f.size)) { r = false; cloudWaits = 'day'; }
+        /* (one past the day's share waits for tomorrow) */
+        if (r && cloudSpent() + toFetch + f.size > CLOUD_DAY) { r = false; cloudWaits = 'day'; }
+        if (r) toFetch += f.size;
         fetching.set(f.path, r);
       }
       return r;
@@ -494,7 +511,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         if (isHeld(f.path)) return { buf: new Uint8Array(), no, held: true };
         if (isNamed(f)) return { buf: new Uint8Array(), no };
         const read = () => { if (stop()) throw new Stopped(); return invoke<ArrayBuffer>('read_search_file', f.cloud ? { path: f.path, cloud: true, free: true } : { path: f.path }); };
-        return { buf: new Uint8Array(await (f.cloud ? oneAtATime(read) : read())), no };
+        const fetch = async () => { try { const b = await read(); cloudSpend(f.size); return b; } finally { toFetch -= f.size; } };
+        return { buf: new Uint8Array(await (f.cloud ? oneAtATime(fetch) : read())), no };
       });
       let done = files.length - todo.length;
       for (const [i, f] of todo.entries()) {
@@ -561,7 +579,13 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       }
     }
     if (stop()) return;
-    await store.remove([...have.values()].filter(e => !folders.includes(e.folder)).map(e => e.path));
+    /* files of a folder no longer on the list go, but for those another folder listed now holds too */
+    const left = [...have.values()].filter(e => !folders.includes(e.folder));
+    if (left.length) {
+      const now = new Map<string, string>(); for (const [folder, files] of listings) if (!removedFolders.has(folder)) for (const f of files ?? []) now.set(f.path, folder);
+      await store.refolder(left.flatMap(e => { const to = now.get(e.path); return to ? [[e.path, to] as [string, string]] : []; }));
+      await store.remove(left.filter(e => !now.has(e.path)).map(e => e.path));
+    }
     try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
     away.push(...new Set(missed.map(baseName)));
     if (away.length > 5) away.splice(5, Infinity, '…');
@@ -590,47 +614,61 @@ async function find(q: string, regex: boolean, matchCase: boolean) {
     for (const w of fold(q).toLowerCase().split(/\s+/)) {
       const ts = terms(w); if (!ts.length) continue;
       const begin = ts[0].length > 3 ? ts[0].slice(0, ts[0].length - 1) : ts[0];
-      groups.push(await store.wordsFrom(begin));
+      const all = await store.wordsFrom(begin); if (all.length < store.MOST_WORDS) groups.push(all);
     }
-    if (groups.length) only = new Set((await store.filesWith(groups, 20_000, true)).map(x => x.l.path));
+    if (groups.length) only = new Set((await store.filesWith(groups, Infinity, true)).map(x => x.l.path));
   }
   const out: ReturnType<typeof findIn<Entry>>[number][] = [];
   let total = 0, more = 0, stopped = false;
   if (only && !only.size) return Object.assign(out, { more: 0, stopped: false });
-  await store.eachEntry(batch => {
-    const r = findIn(batch.filter(e => ok(e.path)), q, regex, matchCase);
+  /* (a pattern runs off the window's thread, and has so long for each few files) */
+  const run = regex ? new PatternRun(patternOf(q, true, matchCase)) : null;
+  try { await store.eachEntry(async batch => {
+    const es = batch.filter(e => ok(e.path));
+    let places: Map<string, Places> | undefined;
+    if (run) { const texts = es.flatMap(e => [folded(e.name), ...e.units.filter(u => u.where !== 'Note').map(u => folded(u.text))]), got = await run.find(texts, MORE_CAP + 6, PATTERN_MS); places = new Map(texts.map((s, i) => [s, got[i]])); }
+    const r = findIn(es, q, regex, matchCase, places);
     more += r.more;
     for (const x of r) { out.push(x); total += x.hits.length; if (total > 400) { stopped = true; return false; } }
     return !r.stopped;
-  }, 60, only);
+  }, 60, only); }
+  catch (e) { throw e instanceof TooSlow ? new Error(t('The regex search took too long and was stopped. Try a narrower pattern.')) : e; }
+  finally { run?.end(); }
   return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
 }
 
 /** Places counted beyond the ones shown stop at this many: past it the count says "over". */
 export const MORE_CAP = 1000;
 
-/** The search itself, over the index in memory. The pattern is made once per search, not once per page of every file;
- *  each page's matches are counted one by one, not gathered into a list, and once the count of places not shown passes
- *  MORE_CAP, pages are searched only for a first place to show. */
-export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean) {
-  let re: RegExp;
+/** How long a pattern may take over a few files. */
+const PATTERN_MS = 10_000;
+/* (text all in ASCII is already in the form words are compared in: most files are not copied again) */
+const folded = (s: string) => (/[^\x00-\x7F]/.test(s) ? fold(s) : s);
+/** What is looked for, as a pattern. */
+function patternOf(q: string, regex: boolean, matchCase: boolean): RegExp {
   /* words are compared in one form (an accent written apart, a shaped Arabic letter, a soft hyphen: see fold), and a
      space typed matches any run of spaces, a tab or a no-break space in the file */
   const literal = () => fold(q).trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
   /* with the u flag, so \p{L} or \p{Script=Bengali} match letters and a letter outside the BMP is one character; a
      pattern only valid without it (an escaped - or a lone { in older habits) is still read the old way */
   const flags = matchCase ? 'g' : 'gi';
-  try { re = new RegExp(regex ? q : literal(), `${flags}u`); }
+  try { return new RegExp(regex ? q : literal(), `${flags}u`); }
   catch {
-    try { re = new RegExp(regex ? q : literal(), flags); }
+    try { return new RegExp(regex ? q : literal(), flags); }
     catch { throw new Error(t('That pattern is not valid.')); }
   }
-  /* (text all in ASCII is already in that form: most files are not copied again) */
-  const folded = (s: string) => (/[^\x00-\x7F]/.test(s) ? fold(s) : s);
+}
+/** The search itself, over the index in memory. The pattern is made once per search, not once per page of every file;
+ *  each page's matches are counted one by one, not gathered into a list, and once the count of places not shown passes
+ *  MORE_CAP, pages are searched only for a first place to show. `places`: where the pattern matches in each text, when it
+ *  was run already (find). */
+export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean, places?: Map<string, Places>) {
+  const re = patternOf(q, regex, matchCase);
   /** The first non-empty match at or after `from`, or null. */
-  const next = (text: string, from: number) => {
+  const next = (text: string, from: number): { index: number; len: number; end: number } | null => {
+    if (places) { const p = places.get(text)?.find(([at]) => at >= from); return p ? { index: p[0], len: p[1], end: p[0] + p[1] } : null; }
     re.lastIndex = from;
-    for (let m = re.exec(text); m; m = re.exec(text)) { if (m[0]) return m; re.lastIndex = m.index + 1; }
+    for (let m = re.exec(text); m; m = re.exec(text)) { if (m[0]) return { index: m.index, len: m[0].length, end: re.lastIndex }; re.lastIndex = m.index + 1; }
     return null;
   };
   const out: { e: E; hits: { u: Unit; at: number; len: number }[] }[] = [];
@@ -644,11 +682,11 @@ export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q:
       const text = folded(unit.text), u = text === unit.text ? unit : { ...unit, text };
       const first = next(u.text, 0);
       if (!first) continue;
-      if (hits.length < 5) hits.push({ u, at: first.index, len: first[0].length }); else more++;
-      while (more <= MORE_CAP && next(u.text, re.lastIndex)) more++;
+      if (hits.length < 5) hits.push({ u, at: first.index, len: first.len }); else more++;
+      for (let m: typeof first | null = first; more <= MORE_CAP && (m = next(u.text, m.end));) more++;
     }
     const name = folded(e.name), inName = next(name, 0);
-    if (inName) hits.length || hits.push({ u: { where: 'File name', text: name }, at: inName.index, len: inName[0].length });
+    if (inName) hits.length || hits.push({ u: { where: 'File name', text: name }, at: inName.index, len: inName.len });
     if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
   return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
@@ -714,11 +752,14 @@ export async function openFolderSearch() {
     if (el.closest('[data-all]')) await reindex(true);
     const rm = el.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await dropFolder(rm); await folders(); await reindex(); }
   });
+  let asking = 0;
   const run = async () => {
     const box = p.querySelector('.fs-results')!;
+    const mine = ++asking;
     if (!q.value.trim()) { box.innerHTML = ''; return; }
     try {
       const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
+      if (mine !== asking) return; /* something else was typed meanwhile */
       // what is not shown is said: more places in the files listed, or the search stopping at 400
       // each case is one whole sentence, so every language can word it as its own (a search stops at 400 places
       // only after 80 files or more, so a stopped search always lists several files)
@@ -736,7 +777,7 @@ export async function openFolderSearch() {
           : files === 1 ? tn(more, '1 file; {n} more place in them not shown (open a file to see all)', '1 file; {n} more places in them not shown (open a file to see all)')
           : tn(more, '{files} files; {n} more place in them not shown (open a file to see all)', '{files} files; {n} more places in them not shown (open a file to see all)', vars));
       box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(plainPath(e.path))}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(whereLabel(h.u.where))}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
-    } catch (err) { status((err as Error).message); }
+    } catch (err) { if (mine === asking) status((err as Error).message); }
   };
   let timer = 0;
   q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => void run(), 200); });

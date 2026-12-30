@@ -44,10 +44,12 @@ export function pickCitation(near: DOMRect | null, docSources: DSource[], style:
     });
     const draw = () => {
       const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-      shown = all.filter(r => words.every(w => `${r.title} ${r.author} ${r.year} ${r.container ?? ''}`.toLowerCase().includes(w))).slice(0, 50);
+      const found = all.filter(r => words.every(w => `${r.title} ${r.author} ${r.year} ${r.container ?? ''}`.toLowerCase().includes(w)));
+      shown = found.slice(0, 50);
       at = Math.min(at, Math.max(0, shown.length - 1));
       list.innerHTML = shown.length ? shown.map((r, i) => `<div class="cpr${i === at ? ' on' : ''}" role="option" aria-selected="${i === at}" data-i="${i}"><b>${esc(r.title || r.author)}</b><small>${esc([namesLine(r.author), r.year].filter(Boolean).join(' · '))}</small>${r.from === 'doc' ? `<em>${esc(t('In this document'))}</em>` : ''}</div>`).join('')
         : `<p class="hint">${esc(all.length ? t('No source matches.') : t('No sources yet. Add them in Research, or open a .bib or .ris file.'))}</p>`;
+      if (found.length > shown.length) list.insertAdjacentHTML('beforeend', `<p class="hint" role="presentation">${esc(t('The first {n} of {all} are shown. Type more to find fewer.', { n: shown.length, all: found.length }))}</p>`);
       void passages();
     };
     /* each call outdates the one before: a source passed over quickly never shows its passages after the next one's */

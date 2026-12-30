@@ -11,7 +11,8 @@ export interface Day { day: string; next: number; orders: number; income: number
 
 /** At most this many copies and pages in one order, orders waiting, and files held (they are in memory). */
 export const LIMITS = { copies: 99, pages: 500, waiting: 60, bytes: 100 * 1024 * 1024, all: 600 * 1024 * 1024 };
-/** An order nobody paid is thrown away after this; a printed one is kept a little, for a paper jam. */
+/** An order nobody paid, or that did not print and nobody printed again, is thrown away after this; a printed one is kept
+ *  a little, for a paper jam. */
 export const UNPAID_MS = 3 * 3600_000, PRINTED_MS = 10 * 60_000;
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -43,6 +44,6 @@ export class Orders {
   remove(o: Order) { o.pdf = null; this.list = this.list.filter(x => x !== o); }
   /** Throws away what has waited too long; the ones it took out. */
   sweep(now: number): Order[] {
-    const old = this.list.filter(o => (o.state === 'waiting' && now - o.at > UNPAID_MS) || (o.state === 'done' && now - o.at > PRINTED_MS)); old.forEach(o => this.remove(o)); return old;
+    const old = this.list.filter(o => ((o.state === 'waiting' || o.state === 'failed') && now - o.at > UNPAID_MS) || (o.state === 'done' && now - o.at > PRINTED_MS)); old.forEach(o => this.remove(o)); return old;
   }
 }

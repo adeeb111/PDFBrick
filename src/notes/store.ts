@@ -63,7 +63,8 @@ export function idbBackend(): Backend {
   const open = () => db ??= new Promise((res, rej) => {
     const r = indexedDB.open('pdfbrick-notes', 1);
     r.onupgradeneeded = () => { r.result.createObjectStore('books'); r.result.createObjectStore('files'); };
-    r.onsuccess = () => res(r.result); r.onerror = () => { db = null; rej(r.error); };
+    /* (let go when the store is cleared in Settings) */
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); db = null; }; res(d); }; r.onerror = () => { db = null; rej(r.error); };
   });
   const run = async <T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const d = await open();
@@ -185,13 +186,15 @@ export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: 
   try { parts = named.size ? safeUnzip(bytes, { ...UNPACK, want: n => named.has(n) }) : {}; }
   catch (e) { return String((e as Error)?.message ?? e); }
   /* fresh ids for the notebook and its files, so importing twice gives two notebooks */
-  const files = new Map<string, Uint8Array>(); let missing = 0;
+  const files = new Map<string, Uint8Array>(); let missing = 0, total = 0;
+  /* (a file named many times is kept once for each, so together they are held to the same size as the file read) */
+  const fits = (b: Uint8Array | undefined): b is Uint8Array => !!b && b.length <= LIMITS.fileBytes && (total += b.length) <= UNPACK.maxTotal;
   nb.id = uid('nb');
   for (const s of nb.sections) for (const p of s.pages) {
     if (!p.files) continue;
     p.files = p.files.flatMap(f => {
       const b = parts[`files/${f.id}`];
-      if (!b || b.length > LIMITS.fileBytes) { missing++; return []; }
+      if (!fits(b)) { missing++; return []; }
       const id = uid('nf'); files.set(id, b);
       return [{ ...f, id, size: b.length }];
     });
@@ -201,7 +204,7 @@ export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: 
     nb.sources = nb.sources.flatMap(x => {
       if (x.kind !== 'attach') return [x];
       const b = parts[`files/${x.fileId}`];
-      if (!b || b.length > LIMITS.fileBytes) { missing++; return []; }
+      if (!fits(b)) { missing++; return []; }
       const id = uid('nf'); files.set(id, b);
       return [{ ...x, fileId: id, size: b.length }];
     });

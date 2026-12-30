@@ -113,6 +113,16 @@ async function drop(s: Store, key: string): Promise<void> {
 export const sources = () => all('sources', cleanSource);
 export const findings = () => all('findings', cleanFinding);
 export const saveSource = (s: Source) => write('sources', s);
+/** Reads a source, changes it and writes it back as one, so two changes made at the same moment both stay. The source as
+ *  kept; undefined when there is none; null when it could not be kept. */
+export async function changeSource(tag: string, change: (s: Source) => void): Promise<Source | undefined | null> {
+  const d = await db(); if (!d) return null;
+  return new Promise(res => {
+    const t = d.transaction('sources', 'readwrite'), os = t.objectStore('sources'), r = os.get(tag); let out: Source | undefined;
+    r.onsuccess = () => { const s = cleanSource(r.result); if (s) { change(s); out = s; os.put(s); } };
+    t.oncomplete = () => res(out); t.onerror = () => res(null); t.onabort = () => res(null);
+  });
+}
 export const saveFinding = (f: Finding) => write('findings', { ...f, updated: Date.now() });
 export const removeFinding = (id: string) => drop('findings', id);
 /** A source goes, with its kept PDF; the findings that cited it keep their words but lose that evidence. */

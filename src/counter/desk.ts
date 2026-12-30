@@ -7,7 +7,7 @@ import type { NativePrinter } from '../print/native';
 
 /** What the desk needs from the PC (the tests give their own). */
 export interface Machine {
-  toPdf(name: string, bytes: Uint8Array): Promise<{ pdf: Uint8Array; pages: number } | 'kind' | 'locked' | 'damaged'>;
+  toPdf(name: string, bytes: Uint8Array): Promise<{ pdf: Uint8Array; pages: number } | 'kind' | 'locked' | 'damaged'>; /* (throws when the PC, not the file, is why) */
   print(o: Order, printer: string, tell: (printed: number) => void): Promise<void>;
 }
 interface Visitor { pair: Pair; file: { name: string; pdf: Uint8Array; pages: number } | null; orders: Set<Order>; busy: boolean; /** bytes of a file being made into a PDF */ coming: number; since: number }
@@ -43,12 +43,13 @@ export class Desk {
     if (v.busy) return; v.file = null;
     if (this.held + blob.size > LIMITS.all) { v.pair.note({ k: 'bad', why: 'full' }); return; }
     v.busy = true; v.coming = blob.size;
+    /* (whatever goes wrong, the phone is told: it waits for the count) */
     this.work = this.work.then(async () => {
-      const r = await this.pc.toPdf(name, new Uint8Array(await blob.arrayBuffer())).catch(() => 'damaged' as const);
+      const r = await this.pc.toPdf(name, new Uint8Array(await blob.arrayBuffer())).catch(() => 'shop' as const);
       if (typeof r === 'string') v.pair.note({ k: 'bad', why: r }); else if (r.pages > LIMITS.pages) v.pair.note({ k: 'bad', why: 'long' });
       else if (this.held - v.coming + r.pdf.length > LIMITS.all) v.pair.note({ k: 'bad', why: 'full' });
       else { v.file = { name, ...r }; v.pair.note({ k: 'file', pages: r.pages }); }
-    }).catch(() => {}).finally(() => { v.busy = false; v.coming = 0; });
+    }).catch(() => { v.file = null; try { v.pair.note({ k: 'bad', why: 'shop' }); } catch { /* it has gone */ } }).finally(() => { v.busy = false; v.coming = 0; });
   }
   private heard(v: Visitor, d: unknown) {
     const m = (d ?? {}) as { k?: string; no?: number }; v.since = Date.now();
@@ -70,7 +71,7 @@ export class Desk {
     this.printing = this.printing.then(async () => {
       if (!o.pdf || !this.orders.list.includes(o)) return; o.state = 'printing'; this.on.change();
       try { await this.pc.print(o, this.printerFor(o.colour), n => { o.printed = n; this.on.change(); }); o.state = 'done'; o.at = Date.now(); this.tell(o, 'done'); }
-      catch (e) { o.state = 'failed'; o.why = (e as Error).message || String(e); this.tell(o, 'wait'); }
+      catch (e) { o.state = 'failed'; o.at = Date.now(); o.why = (e as Error).message || String(e); this.tell(o, 'wait'); }
       this.on.change();
     });
   }

@@ -320,9 +320,11 @@ function searchSheet() {
   sheet(t('Search'), `<input class="mb-find" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Search'))}" placeholder="${esc(t('A file or a tool'))}"><div class="mb-scroll mb-found"></div>`, (s, close) => {
     const input = s.querySelector('input')!, out = s.querySelector('.mb-found')!;
     const show = () => {
-      const q = asked(input.value), files = recentRows().map(r => ({ ...r, found: hit(r, q) })).filter((r): r is Row & { found: string } => r.found !== null).slice(0, 12);
-      const tools = q ? TOOLS.filter(x => visible(x) && `${x.label} ${x.id}`.toLowerCase().includes(q)).slice(0, 12) : [];
-      out.innerHTML = `${files.length ? `<div class="mb-list">${recentHtml(files)}</div>` : ''}${tools.length ? `<div class="mb-tools">${tools.map(x => toolRow(x.id)).join('')}</div>` : ''}${q && !files.length && !tools.length ? `<p class="mb-note">${esc(t('Nothing found.'))}</p>` : ''}`;
+      const q = asked(input.value), allFiles = recentRows().map(r => ({ ...r, found: hit(r, q) })).filter((r): r is Row & { found: string } => r.found !== null), files = allFiles.slice(0, 12);
+      const allTools = q ? TOOLS.filter(x => visible(x) && `${x.label} ${x.id}`.toLowerCase().includes(q)) : [], tools = allTools.slice(0, 12);
+      /* (not all of them: said, or one further down looks as if it were not there) */
+      const part = (n: number, all: number) => (n < all ? `<p class="mb-note">${esc(t('The first {n} of {all} are shown. Type more to find fewer.', { n, all }))}</p>` : '');
+      out.innerHTML = `${files.length ? `<div class="mb-list">${recentHtml(files)}</div>${part(files.length, allFiles.length)}` : ''}${tools.length ? `<div class="mb-tools">${tools.map(x => toolRow(x.id)).join('')}</div>${part(tools.length, allTools.length)}` : ''}${q && !files.length && !tools.length ? `<p class="mb-note">${esc(t('Nothing found.'))}</p>` : ''}`;
     };
     input.addEventListener('input', show); show(); wireRows(s, close); input.focus();
   });
@@ -625,7 +627,7 @@ function findSheet() {
       list.insertAdjacentHTML('beforeend', next.map((h, i) => row(h, shown + i)).join(''));
       shown += next.length;
       if (shown < mine.length) list.insertAdjacentHTML('beforeend', `<button class="mb-row press" data-more><span><b>${esc(t('Show more'))}</b></span></button>`);
-      if (!state.search.error && (shown < mine.length || mine.length >= 2000)) said.textContent = t('First {n} matches shown', { n: shown });
+      if (!state.search.error && (shown < mine.length || state.search.more)) said.textContent = t('First {n} matches shown', { n: shown });
     };
     s.querySelector('form')!.addEventListener('submit', async e => {
       e.preventDefault();

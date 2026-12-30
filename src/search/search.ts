@@ -5,18 +5,25 @@ import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
 import { SPLIT, HYPHEN_BREAK, joinedWithMap, crossesSplit } from './split-words';
-import { t as tr } from '../i18n/i18n';
+import { t as tr, locale } from '../i18n/i18n';
+import { PatternRun, TooSlow, type Found } from './pattern';
 import { CAREFUL, carefulLines, linesPlaced } from '../text/page-text';
 
 let runId = 0;
 /** The files the results shown (or being found) cover. */
 const covered = new Set<string>();
-const MAX_HITS = 2000;
+/** The most matches listed. One more is looked for, so that it is known, and said, when there are others. */
+export const MOST_HITS = 2000;
+const MAX_HITS = MOST_HITS + 1;
+/** How many matches there are, as it is shown: "2,000+" when the search stopped at the most it lists. */
+export const hitCount = (n: number, more = state.search.more): string => `${n.toLocaleString(locale())}${more ? '+' : ''}`;
 const MAX_REGEX_MS = 4000;
 
 /** `only`: one document changed; its hits are found again and the other documents' hits are kept as they are. */
 export async function runSearch(only?: string) {
   const s = state.search;
+  /* (closed in the moment between a change and this search of the changed file: it stays closed) */
+  if (only && !s.open) return;
   // a search of one file is not widened by a change in another (PB-R1-005); a file closed since searches them all
   if (s.scope && !controller.list().some(d => d.id === s.scope)) s.scope = null;
   if (s.scope && only && only !== s.scope) return;
@@ -28,6 +35,7 @@ export async function runSearch(only?: string) {
   if (!s.query.trim()) { s.running = false; refresh('search', 'status'); return; }
   s.running = true; refresh('search', 'status');
   const hits: SearchHit[] = [...kept];
+  let run: PatternRun | null = null;
   try {
     let re: RegExp | null = null;
     if (s.regex) {
@@ -37,6 +45,13 @@ export async function runSearch(only?: string) {
       catch { throw new Error(tr('That regular expression is not valid.')); }
     }
     const started = Date.now();
+    if (re) run = new PatternRun(re);
+    /* (the pattern runs off the window's thread, in the time that is left) */
+    const slow = () => new Error(tr('The regex search took too long and was stopped. Try a narrower pattern.'));
+    const places = async (text: string): Promise<Found> => {
+      const left = MAX_REGEX_MS - (Date.now() - started); if (left < 0) throw slow();
+      try { return (await run!.find([text], MAX_HITS - hits.length, Math.max(500, left)))[0]; } catch (e) { throw e instanceof TooSlow ? slow() : e; }
+    };
     for (const d of controller.list().filter(x => (!only || x.id === only) && (!s.scope || x.id === s.scope))) {
       const rev = controller.current(d.id);
       /* the file being searched is said while it runs: a long file takes a while (round 1, WEBSPACES-3) */
@@ -70,13 +85,8 @@ export async function runSearch(only?: string) {
       };
       if (re) {
         for (let p = 0; p < rev.pageCount && hits.length < MAX_HITS; p++) {
-          if (Date.now() - started > MAX_REGEX_MS) throw new Error(tr('The regex search took too long and was stopped. Try a narrower pattern.'));
           const raw = await renderer.pageText(d.id, p), j = joinedWithMap(raw);
-          for (const m of j.text.matchAll(re)) {
-            if (!m[0]) continue;   /* an empty match finds nothing to show; later ones on the page still count */
-            hits.push(await hitAt(raw, j, m.index ?? 0, m[0].length, p));
-            if (hits.length >= MAX_HITS) break;
-          }
+          for (const [i, len] of await places(j.text)) hits.push(await hitAt(raw, j, i, len, p));
         }
       } else {
         const res = await renderer.search(d.id, s.query, { matchCase: s.matchCase, wholeWord: s.wholeWord });
@@ -125,24 +135,23 @@ export async function runSearch(only?: string) {
         hits.push(...mine.slice(0, MAX_HITS - hits.length));
       }
       // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
-      const plain = re ?? new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));
+      const plain = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));
       // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
       /* (draw/features is loaded only then: it is not needed at startup) */
       const drawingTexts = drawings.isDirty(d.id) ? (await import('../draw/features')).drawingTexts : null;
       if (drawingTexts) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
         if (hits.length >= MAX_HITS) break;
         // every match in the text, not only the first
-        for (const m of t.text.matchAll(new RegExp(plain.source, plain.flags.includes('g') ? plain.flags : plain.flags + 'g'))) {
-          if (!m[0] || hits.length >= MAX_HITS) continue;
-          const i = m.index ?? 0;
-          hits.push({ docId: d.id, page: pg, drawing: true, before: words(t.text.slice(0, i), -5), match: m[0], after: words(t.text.slice(i + m[0].length), 5), rects: [{ x: t.at.x - 4, y: t.at.y - 12, w: Math.max(24, m[0].length * 6.5), h: 16 }] });
+        for (const [i, len] of re ? await places(t.text) : [...t.text.matchAll(plain)].map(m => [m.index ?? 0, m[0].length] as const)) {
+          if (!len || hits.length >= MAX_HITS) continue;
+          hits.push({ docId: d.id, page: pg, drawing: true, before: words(t.text.slice(0, i), -5), match: t.text.slice(i, i + len), after: words(t.text.slice(i + len), 5), rects: [{ x: t.at.x - 4, y: t.at.y - 12, w: Math.max(24, len * 6.5), h: 16 }] });
         }
       }
       if (my !== runId) return; /* a newer search started */
     }
   } catch (e) {
     if (my === runId) s.error = (e as Error).message;
-  }
+  } finally { (run as PatternRun | null)?.end(); }
   if (my !== runId) return;
   // in the order of the open documents, as a full search lists them
   if (only) { const order = new Map(controller.list().map((d, i) => [d.id, i])); hits.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0)); }
@@ -154,6 +163,7 @@ export async function runSearch(only?: string) {
     if (my !== runId) return;
   }
   s.bare = bare;
+  s.more = hits.length > MOST_HITS; hits.splice(MOST_HITS);
   s.hits = hits; s.running = false; s.at = undefined;
   if (hits.length) s.active = 0;
   refresh('search', 'status');

@@ -10,7 +10,7 @@ import { hintBtn } from '../ui/hint';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { STYLES, styleCtx, cite, type StyleId } from '../research/styles';
-import { sources, findings, saveSource, saveFinding, removeFinding, removeSource, fileOf, stateOf, shortName, namesLine, citeCounts, matchSources, findingId, type Source, type Finding, type Ev } from '../research/library';
+import { sources, findings, saveSource, changeSource, saveFinding, removeFinding, removeSource, fileOf, stateOf, shortName, namesLine, citeCounts, matchSources, findingId, type Source, type Finding, type Ev } from '../research/library';
 import type { RefKind } from '../research/ref';
 
 type Filter = 'all' | 'toread' | 'cited' | 'notes';
@@ -255,6 +255,7 @@ function drawEvidence() {
   const clips = clipsOf(s), focus = e?.clip ? clips.find(c => c.id === e.clip) : undefined;
   const quote = focus?.text ?? e?.quote;
   const ctx = styleCtx(style(), data.sources);
+  const clipRow = (c: typeof clips[number]) => `<li><button class="press" data-clip="${esc(c.id)}"><small>${esc(t('p. {n}', { n: c.source.page + 1 }))}</small>${esc(c.text.length > 180 ? `${c.text.slice(0, 180)}…` : c.text)}</button></li>`;
   const row = (k: string, label: string, v?: string) => (v ? `<dt>${esc(label)}</dt><dd>${esc(v)}${s.check?.includes(k) ? `<span class="rsguess">${esc(t('check'))}</span>` : ''}</dd>` : '');
   host.innerHTML = `<h2>${esc(t('Evidence'))}${hintBtn(t('The exact passage a finding rests on, and the source it is from.'), t('Evidence'))}</h2>
     ${quote ? `<figure class="rspage"><figcaption>${esc(focus ? t('p. {n}', { n: focus.source.page + 1 }) : e?.at ? t('p. {n}', { n: e.at }) : '')}</figcaption><blockquote><mark>${esc(quote)}</mark></blockquote></figure>` : ''}
@@ -262,7 +263,7 @@ function drawEvidence() {
     <dl class="rsmeta">${row('title', t('Title'), s.title)}${row('author', t('Authors'), s.author)}${row('year', t('Year'), s.year)}${row('container', t('In'), [s.container, s.volume && `${s.volume}${s.issue ? `(${s.issue})` : ''}`, s.pages].filter(Boolean).join(', '))}${row('series', t('Series'), s.series)}${row('publisher', t('Publisher'), s.publisher)}${row('number', t('Number'), s.number)}${row('doi', 'DOI', s.doi)}${row('url', t('Link'), s.url)}
       <dt>${esc(t('Cite as'))}</dt><dd>${esc(cite(ctx, [{ tag: s.tag, ...(e?.at ? { at: e.at } : {}) }]))}</dd></dl>
     ${s.notKept ? `<p class="hint rsnotkept">${esc(t('This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.'))}</p>` : ''}
-    ${clips.length ? `<h3>${esc(tn(clips.length, '{n} passage', '{n} passages'))}</h3><ul class="rsclips">${clips.slice(0, 50).map(c => `<li><button class="press" data-clip="${esc(c.id)}"><small>${esc(t('p. {n}', { n: c.source.page + 1 }))}</small>${esc(c.text.length > 180 ? `${c.text.slice(0, 180)}…` : c.text)}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(s.fid ? t('Passages you collect while reading this source show here.') : t('Add the PDF to collect passages from it.'))}</p>`}
+    ${clips.length ? `<h3>${esc(tn(clips.length, '{n} passage', '{n} passages'))}</h3><ul class="rsclips">${clips.slice(0, 50).map(clipRow).join('')}</ul>${clips.length > 50 ? `<details><summary>${esc(tn(clips.length - 50, 'and {n} more', 'and {n} more'))}</summary><ul class="rsclips">${clips.slice(50).map(clipRow).join('')}</ul></details>` : ''}` : `<p class="hint">${esc(s.fid ? t('Passages you collect while reading this source show here.') : t('Add the PDF to collect passages from it.'))}</p>`}
     <div class="rsact">${s.fid ? `<button class="secondary press" data-act="openpdf">${I(KIND_ICON.book)}${esc(t('Open at page'))}</button>` : ''}${s.doi && (s.check?.length || !s.container) ? `<button class="secondary press" data-act="filldoi" title="${esc(t('Asks Crossref for this DOI only'))}">${I('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}${esc(t('Fill in from DOI'))}</button>` : ''}<button class="secondary press" data-act="editsrc">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(s.check?.length ? t('Check details') : t('Edit details'))}</button>${e ? `<button class="secondary press" data-act="dropev">${esc(t('Remove from finding'))}</button>` : `<button class="iconbtn press" data-act="delsrc" aria-label="${esc(t('Remove source'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button>`}</div>`;
 }
 
@@ -274,7 +275,7 @@ function onInput(e: Event) {
 }
 async function onChange(e: Event) {
   const el = e.target as HTMLElement;
-  if (el.matches('[data-why]')) { const s = byTag((el as HTMLSelectElement).dataset.why!); if (s) { const v = (el as HTMLSelectElement).value; await saveSource({ ...s, why: v || undefined } as Source); await load(); } return; }
+  if (el.matches('[data-why]')) { const s = byTag((el as HTMLSelectElement).dataset.why!); if (s) { const v = (el as HTMLSelectElement).value; await answersKept(); if (await changeIt(s.tag, x => { if (v) x.why = v; else delete x.why; })) await load(); } return; }
   if (el.matches('[data-style]')) { remember(STYLE_KEY, (el as HTMLSelectElement).value); drawEvidence(); return; }
   if (el.matches('[data-topic]')) {
     const v = (el as HTMLSelectElement).value;
@@ -463,7 +464,21 @@ async function editSource() {
   const out: Source = { ...s, ...next, topics: put('topics').split(',').map(x => x.trim()).filter(Boolean).slice(0, 20) };
   for (const k of ['container', 'volume', 'issue', 'pages', 'series', 'publisher', 'number', 'doi', 'url'] as const) if (!put(k)) delete out[k];
   delete out.check;
-  if (await keepIt(out)) await load();
+  if (await changeIt(s.tag, x => takeDetails(x, out))) await load();
+}
+/** Changes one thing of a source as it is kept now, so two changes made together (two answers, an answer and Keep) both
+ *  stay. False when it could not be kept (said), or is no longer there. */
+async function changeIt(tag: string, change: (s: Source) => void): Promise<boolean> {
+  const r = await changeSource(tag, change); if (r === null) { toast((await import('../research/add')).notKept(), 'bad'); return false; }
+  if (!r) return false;
+  const i = data.sources.findIndex(x => x.tag === tag); if (i >= 0) data.sources[i] = r; return true;
+}
+/** A source's details as given; its answers and screening stay as they are kept now. */
+function takeDetails(x: Source, from: Source) {
+  const { answers, screen: kept, why } = x;
+  for (const k of Object.keys(x)) delete (x as unknown as Record<string, unknown>)[k];
+  Object.assign(x, from); delete x.answers; delete x.screen; delete x.why;
+  if (answers) x.answers = answers; if (kept) x.screen = kept; if (why) x.why = why;
 }
 /** Keeps a source, and says so when it could not be. */
 async function keepIt(s: Source): Promise<boolean> { const ok = await saveSource(s); if (!ok) toast((await import('../research/add')).notKept(), 'bad'); return ok; }
@@ -544,29 +559,28 @@ function drawCompare() {
     ${ss.length ? `<div class="rsact"><button class="secondary press" data-act="tosheet">${I(KIND_ICON.dataset)}${esc(t('Send to…'))}</button></div>` : `<p class="hint rsempty">${esc(t('No sources yet. Add PDFs, a .bib or .ris file, or paste DOIs.'))}</p>`}`;
 }
 async function screen(tag: string, as: 'in' | 'out' | '') {
-  const s = byTag(tag); if (!s) return;
-  const next: Source = { ...s }; if (as) next.screen = as; else delete next.screen; if (as !== 'out') delete next.why;
-  if (await keepIt(next)) await load();
+  await answersKept();
+  if (await changeIt(tag, x => { if (as) x.screen = as; else delete x.screen; if (as !== 'out') delete x.why; })) await load();
 }
 async function editQuestion(i: string) {
   const qs = analyze!.questions(topic), { askText } = await import('../app/form');
+  /* (an answer typed just now is kept under the question as it is called now) */
+  await answersKept();
   const v = (await askText(i === '' ? t('A question to ask every source') : t('Question'), i === '' ? '' : qs[Number(i)]))?.trim().slice(0, 120);
   if (v === undefined || (i === '' && !v)) return;
   if (i === '') analyze!.setQuestions(topic, [...qs, v]);
   else if (!v) analyze!.setQuestions(topic, qs.filter((_, k) => k !== Number(i)));
-  else { const old = qs[Number(i)]; qs[Number(i)] = v; analyze!.setQuestions(topic, qs); for (const s of data.sources.filter(x => x.answers?.[old])) { const a = { ...s.answers }; a[v] = a[old]; delete a[old]; await saveSource({ ...s, answers: a }); } await load(); return; }
+  else { const old = qs[Number(i)]; qs[Number(i)] = v; analyze!.setQuestions(topic, qs); if (v !== old) for (const s of await sources()) if (s.answers?.[old]) await changeIt(s.tag, x => { const a = { ...x.answers }; if (a[old]) { a[v] = a[old]; delete a[old]; x.answers = a; } }); await load(); return; }
   drawMain();
 }
-const answerTimers = new Map<string, number>();
+const answerTimers = new Map<string, { timer: number; keep: () => Promise<void> }>();
+/** The answers typed a moment ago are kept now. */
+const answersKept = async () => { for (const [k, a] of [...answerTimers]) { clearTimeout(a.timer); answerTimers.delete(k); await a.keep(); } };
 function scheduleAnswer(el: HTMLTextAreaElement) {
   const tag = el.dataset.answer!, qn = el.dataset.qn!, key = `${tag}\u0000${qn}`;
-  clearTimeout(answerTimers.get(key));
-  answerTimers.set(key, window.setTimeout(async () => {
-    const s = (await sources()).find(x => x.tag === tag); if (!s) return;
-    const a = { ...(s.answers ?? {}) }; if (el.value.trim()) a[qn] = el.value.slice(0, 2000); else delete a[qn];
-    const next: Source = { ...s, answers: a }; if (!Object.keys(a).length) delete next.answers;
-    if (!await keepIt(next)) return; const i = data.sources.findIndex(x => x.tag === tag); if (i >= 0) data.sources[i] = next;
-  }, 500));
+  clearTimeout(answerTimers.get(key)?.timer);
+  const keep = async () => { await changeIt(tag, x => { const a = { ...(x.answers ?? {}) }; if (el.value.trim()) a[qn] = el.value.slice(0, 2000); else delete a[qn]; if (Object.keys(a).length) x.answers = a; else delete x.answers; }); };
+  answerTimers.set(key, { keep, timer: window.setTimeout(() => { answerTimers.delete(key); void keep(); }, 500) });
 }
 async function reviewToSheet(anchor: HTMLElement) {
   const ss = data.sources.filter(inTopic), qs = analyze!.questions(topic);
@@ -662,7 +676,7 @@ async function fillFromDoi() {
   let r: Awaited<ReturnType<typeof S.byDoi>> = null;
   try { r = await S.byDoi(s.doi, s.tag); } catch { toast(t('Could not reach Crossref. Check the connection and try again.'), 'bad'); return; }
   if (!r) { toast(t('Crossref does not know this DOI.'), 'bad'); return; }
-  const next = (await import('../research/add')).fillIn(s, r);
-  if (!await keepIt(next)) return;
+  const { fillIn } = await import('../research/add'), got = r;
+  if (!await changeIt(s.tag, x => takeDetails(x, fillIn(x, got)))) return;
   toast(t('Details filled in from the DOI.'), 'ok'); await load();
 }

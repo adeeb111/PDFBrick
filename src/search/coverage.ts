@@ -36,11 +36,13 @@ export function coverageOf(list: Listed[], skip: Set<string> = new Set()): Cover
 /** Whether every file in the folders had all its words searched (a scan with no words was not). */
 export const complete = (c: Coverage) => c.searched === c.all && !c.partly;
 
-/** The coverage in one line: "Searched 1,420 of 1,500 files. Not searched: 20 locked, 35 not read yet…". */
-export function coverageLine(c: Coverage): string {
+/** The coverage in one line: "Searched 1,420 of 1,500 files. Not searched: 20 locked, 35 not read yet…". `inside`: the
+ *  category searched, when it was not every file. */
+export function coverageLine(c: Coverage, inside?: string): string {
   if (!c.all) return t('No files in the folders searched.');
   const n = (x: number) => x.toLocaleString();
-  const out = [complete(c) ? tn(c.all, 'Searched the {n} file in your folders.', 'Searched all {n} files in your folders.', { n: n(c.all) }) : t('Searched {n} of {all} files.', { n: n(c.searched), all: n(c.all) })];
+  const out = [inside ? (complete(c) ? tn(c.all, 'Searched the {n} file in {place}, not your other files.', 'Searched all {n} files in {place}, not your other files.', { n: n(c.all), place: inside }) : t('Searched {n} of {all} files in {place}, not your other files.', { n: n(c.searched), all: n(c.all), place: inside }))
+    : complete(c) ? tn(c.all, 'Searched the {n} file in your folders.', 'Searched all {n} files in your folders.', { n: n(c.all) }) : t('Searched {n} of {all} files.', { n: n(c.searched), all: n(c.all) })];
   const why = [
     c.locked && tn(c.locked, '{n} locked with a password', '{n} locked with a password', { n: n(c.locked) }),
     c.notRead && tn(c.notRead, '{n} not read yet', '{n} not read yet', { n: n(c.notRead) }),

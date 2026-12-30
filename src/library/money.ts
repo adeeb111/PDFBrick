@@ -36,8 +36,9 @@ const WORD_RE = longFirst(Object.keys(WORDS)).map(anyCase).join('|');
 export const CUR_BEFORE = `(?:${SYM}|(?<![\\p{L}\\p{N}])(?:${CODE}|${SHORT_RE})(?![\\p{L}]))`;
 /** A currency written after a number (a sign, a code, a short form or a word). */
 export const CUR_AFTER = `(?:${SYM}|(?:${CODE}|${SHORT_RE}|${WORD_RE})(?![\\p{L}\\p{N}]))`;
-/** A written number: grouped by commas, dots, apostrophes or spaces (and the Indian 1,23,456), or not grouped. */
-export const NUM = "(?:\\d{1,3}(?:(?:,\\d{2})+,\\d{3}|(?:[,.'’\\u00a0\\u202f ]\\d{3})+)(?:[.,]\\d{1,3})?(?!\\d)|\\d+(?:[.,]\\d{1,3})?(?!\\d))";
+/** A written number: grouped by commas, dots, apostrophes or spaces (and the Indian 1,23,456), or not grouped.
+ *  Never the beginning of a longer one (1 of 1.2345). */
+export const NUM = "(?:\\d{1,3}(?:(?:,\\d{2})+,\\d{3}|(?:[,.'’\\u00a0\\u202f ]\\d{3})+)(?:[.,]\\d{1,3})?(?![.,]?\\d)|\\d+(?:[.,]\\d{1,3})?(?![.,]?\\d))";
 /** An amount: an optional sign, a currency before or after, the number, and k or M for thousands and millions. */
 export const AMOUNT = `(?<![\\p{L}\\p{N}.,])(?:(?<neg>[-−](?=(?:${CUR_BEFORE}\\s?)?\\d))|(?<open>\\())?(?:(?<c1>${CUR_BEFORE})\\s?)?(?<neg2>[-−])?(?<num>${NUM})(?<suf>[kKmM](?![\\p{L}\\p{N}]))?(?<close>\\))?(?<neg3>-(?![\\p{L}\\p{N}])(?!\\s*\\d))?(?:\\s?(?<c2>${CUR_AFTER}))?`;
 
@@ -58,7 +59,8 @@ export function readAmount(s: string): number | undefined {
   return Number.isFinite(n) ? sign * n || 0 : undefined;
 }
 
-/** What a match of AMOUNT comes to, and the currency it names (as written). */
+/** What a match of AMOUNT comes to, and the currency it names (as written; none for "50 cents", 0.50: which currency
+ *  they are cents of is not said). */
 export function amountOf(g: Record<string, string | undefined>): { value: number; currency?: string } | undefined {
   const v = readAmount(g.num ?? '');
   if (v === undefined) return undefined;

@@ -64,6 +64,7 @@ function html(v: MindView, about: string | null, map: boolean): string {
   const notes = name ? m.notes.filter(n => name.test(n.label)) : m.notes;
   const parts = m.parts.filter(p => p.count > 0);
   const mach = v.machine;
+  const source = (s: MindView['sources'][number]) => `<li><span dir="ltr">${esc(s.path.split(/[\\/]/).pop() ?? s.path)}</span><small>${esc(s.state === 'live' ? en('read') : s.state === 'forgotten' ? en('forgotten') : en(s.state))}${s.read ? ` · ${esc(s.read)}` : ''}</small></li>`;
   return `<h3>${esc(en('MindBot (pilot)'))}</h3>
     <p class="hint">${esc(en('What MindBot keeps and learns, on this PC.'))}</p>
     <section><div class="memhead"><b>${esc(en('This device'))}</b></div>
@@ -77,7 +78,7 @@ function html(v: MindView, about: string | null, map: boolean): string {
     ${m.taught.length ? `<section><div class="memhead"><b>${esc(en('Answers you taught'))}</b><small>${m.taught.length}</small></div><ul class="memlist">${[...m.taught].reverse().map(t => `<li data-key="${esc(t.q)}"><span><b>${esc(t.q)}</b> → ${esc(t.a)}<br><small>${esc(day(t.at))}</small></span><button class="iconbtn press" data-mbforget="taught" aria-label="${esc(en('Forget'))}">${X}</button></li>`).join('')}</ul></section>` : ''}
     ${m.words.length ? `<section><div class="memhead"><b>${esc(en('Your words'))}</b><small>${m.words.length}</small></div><ul class="memlist">${m.words.map(w => `<li data-key="${esc(w.term)}"><span><b>${esc(w.term)}</b> → ${esc(w.means)}</span><button class="iconbtn press" data-mbforget="word" aria-label="${esc(en('Forget'))}">${X}</button></li>`).join('')}</ul></section>` : ''}
     <section><div class="memhead"><b>${esc(en('Journal'))}</b></div>${journal(m)}</section>
-    ${v.sources.length ? `<section><div class="memhead"><b>${esc(en('Files it read'))}</b><small>${v.sources.length}</small></div><ul class="memlist">${v.sources.slice(0, 50).map(s => `<li><span dir="ltr">${esc(s.path.split(/[\\/]/).pop() ?? s.path)}</span><small>${esc(s.state === 'live' ? en('read') : s.state === 'forgotten' ? en('forgotten') : en(s.state))}${s.read ? ` · ${esc(s.read)}` : ''}</small></li>`).join('')}</ul></section>` : ''}
+    ${v.sources.length ? `<section><div class="memhead"><b>${esc(en('Files it read'))}</b><small>${v.sources.length}</small></div><ul class="memlist">${v.sources.slice(0, 50).map(source).join('')}</ul>${v.sources.length > 50 ? `<details><summary>${esc(enN(v.sources.length - 50, 'and {n} more', 'and {n} more'))}</summary><ul class="memlist">${v.sources.slice(50).map(source).join('')}</ul></details>` : ''}</section>` : ''}
     ${parts.length ? `<section><div class="memhead"><b>${esc(en('Storage'))}</b></div><ul class="memlist">${parts.map(p => `<li><span>${esc(PART[p.part] ?? p.part)} · ${p.count}</span>${bar(p.used, p.budget)}<small>${esc(en('{a} of {b}', { a: kb(p.used), b: kb(p.budget) }))}</small></li>`).join('')}</ul></section>` : ''}`;
 }
 

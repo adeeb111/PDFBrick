@@ -16,6 +16,7 @@ export interface Host {
   nb(): Notebook;
   be(): Backend;
   keep(): Promise<void>;
+  /** lets go of kept files, once the notebook is kept without them */ dropFiles(ids: string[]): void;
   /** puts html at the end of the page shown */ intoPage(html: string): void;
   /** the page shown */ pageId(): string;
   /** versions of this notebook's pages (note: keys) */ lookup(key: string): Promise<string | null | undefined>;
@@ -150,7 +151,7 @@ async function removeSource(id: string) {
   if (s.kind === 'attach') {
     const { ask } = await import('../app/form');
     if (!(await ask(t('Remove {name}? The copy kept in this notebook goes too.', { name: s.name }), t('Remove')))) return;
-    if (s.fileId) { words.delete(s.fileId); await h.be().delFile(s.fileId).catch(() => undefined); }
+    if (s.fileId) { words.delete(s.fileId); h.dropFiles([s.fileId]); }
   }
   nb.sources = nb.sources!.filter(x => x !== s); if (!nb.sources.length) delete nb.sources;
   await h.keep(); draw();
@@ -203,8 +204,9 @@ async function addFromYourFiles() {
   const picked = new Set<string>(), list = wrap.querySelector<HTMLElement>('.nb-picklist')!, go = wrap.querySelector<HTMLButtonElement>('[data-go]')!;
   const fill = (q: string) => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = all.filter(l => words.every(w => l.name.toLowerCase().includes(w))).slice(0, 200);
+    const found = all.filter(l => words.every(w => l.name.toLowerCase().includes(w))), hits = found.slice(0, 200);
     list.innerHTML = hits.map(l => `<li><label><input type="checkbox" value="${esc(l.path)}"${picked.has(l.path) ? ' checked' : ''}><span>${esc(l.name)}</span><small>${esc(new Date(l.modified).toLocaleDateString(locale()))}</small></label></li>`).join('') || `<li class="hint">${esc(t('Nothing matches.'))}</li>`;
+    if (found.length > hits.length) list.insertAdjacentHTML('beforeend', `<li class="hint">${esc(t('The first {n} of {all} are shown. Type more to find fewer.', { n: hits.length, all: found.length.toLocaleString(locale()) }))}</li>`);
   };
   const count = () => { go.textContent = tn(picked.size, 'Add {n} file', 'Add {n} files'); go.disabled = !picked.size; };
   fill(''); count();

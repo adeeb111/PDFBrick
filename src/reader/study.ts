@@ -29,6 +29,8 @@ export function schedule(c: Card, g: Grade, now = Date.now()): Card {
 }
 
 export const cards = () => all<Card>('cards');
+/** Never answered yet. A forgotten card starts again at 0 too, but it was given a later time to come back. */
+export const isNew = (c: Card) => c.reps === 0 && c.due <= c.created;
 
 /** A fill-the-gap front: each word to hide is hidden where it stands as a word of its own, not inside other words
  *  ("art" is hidden in "an art", not in "start"). */
@@ -77,16 +79,17 @@ export async function review(deckWanted?: string) {
     const decks = [...new Set(list.map(c => c.deck))].sort();
     sel.innerHTML = [['all', t('All decks ({n})', { n: list.length })], ...decks.map(d => [d, `${d} (${list.filter(c => c.deck === d).length})`])].map(([v, l]) => `<option value="${esc(v)}"${v === deck ? ' selected' : ''}>${esc(l)}</option>`).join('');
     const now = Date.now(), cs = inDeck();
-    const due = cs.filter(c => c.due <= now).sort((a, b) => a.due - b.due), fresh = cs.filter(c => c.reps === 0).length, known = cs.filter(c => c.interval >= 21).length;
+    const due = cs.filter(c => c.due <= now).sort((a, b) => a.due - b.due), fresh = cs.filter(isNew).length, known = cs.filter(c => c.interval >= 21).length;
     const n = Math.max(1, cs.length);
     // the deck at a glance: learned for three weeks or more, being learned, new
     const head = cs.length ? `<div class="sstat"><span class="lsplit"><i class="ldone" style="width:${(known / n) * 100}%"></i><i class="lreading" style="width:${((cs.length - known - fresh) / n) * 100}%"></i></span>
       <div class="lkey"><span><i class="ldone"></i>${esc(tn(known, '{n} learned', '{n} learned'))}</span><span><i class="lreading"></i>${esc(tn(cs.length - known - fresh, '{n} learning', '{n} learning'))}</span><span><i></i>${esc(tn(fresh, '{n} new', '{n} new'))}</span><span class="sdue">${tn(due.length, '<b>{n}</b> due now', '<b>{n}</b> due now')}${done ? ` · ${esc(tn(done, '{n} done this session', '{n} done this session'))}` : ''}</span></div></div>` : '';
     showing = due[0] ?? null;
+    const deckRow = `<div class="row"><button class="secondary press" data-print>${esc(t('Print as cards'))}</button><button class="secondary press" data-manage>${esc(t('See every card'))}</button></div>`;
     if (!cs.length) { body.innerHTML = `<p class="hint">${esc(t('No cards yet. Select text while reading and choose Card.'))}</p>`; return; }
     if (!showing) {
       const next = cs.reduce((m, c) => Math.min(m, c.due), Infinity);
-      body.innerHTML = `${head}<div class="scard done"><b>${esc(t('Nothing due.'))}</b><span>${esc(t('The next card is due {when}.', { when: new Date(next).toLocaleString(currentLang()) }))}</span></div><div class="row"><button class="secondary press" data-print>${esc(t('Print as cards'))}</button><button class="secondary press" data-manage>${esc(t('See every card'))}</button></div>`;
+      body.innerHTML = `${head}<div class="scard done"><b>${esc(t('Nothing due.'))}</b><span>${esc(t('The next card is due {when}.', { when: new Date(next).toLocaleString(currentLang()) }))}</span></div>${deckRow}`;
       return;
     }
     const c = showing, src = c.source ? `<span class="ssrc">${esc(t('{name} · page {n}', { name: c.source.name, n: c.source.page + 1 }))}</span>` : '';
@@ -94,7 +97,7 @@ export async function review(deckWanted?: string) {
     body.innerHTML = `${head}<div class="scard" aria-live="polite"><span class="sdeck">${esc(c.deck)}</span><p class="sfront">${esc(c.front)}</p>${flipped ? `<hr><p class="sback">${esc(c.back)}</p>${src}` : ''}</div>
       ${flipped ? `<div class="sgrades">${[t('Again'), t('Hard'), t('Good'), t('Easy')].map((l, g) => `<button class="${g === 2 ? 'primary' : 'secondary'} press" data-g="${g}"><b>${esc(l)}</b><span>${esc(ivl[g])}</span></button>`).join('')}</div>`
         : `<div class="row"><button class="primary press" data-flip>${esc(t('Show answer'))}</button></div>`}
-      <p class="hint">${esc(t('Space shows the answer; 1 to 4 grade it.'))}</p>`;
+      <p class="hint">${esc(t('Space shows the answer; 1 to 4 grade it.'))}</p>${deckRow}`;
     body.querySelector<HTMLElement>(flipped ? '[data-g="2"]' : '[data-flip]')?.focus();
   };
   const grade = async (g: Grade) => { if (!showing || !flipped) return; const next = schedule(showing, g); await put('cards', next); list = list.map(x => (x.id === next.id ? next : x)); flipped = false; done++; draw(); };
@@ -113,7 +116,7 @@ export async function review(deckWanted?: string) {
     if (tg.closest('[data-flip]')) { flipped = true; draw(); return; }
     const g = tg.closest<HTMLElement>('[data-g]'); if (g) { void grade(Number(g.dataset.g) as Grade); return; }
     if (tg.closest('[data-print]')) { close(); await printCards(inDeck()); return; }
-    if (tg.closest('[data-manage]')) { manage(body, inDeck(), async id => { await remove('cards', id); list = list.filter(c => c.id !== id); }); }
+    if (tg.closest('[data-manage]')) { showing = null; flipped = false; manage(body, inDeck(), async id => { await remove('cards', id); list = list.filter(c => c.id !== id); }); }
   });
   draw();
 }

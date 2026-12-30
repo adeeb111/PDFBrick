@@ -77,7 +77,7 @@ describe('a search that finds more than it shows', () => {
 describe('Rename', () => {
   it('typing a new name ticks its row; the old name back unticks it', async () => {
     el.querySelector<HTMLElement>('[data-yfsel="0"]')!.click(); await wait(20);
-    el.querySelector<HTMLElement>('[data-yfsa="rename"]')!.click(); await vi.waitFor(() => expect(document.querySelector('.yfren')).not.toBeNull());
+    el.querySelector<HTMLElement>('[data-yfsa="rename"]')!.click(); await vi.waitFor(() => expect(document.querySelector('.yfren')).not.toBeNull(), 15_000);
     const input = document.querySelector<HTMLInputElement>('.yfren [data-n="0"]')!, box = document.querySelector<HTMLInputElement>('.yfren [data-k="0"]')!, go = document.querySelector<HTMLButtonElement>('.yfren [data-go]')!;
     const type = (v: string) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
     expect([box.checked, go.disabled]).toEqual([false, true]);

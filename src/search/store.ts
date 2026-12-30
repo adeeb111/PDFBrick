@@ -400,6 +400,20 @@ export async function setSums(key: string, items: [string, Sum][]) {
   for (const [path, s] of items) { const l = c.byPath.get(path); if (!l) continue; l.sum = { ...l.sum, [key]: s }; tx.objectStore(LIST).put(l); }
   await done(tx).catch(() => undefined);
 }
+/** Files now counted to another folder that holds them too (theirs was taken off the list): nothing is read again. */
+export async function refolder(moves: [path: string, folder: string][]) {
+  const c = await loaded();
+  for (let i = 0; i < moves.length; i += 200) {
+    const d = await db(), tx = d.transaction([FILES, LIST], 'readwrite'), files = tx.objectStore(FILES), did: [Listed, string][] = [];
+    for (const [path, folder] of moves.slice(i, i + 200)) {
+      const l = c.byPath.get(path); if (!l) continue;
+      const g = files.get(path) as IDBRequest<Entry | undefined>; g.onsuccess = () => { if (g.result) files.put({ ...g.result, folder }); };
+      tx.objectStore(LIST).put({ ...l, folder }); did.push([l, folder]);
+    }
+    await done(tx);
+    for (const [l, folder] of did) l.folder = folder;
+  }
+}
 /** Forgets files (gone from their folder, their folder removed, or their words taken out). */
 export async function remove(paths: string[]) {
   if (!paths.length) return;
@@ -493,8 +507,11 @@ export async function counts(words: string[]): Promise<Map<string, number>> {
   for (const [w, ids] of mem) out.set(w, (out.get(w) ?? 0) + ids.length);
   return out;
 }
+/** The most words wordsFrom gives. As many back means there can be more: a search does not narrow its files by such a word
+ *  (a file with one of the others would be passed over, and not said). */
+export const MOST_WORDS = 2000;
 /** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
-export async function wordsFrom(prefix: string, most = 2000): Promise<string[]> {
+export async function wordsFrom(prefix: string, most = MOST_WORDS): Promise<string[]> {
   if (!prefix) return [];
   await loaded();
   const found = new Set(unwritten().map(([w]) => w).filter(w => w.startsWith(prefix)));

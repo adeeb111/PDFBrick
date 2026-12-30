@@ -43,6 +43,18 @@ function db(): Promise<IDBDatabase | null> {
   return opening;
 }
 
+/* numbers and lists a record lacks (a half-written or older one) are given their start, so it still shows; one without
+   what names it is skipped */
+const num = (v: unknown, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), words = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []), text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+type From = { name: string; page: number; fid?: string; path?: string };
+const placeOf = (v: From): From => ({ ...v, name: text(v?.name) ?? '', page: num(v?.page) });
+const whole = {
+  books: (b: Book): Book => ({ ...b, keys: words(b.keys), pages: num(b.pages), furthest: num(b.furthest, b.page), opened: num(b.opened), updated: num(b.updated), minutes: num(b.minutes), collections: words(b.collections), cover: text(b.cover), author: text(b.author) }),
+  cards: (c: Card): Card => ({ ...c, deck: text(c.deck) ?? '', interval: num(c.interval), ease: num(c.ease, 2.5), reps: num(c.reps), created: num(c.created), source: c.source && placeOf(c.source) }),
+  clips: (c: Clip): Clip => ({ ...c, created: num(c.created), source: placeOf(c.source) }),
+};
+/** A record as it should be, or undefined when it cannot be used. */
+const checked = <T>(store: Store, x: unknown): T | undefined => (valid[store](x) ? (whole[store] as unknown as (v: T) => T)(x as T) : undefined);
 const valid: Record<Store, (x: unknown) => boolean> = {
   books: x => !!x && typeof (x as Book).fid === 'string' && Array.isArray((x as Book).keys) && typeof (x as Book).name === 'string' && Number.isFinite((x as Book).page),
   cards: x => !!x && typeof (x as Card).id === 'string' && typeof (x as Card).front === 'string' && typeof (x as Card).back === 'string' && Number.isFinite((x as Card).due),
@@ -53,7 +65,7 @@ export async function all<T>(store: Store): Promise<T[]> {
   const d = await db(); if (!d) return [];
   return new Promise(res => {
     const r = d.transaction(store).objectStore(store).getAll();
-    r.onsuccess = () => res((r.result as unknown[]).filter(valid[store]) as T[]);
+    r.onsuccess = () => res((r.result as unknown[]).flatMap(x => { const v = checked<T>(store, x); return v === undefined ? [] : [v]; }));
     r.onerror = () => res([]);
   });
 }
@@ -73,8 +85,7 @@ export async function change<T>(store: Store, key: string, fn: (v: T | undefined
     let out: T | undefined;
     const r = os.get(key);
     r.onsuccess = () => {
-      const was = valid[store](r.result) ? r.result as T : undefined;
-      out = fn(was);
+      out = fn(checked<T>(store, r.result));
       if (out !== undefined) os.put(out);
     };
     t.oncomplete = () => res(out); t.onerror = () => res(undefined); t.onabort = () => res(undefined);

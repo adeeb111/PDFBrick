@@ -51,6 +51,12 @@ function shortNames(r: Ref, and: string, many: number): string {
   return join(ns.map(fam), ` ${and} `, `, ${and} `);
 }
 
+/** The name a work is cited by in the text: its authors, or its title when it has none. */
+function citedName(style: StyleId, r: Ref): string {
+  const who = style === 'apa' ? shortNames(r, '&', 3) : style === 'mla' ? shortNames(r, 'and', 3) : shortNames(r, 'and', 4);
+  return who || `“${r.title.length > 40 ? `${r.title.slice(0, 40).replace(/\s\S*$/, '')}…` : r.title}”`;
+}
+
 /* ---- the year with its letter (Smith 2020a, 2020b) when the same names cite two works of one year */
 /* a to z, then aa, ab… */
 const letter = (i: number): string => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26));
@@ -72,7 +78,9 @@ export function styleCtx(style: StyleId, refs: Ref[], citedOrder: string[] = [])
   const map = new Map(refs.map(r => [r.tag, r]));
   const numbers = new Map<string, number>();
   for (const t of [...citedOrder, ...refs.map(r => r.tag)]) if (map.has(t) && !numbers.has(t)) numbers.set(t, numbers.size + 1);
-  const key = style === 'mla' ? () => '' : (r: Ref) => shortNames(r, '&', 3);
+  /* (by the name the style cites them by: three authors are all named in Chicago and Harvard, a work with no author
+     goes by its title) */
+  const key = (r: Ref) => citedName(style, r);
   return { style, refs: map, numbers, letter: style === 'ieee' || style === 'mla' ? new Map() : letters(refs, key) };
 }
 const yearL = (c: StyleCtx, r: Ref) => `${r.year || 'n.d.'}${r.year ? c.letter.get(r.tag) ?? '' : ''}`;
@@ -95,8 +103,7 @@ export function cite(c: StyleCtx, items: CiteItem[], o: CiteOpts = {}): string {
   }
   const one = (it: CiteItem) => {
     const r = c.refs.get(it.tag)!;
-    const who = c.style === 'apa' ? shortNames(r, '&', 3) : c.style === 'mla' ? shortNames(r, 'and', 3) : shortNames(r, 'and', 4);
-    const name = who || `“${r.title.length > 40 ? `${r.title.slice(0, 40).replace(/\s\S*$/, '')}…` : r.title}”`;
+    const name = citedName(c.style, r), who = people(r.author).length ? name : '';
     const at = it.at ? (c.style === 'mla' || c.style === 'chicago' ? it.at.replace(/^pp?\.\s*/, '') : loc(it.at)) : '';
     if (c.style === 'mla') {
       /* MLA has no year; when the same author has two works here, a short title tells them apart */

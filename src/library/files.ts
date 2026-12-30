@@ -14,7 +14,7 @@ import { whereLabel } from '../search/extract';
 import { fold } from '../search/fold';
 import { CAT_IDS, classify, learn, forgetCat, emptyLearned, factsOf, fixSender, forgetSender, renameLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
 import type { IndexEntry, IndexWords } from '../search/folders';
-import { fingerprint } from '../search/store';
+import { fingerprint, MOST_WORDS } from '../search/store';
 import { terms } from '../search/terms';
 import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
 import { shelf, shelve, unshelve, reshelve, clearShelf, suggestName, nameProblem } from './shelf';
@@ -49,9 +49,13 @@ const catIcon = (c: CatId) => (c.startsWith('u_') ? TAG : CAT_ICON[c as Cat] ?? 
 
 /* categories of the person's own, and the ones starred (shown first) */
 const CUSTOM = 'pdfbrick.files.custom', STARS = 'pdfbrick.files.starred';
-const customCats = (): { id: CatId; name: string }[] => { try { const v = JSON.parse(localStorage.getItem(CUSTOM) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && x.id.startsWith('u_') && typeof x.name === 'string').slice(0, 60) : []; } catch { return []; } };
+/** The most categories of one's own, and the most starred. */
+const MOST_KEPT = 60;
+/** Said when a list is full: the new one is not kept, and nothing is let go for it. */
+const fullUp = (n: number) => toast(t('At most {n} are kept here. Remove one first.', { n }), 'bad');
+const customCats = (): { id: CatId; name: string }[] => { try { const v = JSON.parse(localStorage.getItem(CUSTOM) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && x.id.startsWith('u_') && typeof x.name === 'string').slice(0, MOST_KEPT) : []; } catch { return []; } };
 const keepCustom = (l: { id: CatId; name: string }[]) => { try { localStorage.setItem(CUSTOM, JSON.stringify(l)); } catch { /* not kept */ } };
-const starred = (): string[] => { try { const v = JSON.parse(localStorage.getItem(STARS) ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 60) : []; } catch { return []; } };
+const starred = (): string[] => { try { const v = JSON.parse(localStorage.getItem(STARS) ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, MOST_KEPT) : []; } catch { return []; } };
 const keepStars = (l: string[]) => { try { localStorage.setItem(STARS, JSON.stringify(l)); } catch { /* not kept */ } };
 
 /* what the list at the side can show: a category, a group of them, a kind of file */
@@ -120,9 +124,9 @@ function docOf(e: IndexEntry, s: Sorted): Doc {
   return { path: e.path, name: e.name, text: '', cat: s.cat, party: s.facts.party, amount: s.facts.amount, date: s.facts.date, due: s.facts.due };
 }
 /* searches kept by the person (the Vault's saved searches) */
-const SAVED = 'pdfbrick.files.saved';
-const savedSearches = (): { name: string; q: string }[] => { try { const v = JSON.parse(localStorage.getItem(SAVED) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.name === 'string' && typeof x.q === 'string').slice(0, 20) : []; } catch { return []; } };
-const keepSaved = (l: { name: string; q: string }[]) => { try { localStorage.setItem(SAVED, JSON.stringify(l.slice(0, 20))); } catch { /* not kept */ } };
+const SAVED = 'pdfbrick.files.saved', MOST_SAVED = 20;
+const savedSearches = (): { name: string; q: string }[] => { try { const v = JSON.parse(localStorage.getItem(SAVED) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.name === 'string' && typeof x.q === 'string').slice(0, MOST_SAVED) : []; } catch { return []; } };
+const keepSaved = (l: { name: string; q: string }[]) => { try { localStorage.setItem(SAVED, JSON.stringify(l.slice(0, MOST_SAVED))); } catch { /* not kept */ } };
 /** Files with a date coming up (due, ending, expiring) in the next 30 days, or passed in the last week. */
 export async function upcoming(): Promise<Filed[]> { return comingUp((await sortedFiles()).map(f => Object.assign(f, { due: f.s.facts.due }))); }
 /** The words a file is sorted by: its first two pages or parts. */
@@ -194,9 +198,9 @@ async function searchFiles(pool: Filed[], query: Query, most = 300): Promise<{ f
   const words = [...query.words, ...query.phrases.flatMap(p => p.split(/\s+/))];
   if (words.length) {
     const F = await import('../search/folders'), groups: string[][] = [];
-    for (const w of words) { const ts = terms(w); if (!ts.length) continue; groups.push(await F.wordsFrom(ts[0].length > 3 ? ts[0].slice(0, -1) : ts[0])); }
+    for (const w of words) { const ts = terms(w); if (!ts.length) continue; const all = await F.wordsFrom(ts[0].length > 3 ? ts[0].slice(0, -1) : ts[0]); if (all.length < MOST_WORDS) groups.push(all); }
     if (groups.length) {
-      const have = new Set((await F.filesWith(groups, 100_000, true)).map(x => x.l.path));
+      const have = new Set((await F.filesWith(groups, Infinity, true)).map(x => x.l.path));
       /* (a file whose name or sender has the words needs no word of its own) */
       left = left.filter(f => have.has(f.e.path) || words.every(w => `${fold(f.e.name)} ${fold(f.doc.party ?? '')}`.toLowerCase().includes(w)));
     }
@@ -424,7 +428,7 @@ async function drawList(page: HTMLElement) {
   const query = parseQuery(q), asked = !isEmpty(query);
   /* a search naming its own categories looks across them; else it looks in the category chosen */
   const pool = all.filter(f => query.cats.length || inSel(f, cat));
-  const got = asked ? await searchFiles(pool, query) : { found: pool, more: false };
+  const got = asked ? await searchFiles(pool, query) : { found: pool, more: false }, inside = query.cats.length || cat === 'all' ? undefined : selName(cat);
   if (mine !== drawing) return;
   shown = got.found; moreFound = got.more;
   drawParsed(page, query, asked);
@@ -455,9 +459,9 @@ async function drawList(page: HTMLElement) {
   if (!cover) { cover = document.createElement('p'); cover.className = 'hint yfcover'; grid.before(cover); }
   cover.hidden = true;
   if (asked && !busy) {
-    const C = await import('../search/coverage'), c = C.coverageOf(all.map(f => f.e));
+    const C = await import('../search/coverage'), c = C.coverageOf(pool.map(f => f.e));
     if (mine !== drawing) return;
-    const says = [moreFound ? t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: shown.length.toLocaleString(locale()) }) : '', !shown.length || !C.complete(c) ? C.coverageLine(c) : ''].filter(Boolean);
+    const says = [moreFound ? t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: shown.length.toLocaleString(locale()) }) : '', !shown.length || !C.complete(c) ? C.coverageLine(c, inside) : ''].filter(Boolean);
     if (says.length) { cover.textContent = says.join(' '); cover.hidden = false; }
   }
   /* the first files at once, more as the list is scrolled to its end (no limit: thousands of files stay quick, as a
@@ -756,14 +760,15 @@ async function onClick(e: Event, page: HTMLElement, leave: () => void) {
   const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!el) return;
   const d = el.dataset, F = await import('../search/folders');
   if (d.back !== undefined) { leave(); return; }
-  if (d.yfstar) { const l = starred(); keepStars(l.includes(d.yfstar) ? l.filter(x => x !== d.yfstar) : [...l, d.yfstar]); await drawList(page); page.querySelector<HTMLElement>(`[data-yfstar="${CSS.escape(d.yfstar)}"]`)?.focus(); return; }
+  if (d.yfstar) { const l = starred(); if (l.length >= MOST_KEPT && !l.includes(d.yfstar)) { fullUp(MOST_KEPT); return; } keepStars(l.includes(d.yfstar) ? l.filter(x => x !== d.yfstar) : [...l, d.yfstar]); await drawList(page); page.querySelector<HTMLElement>(`[data-yfstar="${CSS.escape(d.yfstar)}"]`)?.focus(); return; }
   if (d.yfnewcat !== undefined) {
+    if (customCats().length >= MOST_KEPT) { fullUp(MOST_KEPT); return; }
     const { askText } = await import('../app/form');
     const name = (await askText(t('Name the new category'), ''))?.trim().slice(0, 40); if (!name) return;
     const l = customCats();
     if (l.some(c => c.name.toLowerCase() === name.toLowerCase()) || CAT_IDS.some(c => catName(c).toLowerCase() === name.toLowerCase())) { toast(t('There is a category called {name} already.', { name })); return; }
     const id = `u_${Date.now().toString(36)}` as CatId;
-    keepCustom([...l, { id, name }]); keepStars([...starred(), id]); cat = id;
+    keepCustom([...l, { id, name }]); { const s = starred(); if (s.length < MOST_KEPT) keepStars([...s, id]); } cat = id;
     toast(t('{name} made. Drag files onto it, or use Move on a file.', { name }), 'ok');
     await drawList(page); return;
   }
@@ -786,7 +791,7 @@ async function onClick(e: Event, page: HTMLElement, leave: () => void) {
   if (d.yfhist) { closeMenu(page); const f = shown[Number(d.yfhist)]; if (f) await (await import('./history')).showHistory(f, everyFile, p => void import('../search/folders').then(F => F.openIndexed(p))); return; }
   if (d.yfinfo) { closeMenu(page); const f = shown[Number(d.yfinfo)]; if (f) await details(f, await sortedFiles(), () => drawList(page)); return; }
   if (d.yfpath) { await F.openIndexed(d.yfpath); return; }
-  if (d.yfsave !== undefined && q.trim()) { const { askText } = await import('../app/form'); const name = (await askText(t('Name this search'), q.trim().slice(0, 40)))?.trim(); if (name) { keepSaved([...savedSearches().filter(x => x.name !== name), { name: name.slice(0, 40), q: q.trim() }]); drawSaved(page); } return; }
+  if (d.yfsave !== undefined && q.trim()) { const { askText } = await import('../app/form'); const name = (await askText(t('Name this search'), q.trim().slice(0, 40)))?.trim(); if (name) { const l = savedSearches().filter(x => x.name !== name); if (l.length >= MOST_SAVED) { fullUp(MOST_SAVED); return; } keepSaved([...l, { name: name.slice(0, 40), q: q.trim() }]); drawSaved(page); } return; }
   if (d.yfrun) { const x = savedSearches()[Number(d.yfrun)]; if (x) { q = x.q; const i = page.querySelector<HTMLInputElement>('[data-yfq]'); if (i) i.value = q; await drawList(page); } return; }
   if (d.yfunsave) { keepSaved(savedSearches().filter((_, i) => i !== Number(d.yfunsave))); drawSaved(page); return; }
   if (d.yfup !== undefined) { await update(page, F.refreshIndex); return; }
@@ -837,8 +842,9 @@ async function toResearch(list: Filed[]) {
   const pdfs = list.filter(f => /\.pdf$/i.test(f.e.name)).sort((a, b) => b.when - a.when).slice(0, 25);
   const { readPaths } = await import('../app/native'), { addPdf } = await import('../research/add');
   let added = 0, known = 0;
-  for (const f of await readPaths(pdfs.map(x => x.e.path), 'look')) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
-  toast(t('{added}, {known}.', { added: tn(added, '{n} paper added to Research', '{n} papers added to Research'), known: tn(known, '{n} was there already', '{n} were there already') }), 'ok');
+  for (const f of await readPaths(pdfs.map(x => x.e.path), 'look')) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* counted below: a paper that cannot be read is left out */ } }
+  const lost = pdfs.length - added - known;
+  toast(t('{added}, {known}.', { added: tn(added, '{n} paper added to Research', '{n} papers added to Research'), known: tn(known, '{n} was there already', '{n} were there already') }) + (lost ? ` ${tn(lost, '{n} paper could not be added.', '{n} papers could not be added.')}` : ''), lost ? 'bad' : 'ok');
   const { openResearch } = await import('../workspaces/research'); openResearch();
 }
 
