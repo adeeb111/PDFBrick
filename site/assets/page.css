@@ -217,3 +217,42 @@ footer.foot a { color: var(--ink-2); text-decoration: none; }
 }
 @media (max-width: 480px) { .run { padding: 16px; border-radius: 20px; } .apps label { padding: 0 12px; } }
 @media (pointer: coarse) { .code .copy { min-height: 44px; } .code:has(.copy:not([hidden])) pre { padding-top: 62px; } }
+
+/* the picture guides (PDFBrick Rights, Workspaces): a drawing for each step, one line under it, then the real screen */
+.gpic { display: block; width: 100%; height: auto; stroke-linecap: round; stroke-linejoin: round; }
+.gpic text { fill: var(--ink); font: 600 11px/1 var(--font); }
+.gpic text.on { fill: var(--on-brick); }
+.gpic text.dim { fill: var(--ink-2); font-weight: 500; }
+.g-card { fill: var(--card); stroke: var(--ink); stroke-width: 1.8; }
+.g-line { fill: none; stroke: var(--ink); stroke-width: 1.8; }
+.g-soft { fill: none; stroke: var(--ink-2); stroke-width: 1.6; opacity: .7; }
+.g-dark { fill: var(--brick); }
+.g-dot { fill: var(--ink-2); }
+.g-ok { fill: var(--good); }
+.g-tick { fill: none; stroke: var(--on-brick); stroke-width: 2; }
+.gfig { margin: 0; padding: 20px; border-radius: 24px; background: var(--mortar); }
+.gfig figcaption { margin-top: 10px; font-size: .95rem; color: var(--ink-2); }
+.guide > p, .guide details.q { max-width: 46rem; }
+.guide .note { margin-top: 28px; }
+.guide details.q + .cta { margin-top: 28px; }
+.gsteps { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.gsteps li { min-width: 0; padding: 18px 20px; border-radius: 20px; background: var(--mortar); }
+.gsteps .gpic { max-width: 260px; margin: 0 auto 10px; }
+.gsteps h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.gsteps p { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5; }
+.gsteps p b { color: var(--ink); font-weight: 600; }
+.gsteps .code pre { background: var(--card); }
+.gn { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brick); color: var(--on-brick); font-size: .92rem; }
+.gshot { margin: 20px 0 0; }
+.gshot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 16px; }
+.gshot figcaption { margin-top: 10px; color: var(--ink-2); }
+.gshot + .gshot { margin-top: 36px; }
+.gwide { display: grid; gap: 20px; align-items: center; padding: 20px; border-radius: 20px; background: var(--mortar); }
+.gwide > div { min-width: 0; }
+.gwide > .gpic { max-width: 360px; margin: 0 auto; }
+.gwide p { margin: 0 0 10px; }
+.gwide .code pre { background: var(--card); }
+.gkinds { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.gkinds li { display: grid; grid-template-columns: 110px 1fr; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 20px; background: var(--mortar); }
+.gkinds p { margin: 0; }
+@media (min-width: 700px) { .gsteps { grid-template-columns: 1fr 1fr; } .gwide { grid-template-columns: 1fr 1.3fr; } .gkinds { grid-template-columns: repeat(3, 1fr); } .gkinds li { grid-template-columns: 1fr; text-align: center; } .gkinds .gpic { max-width: 150px; margin: 0 auto; } }

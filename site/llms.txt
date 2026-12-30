@@ -7,6 +7,8 @@ Publisher-provided reference links. Version: 1.4.0 (stable release). Reviewed: 2
 - [Product facts](https://pdfbrick.com/product-facts.html)
 - [All tools](https://pdfbrick.com/tools/)
 - [How to use](https://pdfbrick.com/how-to-use.html)
+- [Workspaces: every version of a document, and copies joined](https://pdfbrick.com/workspaces.html)
+- [PDFBrick Rights: choose who can open a PDF; download, set up, use](https://pdfbrick.com/rights.html)
 - [Theory of Everything: how every part works](https://pdfbrick.com/theory-of-everything.html)
 - [Blog](https://pdfbrick.com/blog/)
 - [Privacy](https://pdfbrick.com/privacy.html)

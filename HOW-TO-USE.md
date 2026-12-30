@@ -187,6 +187,14 @@ Turns a bar or line chart in a PDF into a table (experimental).
   back**. PDFBrick keeps the version that was there before each save, 2 GB at most.
 - **A change since you opened the file**: Ctrl+Z, or **Inspect → Time Machine**.
 
+## Work on a document with others: Workspaces
+
+A workspace keeps every version of a file and joins the copies people send back. [See it in pictures](https://pdfbrick.com/workspaces.html).
+
+## Choose who can open a PDF
+
+**Tools > Protect and share > Protect for people** needs a small server you run yourself. [Download it and see how](https://pdfbrick.com/rights.html).
+
 ## Studios
 
 | Studio | For |

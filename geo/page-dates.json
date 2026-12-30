@@ -316,8 +316,8 @@
     "lastmod": "2026-12-29"
   },
   "tools/protect-for-people.html": {
-    "hash": "2cb0912e0f038c4d52853202a2dd4aac6832c446f9da3b659f04dc3b47d75920",
-    "lastmod": "2026-12-29"
+    "hash": "4b012da35858b55974d931b7f5c12406d52f4e9cd089a5a9e6ed3751e6357373",
+    "lastmod": "2026-12-30"
   },
   "tools/sign-with-certificate.html": {
     "hash": "ce9d6148bb53961e76cce103f101645d349a85a365828a11adead5232daa729f",
@@ -392,12 +392,20 @@
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
-    "hash": "402ee1db24131b346e24a620462c4e51db8305731d91fecf24738337cd9cb6ef",
-    "lastmod": "2026-12-29"
+    "hash": "28da499173334397666b2a5bea0fc939833ec5bed12fcd2ddb254853fb0e5340",
+    "lastmod": "2026-12-30"
   },
   "theory-of-everything.html": {
     "hash": "b1d9c5f6c41e128e4e03bfc88b38e8de66d3cc567c53408ba52dce3f78135162",
     "lastmod": "2026-12-29"
+  },
+  "rights.html": {
+    "hash": "c5200515908e8005051971c7c11628c2f9e10280d13a058897ec0a033ec97693",
+    "lastmod": "2026-12-30"
+  },
+  "workspaces.html": {
+    "hash": "ce727009b8339fbd18284a21d6c9af0b2b45178d4b11269b05f605a0d7347fb4",
+    "lastmod": "2026-12-30"
   },
   "agents/index.html": {
     "hash": "910cab5fc2c89a3f821975ada6e7f275076995f46b72f54e9a3c066b6360c307",
@@ -408,7 +416,7 @@
     "lastmod": "2026-12-29"
   },
   "index.html": {
-    "hash": "d459c27054da73e2e2413c7d8189b2402c76e79fe89b3232d7861ffca49ebe4b",
+    "hash": "a12e3597e2f0cf0c5272fe02a5169c704732074929b55dbbf06c573cb3f4b8b6",
     "lastmod": "2026-12-30"
   },
   "app/": {
@@ -416,7 +424,7 @@
     "lastmod": "2026-12-29"
   },
   "get": {
-    "hash": "def31b5a41bbe03f4d34aebfb2976aa6852b5b7c5771e82fe3619207d7f57a7e",
+    "hash": "3e032b3ffe48f6344422b94e7aec1b87f5f1af65a62c22e4572bc5ccaf13cea4",
     "lastmod": "2026-12-30"
   },
   "demo.html": {

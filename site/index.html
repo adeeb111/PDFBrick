@@ -283,6 +283,12 @@ section.donate { padding: 8px 0 72px; }
 .wall .gbrick b { display: block; font-size: 1.15rem; font-weight: 700; }
 .wall .gbrick small { display: block; font-size: 0.88rem; font-weight: 400; opacity: 0.85; margin-top: 2px; }
 @media (hover: hover) { .wall .gbrick:hover { filter: brightness(1.1); } }
+.gcards { display: grid; gap: 12px; }
+@media (min-width: 720px) { .gcards { grid-template-columns: 1fr 1fr; } }
+.gcard { display: grid; grid-template-columns: 44px 1fr; gap: 16px; align-items: center; padding: 20px 22px; border-radius: 20px; background: var(--mortar); color: var(--ink); text-decoration: none; }
+.gcard svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.gcard b { display: block; font-size: 1.15rem; font-weight: 650; }
+.gcard span span { color: var(--ink-2); }
 .pcband { padding: 72px 0 24px; }
 .pcband .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
 .pcband p.lede { margin-top: 10px; }
@@ -642,6 +648,13 @@ html { scroll-padding-top: 80px; }
   </div>
 </section>
 
+<section class="pcband" id="together" aria-label="Work with other people">
+  <div class="wrap gcards">
+    <a class="gcard" href="workspaces.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="5" r="2.200"/><circle cx="17" cy="5" r="2.200"/><circle cx="12" cy="19" r="2.200"/><path d="M7 7.200c0 5 5 4 5 9.600M17 7.200c0 5-5 4-5 9.600"/></svg><span><b>Workspaces</b><span>Keep every version. Join the copies people send back.</span></span></a>
+    <a class="gcard" href="rights.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><circle cx="12" cy="10" r="2"/><path d="M8.500 15.500c0-4 7-4 7 0"/></svg><span><b>PDFBrick Rights</b><span>Choose who can open your PDF. Download and set-up.</span></span></a>
+  </div>
+</section>
+
 <section class="pcband" id="pc">
   <div class="wrap row">
     <div><h2>Also for Windows and Linux.</h2><p class="lede">Works offline.<span data-linux-beta> Linux is a beta.</span></p></div>
@@ -707,6 +720,8 @@ html { scroll-padding-top: 80px; }
       <a href="tools/">All tools</a>
       <a href="blog/">Blog</a>
       <a href="how-to-use.html">How to use</a>
+      <a href="workspaces.html">Workspaces</a>
+      <a href="rights.html">PDFBrick Rights</a>
       <a href="agents/">For AI agents</a>
       <a href="theory-of-everything.html">Theory of Everything</a>
       <a href="product-facts.html">Product facts</a>

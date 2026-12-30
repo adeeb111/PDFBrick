@@ -22,6 +22,7 @@ import { slugOf } from './site-slugs.ts';
 import { readToolLessons } from './tool-lessons.mjs';
 import { linkProblems } from './seo-links.mjs';
 import { countedFiles, countProblems } from './seo-counts.mjs';
+import { GUIDES } from './site-guides.ts';
 
 const SITE = 'https://pdfbrick.com/';
 const CHECK = process.argv.includes('--check');
@@ -153,7 +154,7 @@ ${ld}
 ${p.body}
 </div></main>
 <footer class="foot"><div class="wrap"><nav aria-label="More">
-<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">For AI agents</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/workspaces.html">Workspaces</a><a href="/rights.html">PDFBrick Rights</a><a href="/agents/">For AI agents</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
 </nav><p>${esc(F.slogan)} Free and open source.</p></div></footer>
 </body>
 </html>
@@ -268,7 +269,7 @@ for (const t of TOOLS) {
 <h1>${esc(t.label)}</h1>
 <p class="dek">${esc(about)}</p>
 <p class="safe">${SHIELD}Done on your device. Your file is not uploaded.</p>
-<div class="cta">${open}</div>
+<div class="cta">${open}${t.id === 'protect-people' ? '<a class="btn plain" href="/rights.html">Get the rights server</a>' : ''}</div>
 ${t.pack ? '<p class="note">Part of an optional pack in PDFBrick: turn it on in Settings › Packs.</p>' : ''}
 ${howTo}
 ${t.id === "compress" && lesson ? '<p class="sources">Illustration sizes are examples, not measured compression results. Actual savings depend on the file.</p>' : ''}
@@ -340,6 +341,13 @@ ${html}
 </div>`,
   });
 }
+
+// ---------------------------------------------------------------- the picture guides: PDFBrick Rights, Workspaces
+for (const g of GUIDES) add({
+  path: g.path, title: g.title, description: g.description, nav: '', lastmod: F.reviewed,
+  jsonld: [crumbLd([['PDFBrick', SITE], [g.name, SITE + g.path]]), faqLd(g.qa)],
+  body: `${crumbs([['PDFBrick', '/'], [g.name]])}\n<div class="guide">\n${g.body}\n</div>`,
+});
 
 // ---------------------------------------------------------------- for AI agents: how to connect, the guide, the tools as data
 type AgentTool = { id: string; label: string; scriptable: boolean };
@@ -462,6 +470,8 @@ Publisher-provided reference links. Version: ${F.released_version} (${F.release_
 - [Product facts](${SITE}product-facts.html)
 - [All tools](${SITE}tools/)
 - [How to use](${SITE}how-to-use.html)
+- [Workspaces: every version of a document, and copies joined](${SITE}workspaces.html)
+- [PDFBrick Rights: choose who can open a PDF; download, set up, use](${SITE}rights.html)
 - [Theory of Everything: how every part works](${SITE}theory-of-everything.html)
 - [Blog](${SITE}blog/)
 - [Privacy](${SITE}privacy.html)

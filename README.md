@@ -30,6 +30,9 @@ On a phone, a Mac or any other computer, use [PDFBrick Web](https://pdfbrick.com
 | Ask PDFBrick | Ask questions about your own files. The answers are worked out on your PC |
 | Other files | Open mail, bank statements, CAD, notebooks, packet captures and more |
 
+Guides with pictures: [Workspaces](https://pdfbrick.com/workspaces.html), and [PDFBrick Rights](https://pdfbrick.com/rights.html), the small
+server you download and run to choose who can open a PDF.
+
 The app is in English, French, Spanish, Arabic, Bengali and Simplified Chinese. [HOW-TO-USE.md](HOW-TO-USE.md) goes
 through it screen by screen, and [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
