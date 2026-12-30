@@ -1,19 +1,58 @@
 /* The start page of the Raspberry Pi version, for a 5-inch touch screen held upright or lying wide. */
-.pi-go { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
-.pi-new { display: flex; flex-direction: column; align-items: flex-start; min-height: 148px; padding: 16px; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
-.pi-new > span { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: auto; border-radius: 14px; background: var(--track); }
-.mob .pi-new .ico { width: 30px; height: 30px; }
-.pi-new b { margin-top: 14px; font-size: 20px; line-height: 26px; font-weight: 600; }
+.pi-go { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.pi-new { display: flex; flex-direction: column; align-items: flex-start; min-height: 128px; min-width: 0; padding: 12px; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
+.pi-new > span { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: auto; border-radius: 12px; background: var(--track); }
+.mob .pi-new .ico { width: 26px; height: 26px; }
+.pi-new b { margin-top: 10px; font-size: 17px; line-height: 23px; font-weight: 600; }
 .pi-new small { font-size: 14px; line-height: 19px; color: var(--muted); }
 .pi-open { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 17px; }
 .pi-open b { font-weight: 600; }
 /* lying wide, what to make stands beside what was made */
 @media (orientation: landscape) {
-  .pi-home { display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; gap: 24px; align-items: start; }
-  .pi-new { min-height: 128px; }
+  .pi-home { display: grid; grid-template-columns: minmax(400px, 5fr) 4fr; gap: 20px; align-items: start; }
+  .pi-new { min-height: 104px; padding: 10px; }
+  .pi-new > span { width: 36px; height: 36px; }
+  .pi-new b { margin-top: 6px; }
   .pi-last h2 { margin-top: 12px; }
 }
 /* Save: what this version saves, the everyday one first */
 body.pi .phsave:not([hidden]) { display: flex; flex-direction: column; }
 body.pi .phsave [data-ph="save-word"] { order: -1; }
-body.pi .phsave :is([data-ph="save-share"], [data-ph="save-ppt"]), body.pi > .newmenu :is([data-k="project"], [data-k="workspace"], [data-k="open"]) { display: none; }
+body.pi .phsave [data-ph="save-share"], body.pi .phw:not([data-view="slide"], [data-view="list"]) .phsave [data-ph="save-ppt"], body.pi > .newmenu :is([data-k="project"], [data-k="workspace"], [data-k="open"]) { display: none; }
+/* Notes: asking the notebook needs a part that is not here */
+body.pi .nb-askbtn { display: none; }
+/* standing in another program, which gets the files by itself: saving the same file by hand would make it twice */
+body.pi.held .phsave :is([data-ph="save-word"], [data-ph="save-ppt"]), body.pi.held .phsave:has([data-ph="save-png"]) [data-ph="save-pdf"], body.pi.held > .newmenu [data-k="xlsx"] { display: none; }
+
+/* Lying wide there is little height: the tools stand at the side, and while the keys are up only the work is shown */
+@media (orientation: landscape) and (max-height: 460px) {
+  body.pi.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) { padding-inline-end: 64px; }
+  body.pi.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .phw-bar { position: absolute; inset-block: 0; inset-inline-end: 0; width: 64px; box-sizing: border-box; flex-direction: column; padding: 4px; border-top: 0; border-inline-start: 1px solid var(--line); }
+  body.pi .phw .phw-bar button { width: 100%; min-height: 0; }
+  body.pi.mobile .phs { padding-inline-end: 72px; }
+  body.pi.mobile .phs .phs-tools { position: absolute; inset-block: 0; inset-inline-end: 0; width: 72px; box-sizing: border-box; grid-template-columns: 1fr; padding: 4px; border-inline-start: 1px solid var(--line); }
+  body.pi .phs .phs-tools button { height: auto; min-height: 0; }
+  body.pi.mobile .phs .fbar { padding-block: 6px; }
+}
+@media (orientation: landscape) and (max-height: 290px) {
+  body.pi .phw:is([data-view="text"], [data-view="slide"]) .phw-top, body.pi .phs .phs-top, body.pi .phs .phs-tools { display: none !important; }
+  body.pi.mobile .phs { padding-inline-end: 0; }
+  body.pi.mobile .phs .fbar { padding: 4px 8px; }
+  body.pi.mobile .phs .finput { height: 40px; line-height: 38px; }
+}
+/* Notes lying wide: one row each for the top and the tools, a narrow list; with the keys up, only the page */
+@media (orientation: landscape) and (max-height: 460px) {
+  body.pi .noteapp .sbar, body.pi .nb-tools, body.pi .nb-panel { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  body.pi .noteapp .sbar > *, body.pi .nb-panel > * { flex: none; }
+  body.pi .noteapp .sbar :is(.crumbs > :not(:last-child), .spacer) { display: none; }
+  body.pi .nb-side { width: 150px; box-sizing: border-box; padding: 8px 6px; }
+  body.pi .nb-scroll { padding: 8px; }
+  body.pi .nb-paper { padding: 12px 16px 24px; }
+}
+@media (orientation: landscape) and (max-height: 290px) {
+  body.pi .noteapp .sbar, body.pi .nb-side, body.pi .nb-tools { display: none; }
+}
+/* (Picture does the same: there is no camera) */
+body.pi .phw-panel [data-w="camera"] { display: none; }
+/* a swipe sideways never leaves the page (the browser takes it for Back) */
+html, body.pi { overscroll-behavior: none; }

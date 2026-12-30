@@ -298,6 +298,7 @@ export function unmountDraw() {
   unsub?.(); unsub = null;
 }
 
+let fitted = '';
 async function loadBackground(kept = false) {
   /* the check step belongs to the page it was opened on */
   const st = root && $('.drawstage', root); if (!kept && st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
@@ -311,6 +312,8 @@ async function loadBackground(kept = false) {
   if (state.currentPage >= l.doc.pages.length) { state.currentPage = Math.max(0, l.doc.pages.length - 1); refresh('status'); }
   const pg = l.doc.pages[pageIndex()];
   pageW = pg.size.width; pageH = pg.size.height;
+  /* (a small screen of its own, pi/: a page wider than it is shown whole across when its file opens) */
+  if (fitted !== id && document.body.classList.contains('pi')) { fitted = id; state.zoom = Math.max(0.25, Math.min(1, Math.floor($('.drawstage', root)!.clientWidth / (pageW * PT) * 100) / 100)); }
   const box = $('.drawpage', root)!;
   Object.assign(box.style, { width: `${pageW * PT * state.zoom}px`, height: `${pageH * PT * state.zoom}px` });
   svg.setAttribute('viewBox', `0 0 ${pageW} ${pageH}`);
@@ -1746,8 +1749,9 @@ export async function placeClip(clip: Clip, message: string, fresh?: string) {
 }
 
 export async function newBlankDrawing(name = 'Drawing') {
-  const doc = await PDFDocument.create();
-  doc.addPage([842, 595]); /* A4 landscape suits diagrams */
+  /* A4 landscape suits diagrams; on a small screen of its own (pi/) the page is the part of the screen drawn on, all of it in view */
+  const doc = await PDFDocument.create(), small = document.body.classList.contains('pi'), wide = innerWidth > innerHeight;
+  doc.addPage(small ? [(innerWidth - (wide ? 76 : 0)) * 0.75, (innerHeight - (wide ? 60 : 136)) * 0.75] : [842, 595]);
   const { openFiles } = await import('../app/actions');
   for (const id of await openFiles([{ name: `${name}.pdf`, bytes: await doc.save() }])) controller.get(id).savedRevisionId = null;
   /* a phone draws with a finger first; Select is one tap away */

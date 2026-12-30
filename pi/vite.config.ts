@@ -10,9 +10,9 @@ const SRC = here('../src').replace(/\\/g, '/');
 /** Parts of PDFBrick that are not in this version. Only what is loaded when it is used is left out; a part the editors
  *  are made with stays. */
 const OUT = new RegExp(`^(?:${[
-  '(?:agent|ai|apps|capture|counter|forms|library|mindbot|notes|onboard|packets|pair|publish|scan|story|terminal|together|vnotes|web|workflow)/',
-  'i18n/\\w+\\.json$', 'tools/', 'rights/', 'reader/(?!marks)', 'workspaces/(?!edit|home|toolbox|placeholder|font)', 'draw/(?:draw|visio|fromdoc)', 'viz/', 'phone/(?!share|camera)',
-  'office/(?:pptx-io|old-ppt|slide|templates|smartart|make-ui|make-file|dashboard|ai-review)', 'text/(?:indic-ocr|make)', 'search/(?:folders|omni)', 'mobile/(?:install|pageedit)',
+  '(?:agent|ai|apps|capture|counter|forms|library|mindbot|onboard|packets|pair|publish|story|terminal|together|vnotes|web|workflow)/',
+  'i18n/\\w+\\.json$', 'tools/', 'rights/', 'reader/(?!marks)', 'notes/ask', 'workspaces/(?!edit|home|toolbox|placeholder|font|draw|sketch-check|slide|present|audience)', 'draw/fromdoc', 'viz/', 'phone/(?!share|camera|scan)',
+  'office/(?:old-ppt|templates|smartart|make-ui|make-file|dashboard|ai-review)', 'text/indic-ocr', 'search/(?:folders|omni)', 'mobile/(?:install|pageedit)',
 ].join('|')})`);
 const LEFT = '\0left-out:';
 /** The names a module gives out, from its text: the stand-in gives the same ones, each doing nothing but saying it was
@@ -34,6 +34,7 @@ export default defineConfig({
     resolveDynamicImport(what, from) {
       if (typeof what !== 'string' || !from || !what.startsWith('.')) return null;
       const id = resolve(dirname(from.split('?')[0]), what).replace(/\\/g, '/');
+      if (id === `${SRC}/phone/camera`) return here('./photos.ts');
       return id.startsWith(`${SRC}/`) && OUT.test(id.slice(SRC.length + 1)) ? `${LEFT}${id}.js` : null;
     },
     load(id) {

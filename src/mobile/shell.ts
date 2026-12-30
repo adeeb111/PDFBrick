@@ -79,7 +79,7 @@ const viewKey = (id: string, rev: number) => `${id}@${rev}${JSON.stringify(right
 let pageSeen: IntersectionObserver | null = null;
 
 /** A start page of its own for an edition of PDFBrick that is only some of its parts (pi/): the page, given Recent's rows,
- *  and the kinds of file listed there. */
+ *  and the kinds of file listed there. It has no viewer: a PDF opens in Draw. */
 export interface OwnHome { home: (rows: string) => string; kinds: string[] }
 let own: OwnHome | null = null;
 
@@ -200,6 +200,7 @@ function sync() {
   root.hidden = other;
   if (other) { stopPages(); return; }
   const id = state.activeDoc, open = id && !state.atStart && controller.list().some(d => d.id === id);
+  if (open && own && !decks.has(id!) && !isWritten(id!)) { madeIn.set(id!, 'draw'); state.workspace = 'draw'; refresh('chrome', 'workspace', 'status'); return; }
   if (open) showViewer(id!); else showHome();
 }
 
@@ -258,7 +259,7 @@ async function openRow(el: HTMLElement) {
     if (!doc) { hold = ''; launching = null; sync(); return; }
   }
   if (!doc) return;
-  const part = madeIn.get(doc) ?? (isWritten(doc) || decks.has(doc) ? 'edit' : null);
+  const part = madeIn.get(doc) ?? (isWritten(doc) || decks.has(doc) ? 'edit' : own ? 'draw' : null);
   if (part) { state.activeDoc = doc; state.atStart = false; state.currentPage = 0; state.workspace = part; refresh('chrome', 'doc', 'workspace', 'status'); return; }
   hold = ''; launching = null;
   (await import('../app/actions')).switchDoc(doc);
@@ -529,7 +530,7 @@ async function startScan(from?: Element | null) {
   catch (err) { toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
   finally { root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); }
 }
-async function startMake(make: string, from?: Element | null) {
+export async function startMake(make: string, from?: Element | null) {
   if (make === 'scan') { await startScan(from); return; }
   if (making) return;
   making = true;
