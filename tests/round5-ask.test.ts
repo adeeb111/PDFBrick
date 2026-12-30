@@ -109,8 +109,10 @@ describe('what a protected file allows', () => {
     expect(step.summary({ print: true, copy: true })).toBe('Password protect');
     const { sessionPasswords } = await import('../src/workflow/steps'), calls: unknown[][] = [];
     sessionPasswords.set('F1', 'open-me');
-    const e = { setDocumentEncryption: (...a: unknown[]) => { calls.push(a); return { toPromise: async () => true }; }, saveAsCopy: () => ({ toPromise: async () => new ArrayBuffer(1) }) };
-    const c = { flowId: 'F1', name: 'a.pdf', log: () => {}, renderer: { withDoc: async (_b: unknown, f: (e: unknown, d: unknown) => unknown) => f(e, {}) } };
+    const e = { setDocumentEncryption: (...a: unknown[]) => { calls.push(a); return { toPromise: async () => true }; }, saveAsCopy: () => ({ toPromise: async () => new ArrayBuffer(2) }),
+      isOwnerUnlocked: () => ({ toPromise: async () => calls.at(-1)![2] === 'open-me' }) };
+    /* (the copy it saved, two bytes long, opens with its password only: the step reads it back) */
+    const c = { flowId: 'F1', name: 'a.pdf', log: () => {}, renderer: { withDoc: async (b: Uint8Array, f: (e: unknown, d: unknown) => unknown, pw?: string) => { if (b.length === 2 && pw !== 'open-me') throw new Error('locked'); return f(e, { pages: [{}] }); } } };
     await step.run!(new Uint8Array(1), { print: false, copy: true }, c as never);
     await step.run!(new Uint8Array(1), { print: true, copy: true, edit: true }, c as never);
     sessionPasswords.delete('F1');
