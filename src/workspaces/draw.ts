@@ -1138,7 +1138,7 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio' | 'vsdx') {
   if (!exportSvg(p, opts)) { toast(t('Nothing visible to export on this page.')); return; }
   if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
   if (kind === 'vsdx') {
-    try { download(`${base}.vsdx`, await (await import('../draw/visio-out')).writeVsdx(p, opts, { w: pageW, h: pageH }, base), 'application/vnd.ms-visio.drawing'); } catch (e) { toast(t('That could not be made: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); }
+    try { const left = { pics: 0 }; download(`${base}.vsdx`, await (await import('../draw/visio-out')).writeVsdx(p, opts, { w: pageW, h: pageH }, base, left), 'application/vnd.ms-visio.drawing'); if (left.pics) toast(tn(left.pics, '{n} picture could not be put in the Visio file.', '{n} pictures could not be put in the Visio file.'), 'bad'); } catch (e) { toast(t('That could not be made: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); }
     return;
   }
   let s = exportSvg(p, opts)!;

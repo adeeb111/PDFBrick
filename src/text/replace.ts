@@ -9,7 +9,9 @@ import { HF_KEYS, type DPage, type HFSet } from '../draw/model';
  */
 const BLOCK = /^(P|LI|H[1-6]|TD|TH|DIV|BLOCKQUOTE|PRE|BODY|DT|DD|CAPTION|FIGCAPTION)$/;
 const APART = 'br, img, sup[data-fn], [data-field]';
-export function replaceInHtml(html: string, find: RegExp, rep: string): { html: string; n: number } {
+/** What goes in place of a match: the same words each time, or worked out from what was found. */
+export type Rep = string | ((found: string) => string);
+export function replaceInHtml(html: string, find: RegExp, rep: Rep): { html: string; n: number } {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const groups = new Map<unknown, Text[]>();
   const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -37,9 +39,10 @@ export function replaceInHtml(html: string, find: RegExp, rep: string): { html: 
     n += hits.length;
     const at = (pos: number, end: boolean) => { for (let k = vals.length - 1; k >= 0; k--) if (end ? starts[k] < pos || (pos === 0 && k === 0) : starts[k] <= pos) return k; return 0; };
     for (const [s0, e0] of hits.reverse()) {
+      const to = typeof rep === 'string' ? rep : rep(joined.slice(s0, e0));
       const ns = at(s0, false), ne = e0 > s0 ? at(e0, true) : ns;
-      if (ns === ne) { const v = vals[ns], o = starts[ns]; vals[ns] = v.slice(0, s0 - o) + rep + v.slice(e0 - o); continue; }
-      vals[ns] = vals[ns].slice(0, s0 - starts[ns]) + rep;
+      if (ns === ne) { const v = vals[ns], o = starts[ns]; vals[ns] = v.slice(0, s0 - o) + to + v.slice(e0 - o); continue; }
+      vals[ns] = vals[ns].slice(0, s0 - starts[ns]) + to;
       for (let k = ns + 1; k < ne; k++) vals[k] = '';
       vals[ne] = vals[ne].slice(e0 - starts[ne]);
     }
@@ -49,9 +52,9 @@ export function replaceInHtml(html: string, find: RegExp, rep: string): { html: 
 }
 
 /** Replaces in every text item on a page (in place). Returns how many matches were replaced. */
-export function replaceInPage(p: DPage, find: RegExp, rep: string): number {
+export function replaceInPage(p: DPage, find: RegExp, rep: Rep): number {
   let n = 0;
-  const plain = (s: string) => s.replace(find, m => { if (!m) return m; n++; return rep; });
+  const plain = (s: string) => s.replace(find, m => { if (!m) return m; n++; return typeof rep === 'string' ? rep : rep(m); });
   for (const f of p.frames) { const r = replaceInHtml(f.html, find, rep); if (r.n) { f.html = r.html; n += r.n; } }
   /* a document's headers, footers, notes and comments too */
   const rich = <T extends { html: string }>(x: T, done: (x: T) => void) => { const r = replaceInHtml(x.html, find, rep); if (r.n) { x.html = r.html; n += r.n; done(x); } };

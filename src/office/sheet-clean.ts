@@ -61,6 +61,18 @@ export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: n
     return { ...x, a: { ...a, r: a.r <= z.r ? n1 : n2 }, b: { ...z, r: a.r <= z.r ? n2 : n1 } };
   });
   for (const [k, raw] of s.cells) if (isLive(s, k, raw)) { const f = fix(raw, true); if (f !== raw) s.cells.set(k, f); }
+  /* and so do the names, the rules (colours by value, what may be typed), the small charts and the filter */
+  const bare = (f: string, here: boolean) => fix(`=${f.replace(/^=/, '')}`, here).slice(1);
+  const rules = <T extends { ref: string; f?: string[] }>(list: T[]): T[] => list.flatMap(q => { const ref = q.ref.split(/\s+/).map(x => bare(x, true)).filter(x => !x.includes('#REF!')).join(' '); return ref ? [{ ...q, ref, ...(q.f ? { f: q.f.map(x => bare(x, true)) } : {}) }] : []; });
+  if (s.cf) s.cf = rules(s.cf);
+  if (s.valid) s.valid = rules(s.valid);
+  if (s.filter) { const ref = bare(s.filter.ref, true); if (!ref.includes('#REF!')) s.filter = { ...s.filter, ref }; }
+  for (const o of [s, ...others.filter(x => x !== s)]) {
+    const here = o === s;
+    if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = bare(v, here);
+    if (o.sparks) for (const sp of o.sparks) { const src = bare(sp.src, here); if (!src.includes('#REF!')) sp.src = src; }
+    if (!here) for (const q of [...o.cf ?? [], ...o.valid ?? []]) if (q.f) q.f = q.f.map(x => bare(x, false));
+  }
   for (const o of others) if (o !== s) for (const [k, raw] of o.cells) if (isLive(o, k, raw)) { const f = fix(raw, false); if (f !== raw) o.cells.set(k, f); }
   return gone;
 }
@@ -121,11 +133,11 @@ export function splitText(text: string, sep: string): string[] {
 
 /** How many columns splitting column `c` of rows r1..r2 needs, and whether cells to its right would be written over. */
 export function splitPlan(s: Sheet, c: number, r1: number, r2: number, sep: string): { width: number; covers: number } {
-  let width = 1, covers = 0;
-  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (raw && !isLive(s, key(r, c), raw)) width = Math.max(width, splitText(raw, sep).length); }
+  let width = 1, covers = 0; const most = Math.min(1000, 16_384 - c);
+  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (raw && !isLive(s, key(r, c), raw)) width = Math.min(most, Math.max(width, splitText(raw, sep).length)); }
   /* only the rows that split write to the right, and each only as far as its own pieces go */
   for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (!raw || isLive(s, key(r, c), raw)) continue; const n = Math.min(width, splitText(raw, sep).length); if (n < 2) continue; for (let k = 1; k < n; k++) if ((s.cells.get(key(r, c + k)) ?? '') !== '') covers++; }
-  return { width: Math.min(width, 1000), covers };
+  return { width, covers };
 }
 
 /** Splits column `c` (rows r1..r2) at a separator into it and the columns to its right. Formulas stay as they are.
@@ -135,7 +147,8 @@ export function splitColumn(s: Sheet, c: number, r1: number, r2: number, sep: st
   const { width } = splitPlan(s, c, r1, r2, sep);
   for (let r = r1; r <= r2; r++) {
     const raw = s.cells.get(key(r, c)); if (!raw || isLive(s, key(r, c), raw)) continue;
-    const parts = splitText(raw, sep).slice(0, width);
+    /* (past the last column there is room for, the rest stays together in it: nothing is lost) */
+    const all = splitText(raw, sep), parts = all.length > width ? [...all.slice(0, width - 1), all.slice(width - 1).join(sep)] : all;
     if (parts.length < 2) continue;
     /* a piece that starts with = is text from the cell, so it stays text: never a live formula; so does a code (a card
        number, 00123), whose digits a number would lose */

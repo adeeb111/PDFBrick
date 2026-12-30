@@ -384,6 +384,16 @@ const address = (path: string) => path.split('/').map(encodeURIComponent).join('
 const safeName = (s: string, fallback: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120) || fallback;
 const pageTitle = (p: NPage, i: number) => p.title.trim() || `${t('Untitled page')} ${i + 1}`;
 
+/** What was drawn by hand on a page, as a picture of its own (none: nothing was). */
+function inkSvg(p: NPage): Uint8Array | null {
+  if (!p.ink?.length) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const k of p.ink) { const at = (k.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number); for (let i = 0; i + 1 < at.length; i += 2) { x0 = Math.min(x0, at[i]); x1 = Math.max(x1, at[i]); y0 = Math.min(y0, at[i + 1]); y1 = Math.max(y1, at[i + 1]); } }
+  if (!(x1 >= x0)) return null;
+  const q = (v: string) => v.replace(/[&<>"]/g, ''), w = Math.ceil(x1 - x0) + 8, h = Math.ceil(y1 - y0) + 8;
+  return strToU8(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${Math.floor(x0) - 4} ${Math.floor(y0) - 4} ${w} ${h}">${p.ink.map(k => `<path d="${q(k.d)}" fill="none" stroke="${q(k.c)}" stroke-width="${Number(k.w) || 2}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`);
+}
+
 /** The notebook as Markdown: a folder per section, a .md file per page; pictures and kept files in each section's
  *  _resources folder, linked from the page. */
 export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise<Uint8Array | null>): Promise<Uint8Array> {
@@ -404,14 +414,16 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
     for (const [i, p] of s.pages.entries()) {
       let pic = 0;
       const picture = (url: string) => {
-        const m = /^data:image\/(png|jpeg);base64,(.*)$/s.exec(url); if (!m) return '';
+        const m = /^data:image\/(png|jpeg|gif|webp|bmp);base64,(.*)$/s.exec(url); if (!m) return '';
         /* a damaged picture is left out; the rest of the notebook is still exported */
         let bytes: Uint8Array;
         try { bytes = b64(m[2]); } catch { return ''; }
-        const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
+        const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
         out[name] = bytes; return address(name.slice(dir.length + 1));
       };
       let md = `# ${pageTitle(p, i).replace(/([\\*_`[\]])/g, '\\$1').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n${toMarkdown(p.html, picture, link(dir))}`;
+      const ink = inkSvg(p);
+      if (ink) { const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-drawing.svg`); out[name] = ink; md += `\n![${t('Drawing')}](${address(name.slice(dir.length + 1))})\n`; }
       for (const f of p.files ?? []) {
         const b = await file(f.id); if (!b) continue;
         const name = unique(`${dir}/_resources/${safeName(f.name, 'file')}`); out[name] = b;
@@ -435,7 +447,7 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     const resource = (bytes: Uint8Array, mime: string, name: string) => { const h = md5(bytes); if (hashes.has(h)) return h; hashes.add(h); res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return h; };
     const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html');
     for (const img of [...d.querySelectorAll('img')]) {
-      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/s.exec(img.getAttribute('src') ?? '');
+      const m = /^data:(image\/(?:png|jpeg|gif|webp|bmp));base64,(.*)$/s.exec(img.getAttribute('src') ?? '');
       /* a damaged picture is said in its place, as one of another kind is; the rest of the notebook is still exported */
       let bytes: Uint8Array | null = null;
       if (m) try { bytes = b64(m[2]); } catch { bytes = null; }
@@ -445,6 +457,8 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     }
     /* checklists as Evernote's own */
     for (const ul of [...d.querySelectorAll('ul[data-check]')]) { ul.removeAttribute('data-check'); ul.setAttribute('style', '--en-todo:true;'); for (const li of [...ul.children]) { li.setAttribute('style', `--en-checked:${li.getAttribute('data-check') === '1'};`); li.removeAttribute('data-check'); } }
+    const ink = inkSvg(p);
+    if (ink) { const media = d.createElement('en-media'); media.setAttribute('type', 'image/svg+xml'); media.setAttribute('hash', resource(ink, 'image/svg+xml', `${safeName(pageTitle(p, i), 'page')}-drawing.svg`)); d.body.append(media); }
     for (const f of p.files ?? []) { const b = await file(f.id); if (!b) continue; const mime = fileMime(f.name); const media = d.createElement('en-media'); media.setAttribute('type', mime); media.setAttribute('hash', resource(b, mime, f.name)); d.body.append(media); }
     /* ENML is XHTML: written by the XML writer, every element closed */
     /* only what ENML allows stays on each element (Evernote turns down a note with anything else) */

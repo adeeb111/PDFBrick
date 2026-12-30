@@ -33,7 +33,19 @@ function lines(d: string): Path[] {
   return out.filter(p => p.pts.length > 1);
 }
 
-export async function writeVsdx(drawn: DPage, opts: { notes: boolean; drawing: boolean }, size: { w: number; h: number }, name: string): Promise<Uint8Array> {
+/** A picture of a kind Visio does not read (SVG, WebP, BMP), as PNG; null when it cannot be read here. */
+async function asPng(src: string, w: number, h: number): Promise<string | null> {
+  try {
+    const el = new Image(); el.src = src; await el.decode();
+    /* (an SVG may have no size of its own) */
+    const c = document.createElement('canvas'), k = Math.min(1, 6000 / Math.max(el.naturalWidth || w * 2, el.naturalHeight || h * 2));
+    c.width = Math.max(1, Math.round((el.naturalWidth || w * 2) * k)); c.height = Math.max(1, Math.round((el.naturalHeight || h * 2) * k));
+    c.getContext('2d')!.drawImage(el, 0, 0, c.width, c.height);
+    const out = c.toDataURL('image/png'); return out.startsWith('data:image/png;base64,') ? out : null;
+  } catch { return null; }
+}
+/** `left`: how many pictures could not be put in the file, counted here. */
+export async function writeVsdx(drawn: DPage, opts: { notes: boolean; drawing: boolean }, size: { w: number; h: number }, name: string, left?: { pics: number }): Promise<Uint8Array> {
   const p = withoutHidden(cleanPage(drawn)), on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing), shapes: string[] = [], connects: string[] = [], files: Record<string, Uint8Array> = {}, rels: string[] = [], ids = new Map<string, number>(), points = new Map<number, string[]>(); let next = 0;
   const Y = (y: number) => size.h - y;
   const look = (o: Look) => { const see = o.op !== undefined && o.op < 1 ? cell('LineColorTrans', 1 - o.op) + cell('FillForegndTrans', 1 - o.op) : '';
@@ -90,7 +102,7 @@ export async function writeVsdx(drawn: DPage, opts: { notes: boolean; drawing: b
   for (const f of p.frames ?? []) if (on(f.layer)) { const d = new DOMParser().parseFromString(`<body>${f.html}</body>`, 'text/html').body, rows = [...d.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,tr')].filter(e => !e.querySelector('p,li') && !(e.tagName !== 'TR' && e.closest('tr'))).map(e => (e.tagName === 'TR' ? [...e.children].map(c => c.textContent?.trim()).join('   ') : `${e.tagName === 'LI' ? '• ' : ''}${e.textContent?.trim()}`)), text = (rows.length ? rows.join('\n') : d.textContent ?? '').trim(), h = f.h || 40; if (!text) continue; put('Text', f.x, f.y, f.w, h, { line: hex(f.border), width: 1, fill: hex(f.fill) }, geo([rect(f.w, h)], f.w, h, !!f.fill), { text, size: Number(/font-size:\s*([\d.]+)px/.exec(f.html)?.[1] ?? 12), color: /(?:^|[;"\s])color:\s*(#[0-9a-f]{6})/i.exec(f.html)?.[1], align: 0, top: true }); }
   const kinds = new Set<string>();
   for (const q of p.pics) if (on(q.layer)) {
-    const m = /^data:image\/(png|jpeg|gif);base64,(.+)$/s.exec(q.src); if (!m) continue;
+    const kind = /^data:image\/(png|jpeg|gif);base64,(.+)$/s, m = kind.exec(q.src) ?? kind.exec(await asPng(q.src, q.w, q.h) ?? ''); if (!m) { if (left) left.pics++; continue; }
     const i = rels.length + 1, ext = m[1] === 'jpeg' ? 'jpg' : m[1], file = `image${i}.${ext}`; kinds.add(ext); files[`visio/media/${file}`] = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
     rels.push(`<Relationship Id="rId${i}" Type="${R}/image" Target="../media/${file}"/>`);
     put('Picture', q.x, q.y, q.w, q.h, {}, geo([rect(q.w, q.h)], q.w, q.h, false), undefined, `${cell('PinX', n(q.x + q.w / 2))}${cell('PinY', n(Y(q.y + q.h / 2)))}${cell('Width', n(q.w))}${cell('Height', n(q.h))}${cell('LocPinX', n(q.w / 2))}${cell('LocPinY', n(q.h / 2))}${cell('ImgOffsetX', 0)}${cell('ImgOffsetY', 0)}${cell('ImgWidth', n(q.w))}${cell('ImgHeight', n(q.h))}`, 'Foreign', `<ForeignData ForeignType="Bitmap" CompressionType="${m[1].toUpperCase()}"><Rel r:id="rId${i}"/></ForeignData>`);

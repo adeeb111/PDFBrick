@@ -190,8 +190,23 @@ export class DrawStore {
   remap(docId: string, map: number[]) {
     const d = this.docs.get(docId);
     if (!d) return;
+    /* the drawings kept as they were (capture) follow their pages too */
+    d.states = d.states.map(s => ({ ...s, pages: [...this.follow(new Map(s.pages as [number, DPage][]), map)] }));
+    const next = this.follow(d.pages, map);
+    // the undo and redo steps follow their pages too, or an undo would put a page's old drawing on the page now in its
+    // place; a step for a page that is gone is dropped
+    const step = (s: string): string | null => {
+      if (s.startsWith('{')) { const o = JSON.parse(s) as { i: number; p: DPage | null }, to = map[o.i] ?? o.i; return to < 0 ? null : JSON.stringify({ i: to, p: o.p }); }
+      return JSON.stringify((JSON.parse(s) as [number, DPage][]).flatMap(([i, p]) => { const to = map[i] ?? i; return to < 0 ? [] : [[to, p]]; }));
+    };
+    d.undo = d.undo.map(step).filter((s): s is string => s !== null);
+    d.redo = d.redo.map(step).filter((s): s is string => s !== null);
+    d.pages = next; d.clean = null; this.emit();
+  }
+  /** Pages in their new places (see remap), with what points at a page pointing at its new number. */
+  private follow(pages: Map<number, DPage>, map: number[]): Map<number, DPage> {
     const next = new Map<number, DPage>();
-    for (const [i, p] of d.pages) if (map[i] >= 0) next.set(map[i], p);
+    for (const [i, p] of pages) if (map[i] >= 0) next.set(map[i], p); else if (map[i] === undefined) next.set(i, p);
     // a box that jumps to a page follows that page too (map covers the pages that have drawings; others shift alike)
     // (go is a page number, counted from 1)
     const moved = (g: number) => map[g] ?? g;
@@ -204,21 +219,13 @@ export class DrawStore {
     /* the slide number in a footer (or read from PowerPoint as one) is the slide's new number */
     for (const [i, p] of next) numberSlide(p, i);
     /* a section whose first slide was taken out starts at the next slide left, as in PowerPoint */
-    for (const i of [...d.pages.keys()].sort((a, b) => b - a)) {
-      const name = d.pages.get(i)!.section; if (!name || !(map[i] < 0)) continue;
+    for (const i of [...pages.keys()].sort((a, b) => b - a)) {
+      const name = pages.get(i)!.section; if (!name || !(map[i] < 0)) continue;
       let j = i + 1; while (j < map.length && map[j] < 0) j++;
       if (j >= map.length || map[j] === undefined) continue;
       const to = next.get(map[j]) ?? emptyPage(); if (!to.section) { to.section = name; next.set(map[j], to); }
     }
-    // the undo and redo steps follow their pages too, or an undo would put a page's old drawing on the page now in its
-    // place; a step for a page that is gone is dropped
-    const step = (s: string): string | null => {
-      if (s.startsWith('{')) { const o = JSON.parse(s) as { i: number; p: DPage | null }, to = map[o.i] ?? o.i; return to < 0 ? null : JSON.stringify({ i: to, p: o.p }); }
-      return JSON.stringify((JSON.parse(s) as [number, DPage][]).flatMap(([i, p]) => { const to = map[i] ?? i; return to < 0 ? [] : [[to, p]]; }));
-    };
-    d.undo = d.undo.map(step).filter((s): s is string => s !== null);
-    d.redo = d.redo.map(step).filter((s): s is string => s !== null);
-    d.pages = next; d.clean = null; this.emit();
+    return next;
   }
 
   states(docId: string): DrawState[] { return this.docs.get(docId)?.states ?? []; }

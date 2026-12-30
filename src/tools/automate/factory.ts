@@ -51,10 +51,13 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
 
 /** The template's pages with one row's values put in. */
 export function fill(pages: Map<number, DPage>, head: string[], row: string[]): Map<number, DPage> {
-  const out = new Map<number, DPage>();
+  const out = new Map<number, DPage>(), low = (s: string) => s.trim().toLowerCase();
+  /* every placeholder in one look over the page, whatever the number of columns (the first of two columns of one name) */
+  const at = new Map<string, number>(); head.forEach((h, c) => { if (h.trim() && !at.has(low(h))) at.set(low(h), c); });
+  const names = [...at.keys()].sort((a, b) => b.length - a.length).map(h => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), find = new RegExp(`\\{\\{\\s*(?:${names.join('|')})\\s*\\}\\}`, 'gi');
   for (const [i, p] of pages) {
     const q = structuredClone(p);
-    head.forEach((h, c) => { if (h) replaceInPage(q, new RegExp(`\\{\\{\\s*${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'gi'), row[c] ?? ''); });
+    if (names.length) replaceInPage(q, find, m => { const c = at.get(low(m.slice(2, -2))); return c === undefined ? m : row[c] ?? ''; });
     out.set(i, q);
   }
   return out;
