@@ -25,6 +25,10 @@ describe('the download page', () => {
     visit(PI); vi.advanceTimersByTime(500); expect(got).toEqual([]); expect(shown()).toEqual(['onlinux']); expect(document.querySelector('.onlinux [data-arch]')!.getAttribute('data-arch')).toBe('arm64');
     visit(PI, '#linux-appimage'); expect(shown()).toEqual(['onlinux']); expect(document.getElementById('linux-appimage')!.nextElementSibling!.className).toBe('sendlist');
   });
+  it('asked for the Raspberry Pi, shows its file first and the small touch-screen version, which has no download yet', () => {
+    visit(WINDOWS, '#linux-pi'); vi.advanceTimersByTime(2000); expect(got).toEqual([]); expect(shown()).toEqual(['onlinux']); expect(document.querySelector('.onlinux [data-arch]')!.getAttribute('data-arch')).toBe('arm64');
+    expect(document.getElementById('linux-pi')!.textContent).toContain('no download yet'); expect(document.querySelector('#linux-pi a[download]')).toBeNull();
+  });
   it('on a phone sends the link, with the Linux files too when asked for', () => {
     visit(PHONE); expect(shown()).toEqual(['onphone']); expect(document.querySelector('.onphone')!.textContent).toContain('Windows and Linux');
     go('#linux'); expect(shown()).toEqual(['onlinux', 'onphone']); expect(document.querySelector<HTMLAnchorElement>('[data-send=mail]')!.href).toContain('pdfbrick.com%2Fget%23linux');
