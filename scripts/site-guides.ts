@@ -28,7 +28,7 @@ const questions = (qa: [string, string][]) => `<h2 id="questions">Questions</h2>
 
 /* ---------------------------------------------------------------- PDFBrick Rights */
 const RIGHTS_QA: Guide['qa'] = [
-  ['Does my PDF go to the server?', 'No. PDFBrick locks it on your computer. The server keeps its title, its key, the people and a history.'],
+  ['Does my PDF go to the server?', 'Not by itself. PDFBrick locks it on your computer, and the server keeps its title, its key, the people and a history. Whoever runs the server can choose to keep the locked files there too, so people can get them with a link.'],
   ['Do the people I send it to need PDFBrick?', 'No. They can open the server’s address with /view in a browser, sign in and choose the file. PDFBrick opens it too.'],
   ['Can I take access away from a file I already sent?', 'Yes. It counts within about 5 minutes for someone reading online. For someone you let read offline, it counts when their offline time ends.'],
   ['What can it not do?', 'It cannot take back what a person already printed, copied or photographed.'],
@@ -42,9 +42,9 @@ const rights: Guide = {
 <h1>Choose who can open your PDF</h1>
 <p class="dek">PDFBrick Rights is a small server you run yourself. Give people access, set an end date, take it away later.</p>
 <div class="cta"><a class="btn primary" href="${RIGHTS_ZIP}">Download PDFBrick Rights</a><a class="btn plain" href="#set-up">How to set it up</a></div>
-<p class="meta-line">Free. ZIP, about 2 MB. Needs Node 22.13 or newer. <a href="${RIGHTS_CODE}">Source code</a></p>
+<p class="meta-line">Free. ZIP, about 5 MB. Needs Node 22.13 or newer. <a href="${RIGHTS_CODE}">Source code</a></p>
 </div>
-<figure class="gfig">${pic(`${doc(20, 58)}${lock(37, 116)}${word(37, 148, 'Locked PDF')}${arrow(68, 80, 124)}${server(136, 56)}${word(164, 124, 'Your server')}${word(164, 139, 'keeps the key', 'dim')}<path class="g-line" d="M204 72 C230 72 226 36 252 36m-6-6 6 6-6 6M204 90C230 90 226 128 252 128m-6-6 6 6-6 6"/>${person(280, 26, 'Ben')}${tick(302, 24)}${person(280, 114, 'Cleo')}${cross(302, 112)}`, '0 0 320 170', 'A locked PDF. Your server keeps the key. Ben has access, Cleo does not.')}<figcaption>Ben can open it. Cleo cannot. Your PDF never goes to the server.</figcaption></figure></div>
+<figure class="gfig">${pic(`${doc(20, 58)}${lock(37, 116)}${word(37, 148, 'Locked PDF')}${arrow(68, 80, 124)}${server(136, 56)}${word(164, 124, 'Your server')}${word(164, 139, 'keeps the key', 'dim')}<path class="g-line" d="M204 72 C230 72 226 36 252 36m-6-6 6 6-6 6M204 90C230 90 226 128 252 128m-6-6 6 6-6 6"/>${person(280, 26, 'Ben')}${tick(302, 24)}${person(280, 114, 'Cleo')}${cross(302, 112)}`, '0 0 320 170', 'A locked PDF. Your server keeps the key. Ben has access, Cleo does not.')}<figcaption>Ben can open it. Cleo cannot. You send the locked file yourself.</figcaption></figure></div>
 <p class="note"><strong>Experimental.</strong> Nobody outside the project has checked its security yet. Don’t use it for anything you can’t afford to lose or leak.</p>
 
 <h2 id="set-up">Set it up</h2>
@@ -54,7 +54,8 @@ ${steps([
     ['Make your account', 'Put your name in place of NAME. It asks for a password of 10 letters or more.', `${person(76, 38)}<rect class="g-card" x="112" y="44" width="96" height="30" rx="8"/><g class="g-dot">${[128, 140, 152, 164, 176].map(x => `<circle cx="${x}" cy="59" r="3.200"/>`).join('')}</g>`, code('node rights.mjs add-admin NAME')],
     ['Start it', 'Keep this window open. Then open <code>http://127.0.0.1:8750</code> in your browser.', `${server(28, 36)}${arrow(94, 60, 124)}<rect class="g-card" x="136" y="26" width="84" height="66" rx="8"/><path class="g-soft" d="M136 42h84"/>${tick(178, 67)}`, code('node rights.mjs')],
   ])}
-${shot('rights-people', 1800, 1120, 'The People page of PDFBrick Rights: a name, a password and a role, with an Add button. Below it, a list of accounts.', 'Now add the people under <b>People</b>. <b>Reader</b> opens documents. <b>Author</b> also protects them.')}
+${shot('rights-home', 1800, 1350, 'The Home page of PDFBrick Rights: Good morning, Ann. How often documents were opened this week, how many people can sign in, when the last backup was, and the newest documents.', 'This is <b>Home</b>. It shows what was opened, who has an account, and whether there is a backup.')}
+${shot('rights-people', 1800, 1080, 'The page Add a person: a name, a first password with a button that makes a strong one, and three choices, Reads, Shares and Manages.', 'Press <b>Add a person</b> for each one. <b>Reads</b> opens documents. <b>Shares</b> protects them too. <b>Manages</b> looks after the server.')}
 
 <h2 id="use">Use it</h2>
 ${steps([
@@ -63,7 +64,7 @@ ${steps([
     ['Send the new file', 'By email, USB stick or shared folder. Your original stays as it is.', `${doc(26, 34)}${lock(60, 74)}${arrow(84, 58, 122)}${person(150, 34, 'Ben')}${person(200, 34, 'Cleo')}`],
     ['They open it', 'In PDFBrick, or in a browser at your server’s address with <code>/view</code>. They sign in with the name and password you gave them.', `<rect class="g-card" x="52" y="20" width="136" height="82" rx="8"/><path class="g-soft" d="M52 36h136"/>${doc(103, 46)}${tick(156, 86)}`],
   ])}
-${shot('rights-documents', 1800, 1090, 'The Documents page: Price list 2027, with what ann, ben and cleo can do, until when, and a Take away button beside each.', 'Changed your mind? Press <b>Take away</b> beside the name. <b>History</b> shows who opened it.')}
+${shot('rights-documents', 1800, 1050, 'The page of the document Price list 2027. Under Who may open it: Ann, Ben and Cleo, what each can do and until when, with the buttons Change and Take away.', 'Changed your mind? Open the document and press <b>Take away</b> beside the name. <b>What happened</b>, further down, shows who opened it.')}
 
 <h2 id="backup">Make a backup first</h2>
 <div class="gwide">${pic(`${server(20, 32)}${arrow(86, 56, 122)}${paper(136, 32)}${lock(153, 56)}${word(153, 96, 'Backup')}<path class="g-soft" d="M190 56h24"/><rect class="g-card" x="224" y="40" width="76" height="32" rx="8"/><g class="g-dot">${[240, 251, 262, 273, 284].map(x => `<circle cx="${x}" cy="56" r="3"/>`).join('')}</g>${word(262, 96, 'Passphrase')}`, '0 0 320 112')}<div><p><strong>Lose the server without a backup and nobody can open the protected files again, you included.</strong> Keep the backup and its passphrase in two different places.</p>${code('node rights.mjs backup rights.bak\nnode rights.mjs check-backup rights.bak')}</div></div>
