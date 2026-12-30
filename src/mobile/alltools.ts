@@ -5,6 +5,8 @@ import { t } from '../i18n/i18n';
 import { sheet } from './shell';
 
 export interface Part { id: string; label: string; from: HTMLElement[] }
+/** Tools (and parts, as `part:make`) an edition of PDFBrick does not have (pi/): never listed. */
+export const leftOut = new Set<string>();
 type Tool = { el: HTMLElement; icon: string; name: string; hint: string };
 
 /** A button's name and what it does: the words on it, else its tooltip up to the colon or the shortcut. */
@@ -19,7 +21,7 @@ function toolsOf(groups: HTMLElement[], skip: Set<string>): Tool[] {
   const out: Tool[] = [], seen = new Set<string>();
   for (const g of groups) for (const el of g.querySelectorAll<HTMLElement>('button, select, input[type="color"]')) {
     const d = el.dataset, key = d.cmd ?? d.pop ?? d.c ?? (d.ai ? `ai:${d.ai}` : '');
-    if (!key || el.hidden || el.closest('.wribbon.deck .doconly') || skip.has(key) || seen.has(key) || (el as HTMLButtonElement).disabled) continue;
+    if (!key || el.hidden || el.closest('.wribbon.deck .doconly') || skip.has(key) || leftOut.has(key) || seen.has(key) || (el as HTMLButtonElement).disabled) continue;
     seen.add(key);
     const face = el.cloneNode(true) as HTMLElement, tip = el.title || el.getAttribute('aria-label') || el.closest<HTMLElement>('label[title]')?.title || '';
     const pic = face.querySelector('svg')?.outerHTML ?? (el.matches('button') ? face.querySelector('.glyph')?.outerHTML : '') ?? '';
@@ -32,7 +34,7 @@ function toolsOf(groups: HTMLElement[], skip: Set<string>): Tool[] {
 
 /** Shows the list; `press` is given the ribbon's own button for the row tapped, once the list has gone. */
 export function allTools(parts: Part[], skip: string[], press: (el: HTMLElement) => void) {
-  const no = new Set(skip), all = parts.map(p => ({ ...p, tools: toolsOf(p.from, no) })).filter(p => p.tools.length);
+  const no = new Set(skip), all = parts.filter(p => !leftOut.has(`part:${p.id}`)).map(p => ({ ...p, tools: toolsOf(p.from, no) })).filter(p => p.tools.length);
   if (!all.length) return;
   sheet(t('All tools'), `<div class="at-parts" role="tablist">${all.map((p, i) => `<button role="tab" class="press" data-part="${i}">${esc(p.label)}</button>`).join('')}</div><div class="mb-scroll at-list"></div>`, (s, close) => {
     const list = s.querySelector<HTMLElement>('.at-list')!; let on = 0;

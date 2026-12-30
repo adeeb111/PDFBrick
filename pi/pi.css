@@ -1,0 +1,19 @@
+/* The start page of the Raspberry Pi version, for a 5-inch touch screen held upright or lying wide. */
+.pi-go { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.pi-new { display: flex; flex-direction: column; align-items: flex-start; min-height: 148px; padding: 16px; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
+.pi-new > span { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: auto; border-radius: 14px; background: var(--track); }
+.mob .pi-new .ico { width: 30px; height: 30px; }
+.pi-new b { margin-top: 14px; font-size: 20px; line-height: 26px; font-weight: 600; }
+.pi-new small { font-size: 14px; line-height: 19px; color: var(--muted); }
+.pi-open { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 17px; }
+.pi-open b { font-weight: 600; }
+/* lying wide, what to make stands beside what was made */
+@media (orientation: landscape) {
+  .pi-home { display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; gap: 24px; align-items: start; }
+  .pi-new { min-height: 128px; }
+  .pi-last h2 { margin-top: 12px; }
+}
+/* Save: what this version saves, the everyday one first */
+body.pi .phsave:not([hidden]) { display: flex; flex-direction: column; }
+body.pi .phsave [data-ph="save-word"] { order: -1; }
+body.pi .phsave :is([data-ph="save-share"], [data-ph="save-ppt"]), body.pi > .newmenu :is([data-k="project"], [data-k="workspace"], [data-k="open"]) { display: none; }
