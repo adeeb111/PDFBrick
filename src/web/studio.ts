@@ -553,14 +553,13 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       site!.dir = dir; site!.disk = there?.site.disk ?? new Map();
       for (const k of site!.files.keys()) site!.changed.add(k);
     }
+    const over = async (names: string[]) => (await import('../app/form')).ask(t('Changed in the folder since the site was opened here: {names}. Save over them?', { names: names.slice(0, 6).join(', ') + (names.length > 6 ? '…' : '') }));
+    let other: string[];
     try {
-      const other = await S!.changedOutside(site!);
-      if (other.length) {
-        const { ask } = await import('../app/form');
-        if (!await ask(t('Changed in the folder since the site was opened here: {names}. Save over them?', { names: other.slice(0, 6).join(', ') + (other.length > 6 ? '…' : '') }))) return false;
-      }
+      other = await S!.changedOutside(site!);
+      if (other.length && !await over(other)) return false;
     } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
-    try { const n = await S!.writeSite(site!); toast(n ? tn(n, 'Saved {n} file of {site}.', 'Saved {n} files of {site}.', { site: site!.name }) : t('Nothing to save.')); return true; }
+    try { const n = await S!.writeSite(site!, other, over); if (n === null) return false; toast(n ? tn(n, 'Saved {n} file of {site}.', 'Saved {n} files of {site}.', { site: site!.name }) : t('Nothing to save.')); return true; }
     catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
   }
   /** The website saved as one file: a new version in the file it came from, or (`pack`) a file made of a folder's site. */

@@ -211,14 +211,21 @@ export async function changedOutside(s: Site): Promise<string[]> {
 }
 
 /** Writes what changed into the site's folder: every file beside its place first, then all put in place together, so a
- *  save that fails half way (a full disk, a locked file) leaves the site as it was. Returns how many files were written. */
-export async function writeSite(s: Site): Promise<number> {
+ *  save that fails half way (a full disk, a locked file) leaves the site as it was. Returns how many files were written.
+ *  Writing a large site takes a while, so the folder is looked at again just before the files go in: what another program
+ *  changed since then (but `known`, agreed to already) is asked about (`over`); null when it is not to be saved over. */
+export async function writeSite(s: Site, known: string[] = [], over?: (names: string[]) => Promise<boolean>): Promise<number | null> {
   if (!s.dir) throw new Error('no folder');
   for (const rel of [...s.changed]) if (!s.files.has(rel)) s.changed.delete(rel);
   const rels = [...s.changed], sent = new Map(rels.map(r => [r, s.files.get(r)!]));
   if (!rels.length) return 0;
   try {
     for (const [rel, b] of sent) await invoke('write_site_file', undefined, b, { 'x-folder': encodeURIComponent(s.dir), 'x-name': encodeURIComponent(rel) });
+    if (over) {
+      const ok = new Set([...known].map(k => k.toLowerCase())), mine = new Set(rels.map(r => r.toLowerCase()));
+      const late = (await changedOutside(s)).filter(k => mine.has(k.toLowerCase()) && !ok.has(k.toLowerCase()));
+      if (late.length && !await over(late)) { await invoke('finish_site_files', { path: s.dir, rels, keep: false }); return null; }
+    }
     await invoke('finish_site_files', { path: s.dir, rels, keep: true });
   } catch (e) { await invoke('finish_site_files', { path: s.dir, rels, keep: false }).catch(() => undefined); throw e; }
   /* (a file changed again while the others were written is still to be saved) */

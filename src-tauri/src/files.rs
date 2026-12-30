@@ -333,6 +333,11 @@ pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", 
 /// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
 /// CSV and TSV: a table opened in Sheets, saved back as text (checked to be text).
 pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm", "epub", "zip", "csv", "tsv"];
+/// Text files the code editor writes back in place (src/code/editor.ts). Not the ones a PC runs when they are opened (bat,
+/// ps1, js, sh, py...): the page never writes over those by itself, only where the person points in Save as.
+const TEXT_IN_PLACE: &[&str] = &["txt", "text", "log", "cfg", "conf", "config", "ini", "toml", "yaml", "yml", "env", "properties", "ts", "tsx", "jsx", "css", "scss", "sql", "go", "rs", "java", "c", "h", "cpp", "hpp", "cs", "r", "swift", "kt", "tf", "dockerfile", "gitignore", "diff", "patch", "tex", "rst", "adoc"];
+/// Whether files with this ending are written back in place.
+fn in_place(ext: &str) -> bool { SAVES_IN_PLACE.contains(&ext) || TEXT_IN_PLACE.contains(&ext) }
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -594,7 +599,7 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     }
     let (bytes, real, st) = read_opened(p, MAX_BYTES, |real| real == p || self::chosen(app, real))?;
     with_granted(app, |g| g.used(&real));
-    if SAVES_IN_PLACE.contains(&ext_of(path).as_str()) {
+    if in_place(&ext_of(path)) {
         remember_contents(&real, token(Some(st)), hash_bytes(&bytes));
         keep_ticket(ticket, Some(st));
         allow_save_as(real, Some(st));
@@ -2011,12 +2016,12 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     }
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     let ext = ext_of(&target.to_string_lossy());
-    if !SAVES_IN_PLACE.contains(&ext.as_str()) {
+    if !in_place(&ext) {
         return Err("Only PDF, Word, PowerPoint, Excel, CSV, web page, EPUB and zip files are saved in place.".into());
     }
     // a Word, PowerPoint or Excel file is a zip package, a web page and a CSV are text: anything else is never written
     // over one
-    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else if ext == "csv" || ext == "tsv" { table_body(&request)? } else { zip_body(&request)? };
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else if ext == "csv" || ext == "tsv" { table_body(&request)? } else if TEXT_IN_PLACE.contains(&ext.as_str()) { text_body(&request)? } else { zip_body(&request)? };
     let clearing = request.headers().get("x-clearing").is_some_and(|v| v == "1");
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -2120,7 +2125,7 @@ fn same_access(from: &Path, to: &Path) -> std::io::Result<()> {
 pub async fn allow_again(app: tauri::AppHandle, path: String, ticket: Option<String>) -> Result<bool, String> {
     off_thread(move || {
         let Ok(p) = std::fs::canonicalize(&path) else { return Ok(false) };
-        if !SAVES_IN_PLACE.contains(&ext_of(&path).as_str()) || !p.is_file() || !with_granted(&app, |g| g.holds(&p)) { return Ok(false); }
+        if !in_place(&ext_of(&path)) || !p.is_file() || !with_granted(&app, |g| g.holds(&p)) { return Ok(false); }
         keep_ticket(ticket, stamp(&p));
         allow_save(&p);
         Ok(true)
@@ -2196,7 +2201,7 @@ fn write_picked(path: &Path, ext: &str, bytes: &[u8], ticket: Option<String>, wa
     write_over(path, bytes, Some(known), false).map_err(|e| if e == CHANGED { MEANWHILE.into() } else { e })?;
     landed(path, turn);
     crate::kept::saved(path);
-    if SAVES_IN_PLACE.contains(&ext) { keep_ticket(ticket, written(path, bytes)); }
+    if in_place(ext) { keep_ticket(ticket, written(path, bytes)); }
     Ok(())
 }
 const MEANWHILE: &str = "Another program saved this file while this save was being made, so it was not written over. Save again.";
@@ -2418,6 +2423,12 @@ fn table_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
+/// Plain text: checked as a table is.
+fn text_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !looks_like_table(&bytes) { return Err("What would be written is not text, so nothing was saved.".into()); }
+    Ok(bytes)
+}
 fn looks_like_table(bytes: &[u8]) -> bool {
     if bytes.starts_with(b"%PDF-") || bytes.starts_with(b"PK\x03\x04") { return false; }
     let wide = match bytes { [0xff, 0xfe, rest @ ..] => Some((rest, false)), [0xfe, 0xff, rest @ ..] => Some((rest, true)), _ => None };
@@ -2469,6 +2480,8 @@ mod save_tests {
         assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
         assert!(SAVES_IN_PLACE.contains(&"epub") && SAVES_IN_PLACE.contains(&"zip"));
         assert!(SAVES_IN_PLACE.contains(&"csv") && SAVES_IN_PLACE.contains(&"tsv"));
+        /* text goes back in place; what a PC runs when it is opened does not */
+        assert!(in_place("txt") && in_place("yaml") && ["bat", "cmd", "ps1", "js", "mjs", "sh", "bash", "zsh", "py", "rb", "php", "pl", "lua", "exe"].iter().all(|e| !in_place(e)));
         assert!(looks_like_table("\u{feff}a,b\r\n1,2".as_bytes()) && !looks_like_table(b"%PDF-1.7") && !looks_like_table(b"a\0b"));
     }
 

@@ -208,18 +208,23 @@ pub(crate) fn restore_in(d: &Path, id: &str) -> Result<String, String> {
     /* (set aside first: keeping the version there now may drop the oldest copy, which can be this one) */
     let aside = d.join(format!("{ASIDE}-{}.tmp", crate::runs::new_name()));
     copy_private(&d.join(&k.id), &aside).map_err(|e| format!("The kept copy could not be read: {e}"))?;
-    let done = put_back(d, &k, &aside);
+    let done = put_back(d, &k, &aside, || ());
     let _ = std::fs::remove_file(&aside);
     done
 }
-fn put_back(d: &Path, k: &Kept, from: &Path) -> Result<String, String> {
+/// `between`: what happens after the version there is kept and before the old one goes in (nothing, but in a test).
+fn put_back(d: &Path, k: &Kept, from: &Path, between: impl FnOnce()) -> Result<String, String> {
     let target = PathBuf::from(&k.path);
     if !target.parent().is_some_and(Path::is_dir) { return Err("The folder the file was in is gone.".into()); }
     /* the version there now is only written over once it is kept: that is what the person was told */
-    if std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() > 0) && keep_in(d, &target)?.is_none() {
+    let there = std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() > 0);
+    /* (and only that version: one saved in between was not kept) */
+    let seen = there.then(|| crate::files::token(crate::files::stamp(&target)));
+    if there && keep_in(d, &target)?.is_none() {
         return Err("The version there now is too large to keep, so nothing was changed. Open the kept copy and use Save as.".into());
     }
-    crate::files::place_file(&target, from, None)?;
+    between();
+    crate::files::place_file(&target, from, seen).map_err(|e| if e == crate::files::CHANGED { "The file was saved again while its earlier version was being put back, so nothing was changed. Try again.".into() } else { e })?;
     let _ = saved_in(d, &target);
     Ok(k.path.clone())
 }
@@ -341,6 +346,21 @@ mod tests {
         assert_eq!((std::fs::read(d.join(&v.id)).unwrap(), of(&d, &f.to_string_lossy()).unwrap().len()), (b"%PDF before".to_vec(), 2));
         #[cfg(unix)]
         { use std::os::unix::fs::PermissionsExt; assert_eq!(std::fs::metadata(d.join(&v.id)).unwrap().permissions().mode() & 0o777, 0o600); }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_version_saved_while_a_copy_is_put_back_is_never_lost() {
+        let root = tmp("between");
+        let (d, f) = (root.join("kept"), root.join("a.pdf"));
+        std::fs::write(&f, b"%PDF old").unwrap();
+        let k = keep_in(&d, &f).unwrap().unwrap();
+        std::fs::write(&f, b"%PDF newer").unwrap();
+        let aside = root.join("aside");
+        std::fs::copy(d.join(&k.id), &aside).unwrap();
+        assert!(put_back(&d, &k, &aside, || std::fs::write(&f, b"%PDF saved just now").unwrap()).unwrap_err().contains("saved again"));
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF saved just now");
+        put_back(&d, &k, &aside, || ()).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF old");
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]

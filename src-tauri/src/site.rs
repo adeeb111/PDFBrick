@@ -182,7 +182,9 @@ fn recover(dir: &Path) -> Result<(), String> {
 pub async fn finish_site_files(app: AppHandle, path: String, rels: Vec<String>, keep: bool) -> Result<(), String> {
     crate::files::off_thread(move || finish(&folder(&app, &path)?, &rels, keep)).await
 }
-fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> {
+fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> { finish_by(dir, rels, keep, |p| std::fs::remove_file(p)) }
+/// `drop_note`: takes the note of the save away (its own, so that a test can make it fail).
+fn finish_by(dir: &Path, rels: &[String], keep: bool, drop_note: impl Fn(&Path) -> std::io::Result<()>) -> Result<(), String> {
     let files: Vec<PathBuf> = rels.iter().map(|r| target(dir, r, false)).collect::<Result<_, _>>()?;
     let clear = |what: &str| for f in &files { let _ = std::fs::remove_file(beside(f, what)); };
     if !keep { clear("saving"); return Ok(()); }
@@ -225,7 +227,13 @@ fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> {
         }
     }
     /* (the note goes first: from here the save stands, and the earlier copies are only copies) */
-    std::fs::remove_file(&note).map_err(|e| format!("Writing failed: {e}"))?;
+    /* (a virus scanner can hold it for a moment. A note that stays would take this save back the next time the folder is
+       opened, after the person was told of it: so it is taken back now, and said) */
+    let mut left = drop_note(&note);
+    for wait in [20, 80, 200, 400] { if left.is_ok() { break; } std::thread::sleep(std::time::Duration::from_millis(wait)); left = drop_note(&note); }
+    if let Err(e) = left {
+        return Err(match recover(dir) { Ok(()) => format!("Writing failed: {e}. The site in the folder is as it was."), Err(why) => format!("Writing failed: {e}. {why}") });
+    }
     clear("before");
     Ok(())
 }
@@ -289,6 +297,27 @@ mod tests {
         }
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with('.')).collect();
         assert!(left.is_empty(), "no temporary files stay");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_whose_note_cannot_be_taken_away_is_taken_back_at_once() {
+        let dir = std::env::temp_dir().join(format!("pb-site-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let rels = ["a.html".to_string(), "new.html".to_string()];
+        std::fs::write(dir.join("a.html"), "old").unwrap();
+        for r in &rels { stage(&dir, r, b"new").unwrap(); }
+        assert!(finish_by(&dir, &rels, true, |_| Err(std::io::Error::other("held"))).unwrap_err().contains("as it was"));
+        assert_eq!(std::fs::read_to_string(dir.join("a.html")).unwrap(), "old");
+        assert!(!dir.join("new.html").exists());
+        /* held for a moment only: the save stands */
+        for r in &rels { stage(&dir, r, b"new").unwrap(); }
+        let tries = std::cell::Cell::new(0);
+        finish_by(&dir, &rels, true, |p| { tries.set(tries.get() + 1); if tries.get() < 3 { Err(std::io::Error::other("held")) } else { std::fs::remove_file(p) } }).unwrap();
+        recover(&dir).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.html")).unwrap(), "new");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

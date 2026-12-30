@@ -205,7 +205,8 @@ export async function openCode(f: CodeFile) {
     /* what is typed while the file is written is not in it, so it is still to be saved */
     let now = ta.value;
     try {
-      if (!as && path && native.isTauri()) {
+      /* (a file a PC runs when it is opened is never written over by itself: files.rs TEXT_IN_PLACE; Save asks where) */
+      if (!as && path && native.isTauri() && !/\.(bat|cmd|ps1|m?js|sh|bash|zsh|py|rb|php|pl|lua)$/i.test(path)) {
         try { stamp = await native.saveToPath(path, bytesOf(now), false, stamp); }
         catch (e) {
           if (!native.changedElsewhere(e)) throw e;
