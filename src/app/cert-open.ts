@@ -3,13 +3,14 @@
 import { ask, askForm } from './form';
 import { toast } from './dom';
 import { rightsFromP, FULL, type Rights } from '../core/rights';
+import type { KeptLock } from '../core/kept-lock';
 import { CertUnlockError, openWithCertificate } from '../secure/cert-unlock';
 import { t } from '../i18n/i18n';
 
 type Pick = (accept: string, multiple: boolean) => Promise<{ name: string; bytes: Uint8Array }[]>;
 
-/** The plain document and what its author allows, or null when it was not opened (said here). */
-export async function openCertLocked(name: string, bytes: Uint8Array, pick: Pick): Promise<{ bytes: Uint8Array; rights: Rights } | null> {
+/** The plain document and what its author allows, or null when it was not opened (said here). `quiet`: the caller says what came of it. */
+export async function openCertLocked(name: string, bytes: Uint8Array, pick: Pick, quiet = false): Promise<{ bytes: Uint8Array; rights: Rights; lock: KeptLock | null } | null> {
   if (!await ask(t('{name} is locked for certain people\'s certificates.\n\nChoose your certificate file (.p12 or .pfx) to open it. It stays on this device.', { name }), t('Choose a file'))) return null;
   let [file] = await pick('.p12,.pfx,application/x-pkcs12', false); if (!file) return null;
   for (let said = ''; ;) {
@@ -18,8 +19,8 @@ export async function openCertLocked(name: string, bytes: Uint8Array, pick: Pick
     if (v.also) { const [other] = await pick('.p12,.pfx,application/x-pkcs12', false); if (other) { file = other; said = ''; } continue; }
     try {
       const o = await openWithCertificate(bytes, file.bytes, String(v.pw));
-      toast(t('{name} opened with your certificate. Saving makes a new file without the lock; the original keeps it.', { name }));
-      return { bytes: o.bytes, rights: o.permissions === null ? { ...FULL, source: 'pdf' } : rightsFromP(o.permissions) };
+      if (!quiet) toast(o.lock ? t('{name} opened with your certificate. What you save stays locked for the same people.', { name }) : t('{name} opened with your certificate. Saving makes a new file without the lock; the original keeps it.', { name }));
+      return { bytes: o.bytes, lock: o.lock, rights: o.permissions === null ? { ...FULL, source: 'pdf' } : rightsFromP(o.permissions) };
     } catch (e) {
       if (e instanceof CertUnlockError && ['certificate-file', 'not-recipient'].includes(e.code)) { said = `${e.message}.`; continue; }
       toast(t('{name} could not be opened: {reason}', { name, reason: e instanceof CertUnlockError ? `${e.message}.` : t('the file was changed or is damaged.') }), 'bad');

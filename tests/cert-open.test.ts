@@ -23,6 +23,13 @@ describe('a certificate-locked PDF in the window', () => {
     io.yes = false; expect(await openCertLocked('a.pdf', b, async () => { throw new Error('asked'); })).toBeNull(); expect(io.toasts).toEqual([]);
   });
 });
+describe('Remove password on a certificate-locked PDF', () => {
+  const run = async (n: string) => { const made: string[] = []; await (await import('../src/tools/protect/unlock')).run({ pickFiles: async (a: string) => (a.includes('p12') ? pick()() : [{ name: 'a.pdf', bytes: fx(`cert-locked/${n}`) }]), openAsNew: async (name: string, b: Uint8Array) => { made.push(name); expect(Buffer.from(b).includes('/Encrypt')).toBe(false); }, toast: (x: string) => { io.toasts.push(x); } } as never); return made; };
+  it('gives an open copy to someone it is locked for, unless its author limits it', async () => {
+    io.pws = ['test-only']; expect(await run('aes256.pdf')).toEqual(['a-unlocked.pdf']); expect(io.toasts).toEqual([expect.stringMatching(/unlocked copy/)]); io.toasts = [];
+    io.pws = ['test-only']; expect(await run('aes256-no-changes.pdf')).toEqual([]); expect(io.toasts).toEqual([expect.stringMatching(/its lock stays on/)]);
+  });
+});
 it('knows a certificate that is only for signing', () => {
   const c = recipientOf(fx('sign/signer.crt')), use = (bits: number) => ({ ...c, tbs: new Uint8Array([1, 6, 3, 0x55, 0x1d, 0x0f, 1, 1, 0xff, 4, 4, 3, 2, 5, bits]) });
   expect([signsOnly(use(0xc0)), signsOnly(use(0x20)), signsOnly(use(0x10)), signsOnly({ ...c, tbs: new Uint8Array([1, 2]) })]).toEqual([true, false, false, false]);

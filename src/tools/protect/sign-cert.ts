@@ -1,7 +1,7 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { rightsOf } from '../../core/rights';
-import { limited } from '../../app/going-out';
+import { limited, rightsOf } from '../../core/rights';
+import { forgetLock, lockOf } from '../../core/kept-lock';
 import { signPlaces } from '../choices';
 import { t, currentLang } from '../../i18n/i18n';
 
@@ -18,6 +18,7 @@ export async function run(ctx: ToolContext) {
     { k: 'text', id: 'reason', label: 'Reason (optional)', value: '', placeholder: 'Approved' },
     { k: 'text', id: 'location', label: 'Place (optional)', value: '', placeholder: 'Ottawa' },
     { k: 'select', id: 'show', label: 'Show it on the page', value: 'bottom-right', options: signPlaces() },
+    ...(lockOf(id) ? [{ k: 'note' as const, text: 'This file was opened from a locked one. The signed file is saved without that lock, because putting it back would break the signature.' }] : []),
     { k: 'note', text: 'Sign last: any change after signing shows as a change to the signed file. The password is used here once and is not kept.' },
   ], 'Sign');
   if (!v) return;
@@ -40,5 +41,6 @@ export async function run(ctx: ToolContext) {
       run: b => signPdf(b, who, { reason: String(v.reason).trim(), location: String(v.location).trim(), visible: v.show as 'none' | 'bottom-right' | 'bottom-left', when: now }),
     });
   } catch (e) { ctx.toast(t('Not signed: {why}.', { why: (e as Error).message }), 'bad'); return; }
+  forgetLock(id);
   ctx.toast(t('Signed by {who}. Save it now: a change after this would show as a change to the signed file.', { who: who.info.subject }));
 }

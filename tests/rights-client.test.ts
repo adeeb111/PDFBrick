@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (c: string, a: Record<str
   io.calls.push(a.path);
   if (!io.up) return { status: 0, body: { code: 'unreachable' } };
   if (io.refuse && a.path !== 'login') return { status: 403, body: { code: io.refuse } };
-  return { status: 200, body: await io.answer!(a.path, a.body) };
+  const body = await io.answer!(a.path, a.body); return body.refused ? { status: 401, body: { code: body.refused } } : { status: 200, body };
 } }));
 import * as C from '../src/rights/client';
 import { seal, sealedIn, b64 } from '../src/rights/format';
@@ -69,6 +69,26 @@ describe('a rights file', () => {
   it('keeps its protection when it is saved again', async () => {
     const o = (await C.openSealed(await sealed(), yes, now))!, again = await C.sealAgain(o, new Uint8Array([...pdf, 10]));
     expect((await C.openSealed(await sealed(again), yes, now))!.bytes.length).toBe(pdf.length + 1);
+  });
+});
+
+describe('an account with a second step', () => {
+  const server = (after: (code: unknown, password: unknown) => string | Record<string, unknown>) => { const was = io.answer!; io.answer = async (p, b) => { if (p !== 'login') return was(p, b); const r = after(b.code, b.password); return typeof r === 'string' ? { refused: r } : r; }; };
+  const T = { token: 'T', name: 'Ben', role: 'author' };
+  it('is asked for the code only after the password, and again after a wrong one', async () => {
+    await C.signOut(SERVER); const said: string[] = [], codes = ['111111', '222222']; let passwords = 0;
+    server((c, p) => (p !== 'x' ? 'wrong-password' : c === undefined ? 'code-needed' : c === '222222' ? T : 'wrong-code'));
+    expect(await C.signIn(SERVER, { trust: yes.trust, signIn: async () => { passwords++; return { name: 'Ben', password: passwords === 1 ? 'typo' : 'x' }; }, code: async (_s, w) => { said.push(w); return codes.shift()!; } })).toBe(true);
+    expect(passwords).toBe(2); expect(said[0]).toBe(''); expect(said[1]).toMatch(/wrong or was used/); expect(C.signedInAs(SERVER)?.name).toBe('Ben');
+  });
+  it('giving up at the code signs nobody in; too many tries go back to the password', async () => {
+    await C.signOut(SERVER); server(c => (c === undefined ? 'code-needed' : 'wait')); const said: string[] = [];
+    expect(await C.signIn(SERVER, { ...yes, code: async () => null })).toBe(false);
+    expect(await C.signIn(SERVER, { trust: yes.trust, signIn: async (_s, w) => { said.push(w); return said.length === 1 ? { name: 'Ben', password: 'x' } : null; }, code: async () => '1' })).toBe(false);
+    expect(said[1]).toMatch(/15 minutes/); expect(C.signedInAs(SERVER)).toBeFalsy();
+  });
+  it('one that still has to set it up is told where, and is not signed in', async () => {
+    await C.signOut(SERVER); server(() => ({ ...T, setUp: true })); expect(await code(C.signIn(SERVER, yes))).toBe('code-setup'); expect(C.signedInAs(SERVER)).toBeFalsy();
   });
 });
 

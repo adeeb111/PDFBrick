@@ -44,7 +44,7 @@ vi.mock('../src/app/native', async orig => ({
 // a file whose name starts with "locked" needed a password to open
 vi.mock('../src/app/unlock', async orig => {
   const real = await orig<typeof import('../src/app/unlock')>();
-  return { ...real, unlockForOpen: async (f: { name: string; bytes: Uint8Array }) => { if (!/^locked/.test(f.name)) return undefined; const out = f.bytes.slice(); real.passwordOpened.add(out); return out; } };
+  return { ...real, unlockForOpen: async (f: { name: string; bytes: Uint8Array }) => { if (!/^locked/.test(f.name)) return undefined; const out = f.bytes.slice(); real.passwordOf.set(out, 'open-me-please'); return out; } };
 });
 import { PDFDocument } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';
@@ -536,6 +536,8 @@ describe('projects (PT-021, PT-022, PT-272, PT-276, PT-377)', () => {
     try { await saveTwice(); } finally { g.Worker = W; }
   });
   async function saveTwice() {
+    /* (a file opened with its password is not put into a project, which would hold it without its lock) */
+    for (const d of controller.list()) await closeDoc(d.id, true);
     const pr = await import('../src/project/project');
     const { newSheet } = await import('../src/office/sheet-io');
     await pr.keepWorkbook({ id: 'Wsave', name: 'Plan', book: [newSheet('Sheet1')] });

@@ -1,4 +1,5 @@
-import { PdfPermissionFlag as P } from '@embedpdf/models';
+import { flagsFor, flagsOf, tooMuch } from '../../secure/lock';
+import { limited, rightsOf } from '../../core/rights';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { t } from '../../i18n/i18n';
@@ -21,10 +22,8 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Only these people can open the copy, each with their own certificate. Choose your own certificate too if you want to open it.' },
   ], 'Save protected copy');
   if (!v) return;
-  let flags: number = P.ExtractForAccessibility;
-  if (v.print) flags |= P.Print | P.PrintHighQuality;
-  if (v.copy) flags |= P.CopyContents;
-  if (v.edit) flags |= P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument;
+  const over = tooMuch(id, v), r = rightsOf(id), flags = flagsFor(v) & (limited(r) ? flagsOf(r) : -1);
+  if (over) { ctx.toast(`${over} ${t('Nothing was saved.')}`, 'bad'); return; }
   try { ctx.download(`${baseName(ctx.docName())}-protected.pdf`, await lockForCertificates(ctx.controller.current(id).bytes, files.map(f => f.bytes), v.print && v.copy && v.edit ? -1 : flags)); }
   catch (e) { ctx.toast(`${(e as Error).message}. ${t('Nothing was saved.')}`, 'bad'); return; }
   ctx.toast(t('The file open here is unchanged.'));

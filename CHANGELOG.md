@@ -2,6 +2,17 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 1.5.0 (in work)
+
+### Changed
+- A PDF opened with its password keeps that password, and its author's limits, when it is saved. One opened with a
+  certificate stays locked for the same people. Remove password takes either off. A project no longer takes in such a file,
+  since it would hold it unlocked
+- Every PDF locked with a password is opened again before it is handed over, in Tools, workflows and Save: when the lock did not
+  work, it is an error and no file is made
+- Add password and Lock for certificates never allow more than the author of the PDF does
+- Signing in to a rights server asks for the code from the person's phone, for accounts that have one
+
 ## 1.4.0 (December 2026)
 
 ### New

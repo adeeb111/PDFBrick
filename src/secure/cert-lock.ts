@@ -96,16 +96,20 @@ const USED = 0x0f3e;
 export async function lockForCertificates(pdf: Uint8Array, recipients: Uint8Array[], permissions: number): Promise<Uint8Array> {
   const people = recipients.map(r => recipientOf(r)).filter((c, i, all) => all.findIndex(o => bin(o.der) === bin(c.der)) === i);
   if (!people.length) throw new Error(t('Choose at least one certificate to lock the document for'));
+  const p = (permissions & USED) | ~USED, seed = random(20), inside = new Uint8Array(24);
+  inside.set(seed); new DataView(inside.buffer).setInt32(20, p);
+  return lockAgain(pdf, { seed, envelopes: [await envelope(inside, people)] });
+}
+
+/** The document locked with envelopes made before: for the same people, each with the same permissions as they had. */
+export async function lockAgain(pdf: Uint8Array, { seed, envelopes }: { seed: Uint8Array; envelopes: Uint8Array[] }): Promise<Uint8Array> {
   let doc: PDFDocument;
   try { doc = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false, parseSpeed: Infinity }); if (!doc.isEncrypted) doc.getPageCount(); } catch { throw new Error(t('The file is damaged')); }
-  if (doc.isEncrypted) throw new Error(t('This document is locked already. Open it and save a copy without its lock first'));
+  if (doc.isEncrypted) throw new Error(t('This document is locked already. Use Remove password on it first'));
   /* (a part the reader cannot make sense of would be copied out as it is, readable by anyone) */
   if (doc.context.enumerateIndirectObjects().some(([, o]) => o instanceof PDFInvalidObject)) throw new Error(t('Part of this file is damaged, so not all of it could be locked. Repair it first with Repair PDF, then lock the repaired copy'));
   const { context } = doc, trailer = context.trailerInfo;
-
-  const p = (permissions & USED) | ~USED, seed = random(20), inside = new Uint8Array(24);
-  inside.set(seed); new DataView(inside.buffer).setInt32(20, p);
-  const list = await envelope(inside, people), seal = await sealed(await digest('SHA-256', [seed, list]));
+  const seal = await sealed(await digest('SHA-256', [seed, ...envelopes]));
 
   /* What stands in the trailer itself is never locked: the title and author are moved out of it. */
   if (trailer.Info instanceof PDFDict) trailer.Info = context.register(trailer.Info);
@@ -122,7 +126,7 @@ export async function lockForCertificates(pdf: Uint8Array, recipients: Uint8Arra
   }
   trailer.Encrypt = context.register(context.obj({
     Filter: N('Adobe.PubSec'), SubFilter: N('adbe.pkcs7.s5'), V: 5, Length: 256,
-    CF: { DefaultCryptFilter: { Type: 'CryptFilter', CFM: 'AESV3', AuthEvent: 'DocOpen', Length: 256, EncryptMetadata: true, Recipients: [hexOf(list)] } },
+    CF: { DefaultCryptFilter: { Type: 'CryptFilter', CFM: 'AESV3', AuthEvent: 'DocOpen', Length: 256, EncryptMetadata: true, Recipients: envelopes.map(hexOf) } },
     StmF: 'DefaultCryptFilter', StrF: 'DefaultCryptFilter',
   }));
   /* (written without object streams, which would have to be locked as a whole) */

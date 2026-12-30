@@ -8,9 +8,10 @@ import { originOf, forgetOrigin, officeCopy, officeAgain } from '../office/origi
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, askUnsaved, setFormTool } from './form';
-import { unlockForOpen, ownerOpened, passwordOpened } from './unlock';
-import { goingOut, limited } from './going-out';
-import { forgetRights, rightsOf, setRights, type Rights } from '../core/rights';
+import { unlockForOpen, ownerOpened, passwordOf } from './unlock';
+import { forgetLock, keepLock, lockOf } from '../core/kept-lock';
+import { goingOut } from './going-out';
+import { forgetRights, limited, rightsOf, setRights, type Rights } from '../core/rights';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
@@ -231,6 +232,8 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       const limits = byCert ? byCert.rights : unlocked && !ownerOpened.has(unlocked) ? await (await import('../core/pdf-rights')).pdfRights(f.bytes) : (given as Opening[number]).rights;
       const id = await controller.open(f.name, unlocked ?? f.bytes);
       if (limits) setRights(id, limits);
+      const password = unlocked && passwordOf.get(unlocked);
+      if (byCert?.lock) keepLock(id, byCert.lock); else if (password) keepLock(id, { password });
       opened.push(id); shown.push(id);
       /* (before anything can be done with it; its plain bytes are kept nowhere on the disk, crash copies included) */
       if (guarded) { locked.add(id); (await import('./rights-window')).watch(id, guarded); }
@@ -244,7 +247,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       if (!unlocked && !repairedCopy && from && (f === given || guarded) && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       const copyOf = (given as Opening[number]).copyOf; if (copyOf) recoveredFrom.set(id, copyOf);
       // a file that needs a password to open is never copied in plain form to the crash copies
-      if (byCert || (unlocked && passwordOpened.has(unlocked))) locked.add(id);
+      if (byCert || password) locked.add(id);
       if (unlocked) wasEncrypted.add(id);
       if (!isTauri() && f === given && /\.pdf$/i.test(f.name)) openedPdf.add(id);
       /* (drawings, captured states and the deck mark from one reading of the PDF) */
@@ -352,6 +355,7 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
+  forgetLock(id);
   savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); fresh.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   if (wasRights(id)) void import('./rights-window').then(w => w.forget(id)); else forgetRights(id);
   forgetOrigin(id);
@@ -578,8 +582,8 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   if (!signedAsked.has(id)) {
     /* (signed before it was opened, or here since) */
     const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), controller.current(id).bytes)
-      /* (the author's limits are put back as it is saved, which writes a signed file anew too) */
-      || (rightsOf(id).source === 'pdf' && limited(rightsOf(id)) && await (await import('../inspect/doc-tests')).isSigned(controller.current(id).bytes));
+      /* (its lock and its author's limits are put back as it is saved, which writes a signed file anew too) */
+      || ((lockOf(id) || (rightsOf(id).source === 'pdf' && limited(rightsOf(id)))) && await (await import('../inspect/doc-tests')).isSigned(controller.current(id).bytes));
     if (gone && !(await ask(t('This file is signed. With your changes, its signatures no longer match it.'), t('Save anyway')))) { if (place) void forgetPlace(place); return false; }
     if (gone) signedAsked.add(id);
   }

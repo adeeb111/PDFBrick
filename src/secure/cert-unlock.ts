@@ -187,6 +187,8 @@ const PLAIN: Way = { kind: 'none', key: new Uint8Array() };
 class Lock {
   readonly metadata: boolean;
   permissions: number | null = null;
+  /** what the pages' key is made from, to lock a changed copy for the same people (cert-lock.ts, lockAgain) */
+  kept: { seed: Uint8Array; envelopes: Uint8Array[] } | null = null;
   private readonly ways = new Map<string, Promise<Way>>();
   readonly strings: string; readonly streams: string; readonly files: string;
   private readonly version: number;
@@ -238,6 +240,7 @@ class Lock {
     const main = !name || name === this.streams || name === this.strings;
     if (main) { const p = permissionsOf(inside); if (p !== null) this.permissions = this.permissions === null ? p : this.permissions & p; }
     const parts = [fromBin(inside.slice(0, 20)), ...list];
+    if (main) this.kept ??= { seed: parts[0], envelopes: list };
     if (name && main && !(flagIn(from, 'EncryptMetadata') ?? flagIn(this.dict, 'EncryptMetadata') ?? true)) parts.push(new Uint8Array([255, 255, 255, 255]));
     return { kind, key: (await digest(kind === 'aes256' || this.version >= 5 ? 'SHA-256' : 'SHA-1', parts)).slice(0, size) };
   }
@@ -367,7 +370,7 @@ function identitiesOf(p12: Uint8Array, password: string): Identity[] {
 
 /** A plain copy of a PDF locked for certificate holders, opened with one's own certificate file, and what its author allows
  *  (the 32 bits of /P, signed; null when the file does not say). Throws a CertUnlockError, whose message is for the person. */
-export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, password: string): Promise<{ bytes: Uint8Array; permissions: number | null }> {
+export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, password: string): Promise<{ bytes: Uint8Array; permissions: number | null; /** null: only its attachments were locked, so there is no lock for the whole of it */ lock: { seed: Uint8Array; envelopes: Uint8Array[] } | null }> {
   const reader = new LockedReader(bytes);
   let dict: PDFDict | undefined;
   try { dict = await reader.read(); } catch { throw new CertUnlockError('damaged', t('The file is damaged')); }
@@ -394,5 +397,5 @@ export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, pa
   const root = context.lookup(context.trailerInfo.Root);
   if (!(root instanceof PDFDict) || !(root.lookup(N('Pages')) instanceof PDFDict)) throw damaged();
   const writer = packed ? PDFStreamWriter.forContext(context, Infinity) : PDFWriter.forContext(context, Infinity);
-  return { bytes: await writer.serializeToBuffer(), permissions: lock.permissions };
+  return { bytes: await writer.serializeToBuffer(), permissions: lock.permissions, lock: lock.kept };
 }

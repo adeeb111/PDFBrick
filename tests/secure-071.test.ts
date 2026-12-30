@@ -122,10 +122,12 @@ describe('Add password', () => {
       docId: 'd', controller: { current: () => ({ bytes: new Uint8Array() }) }, docName: () => 'a.pdf',
       form: async () => ({ user: '', again: '', owner: '', print: true, copy: true, edit: false, ...answers }),
       toast: (s: string) => { toasts.push(s); }, download: () => {},
-      renderer: { withDoc: async (_b: Uint8Array, fn: (e: unknown, d: unknown) => Promise<unknown>) => fn({
+      /* (the copy is opened again to prove its lock: without the password it does not) */
+      renderer: { withDoc: async (b: Uint8Array, fn: (e: unknown, d: unknown) => Promise<unknown>, pw?: string) => { if (b.length && !pw) throw new Error('password'); return fn({
+        isOwnerUnlocked: () => ({ toPromise: async () => false }),
         setDocumentEncryption: (_d: unknown, user: string, owner: string) => { calls.push({ user, owner }); return { toPromise: async () => true }; },
         saveAsCopy: () => ({ toPromise: async () => new ArrayBuffer(1) }),
-      }, {}) },
+      }, { pages: [1] }); } },
     };
     await run(ctx as unknown as Parameters<typeof run>[0]);
     return { calls, toasts };

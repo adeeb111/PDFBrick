@@ -15,6 +15,8 @@ export interface Asks {
   trust(server: string): Promise<boolean>;
   /** a name and password for it, or null */
   signIn(server: string, said: string): Promise<{ name: string; password: string } | null>;
+  /** The second step, for an account that has one: the code from the person's phone, or one on paper. */
+  code?(server: string, said: string): Promise<string | null>;
   /** the server also takes a company account: that ('company'), its own name and password ('own'), or null */
   how?(server: string, company: string): Promise<'company' | 'own' | null>;
   /** opens the address in the browser and shows the code to compare; false: given up, true: look whether it is done */
@@ -36,7 +38,10 @@ function words(code: string, about?: unknown): string {
   switch (code) {
     case 'unreachable': return t('The rights server does not answer. Check the connection and try again.');
     case 'wrong-password': return t('The name or password is wrong.');
-    case 'wait': return t('Too many wrong passwords. Wait 15 minutes and try again.');
+    case 'code-needed': return t('This account needs a code from your phone.');
+    case 'wrong-code': return t('The code is wrong or was used already. Wait for the next one.');
+    case 'code-setup': return t('This server needs a phone code for signing in. Open its page in a browser, sign in and set it up. Then sign in here.');
+    case 'wait': return t('Too many wrong tries. Wait 15 minutes and try again.');
     case 'busy': return t('The rights server is busy. Try again in a moment.');
     case 'no-access': return t('You have no access to this document.');
     case 'revoked': return t('Access to this document was taken away.');
@@ -103,8 +108,20 @@ export async function signIn(server: string, asks: Asks, why = ''): Promise<bool
   }
   for (let said = why; ;) {
     const v = await asks.signIn(server, said); if (!v) return false;
-    try { return begin(await call<Session>(server, 'POST', 'login', v)); }
-    catch (e) { if (e instanceof RightsError && ['wrong-password', 'wait', 'busy', 'unreachable'].includes(e.code)) said = e.message; else throw e; }
+    /* (the code is asked for only after the password was right; a wrong code asks for the code again, not for everything) */
+    for (let code: string | null = null, about = ''; ;) {
+      try {
+        const s = await call<Session & { setUp?: boolean }>(server, 'POST', 'login', code === null ? v : { ...v, code });
+        /* (the server lets this account do nothing until its second step is set up, on the server's own page) */
+        if (s.setUp) throw refusal('code-setup');
+        return begin(s);
+      } catch (e) {
+        if (!(e instanceof RightsError)) throw e;
+        if (asks.code && (e.code === 'code-needed' || (code !== null && ['wrong-code', 'busy', 'unreachable'].includes(e.code)))) about = e.code === 'code-needed' ? '' : e.message;
+        else if (['wrong-password', 'wait', 'busy', 'unreachable'].includes(e.code)) { said = e.message; break; } else throw e;
+      }
+      code = await asks.code(server, about); if (code === null) return false;
+    }
   }
 }
 export async function signOut(server: string) { if (sessions.has(server)) await call(server, 'POST', 'logout').catch(() => undefined); sessions.delete(server); setOut(server, true); await unlend(server); }

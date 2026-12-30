@@ -44,7 +44,7 @@ vi.mock('../src/app/native', async orig => ({
 // a file whose name starts with "locked" needed a password to open
 vi.mock('../src/app/unlock', async orig => {
   const real = await orig<typeof import('../src/app/unlock')>();
-  return { ...real, unlockForOpen: async (f: { name: string; bytes: Uint8Array }) => { if (!/^locked/.test(f.name)) return undefined; const out = f.bytes.slice(); real.passwordOpened.add(out); return out; } };
+  return { ...real, unlockForOpen: async (f: { name: string; bytes: Uint8Array }) => { if (!/^locked/.test(f.name)) return undefined; const out = f.bytes.slice(); real.passwordOf.set(out, 'open-me-please'); return out; } };
 });
 import { PDFDocument } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';

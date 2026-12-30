@@ -1,16 +1,17 @@
 /* A PDF locked for certain people's certificates opens with theirs, and with nobody else's. (That another program opens
    it too was checked by hand with pyHanko; it is not part of the tests, which need nothing installed.) */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import forge from 'node-forge';
 import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFRawStream, PDFString, StandardFonts } from 'pdf-lib';
-import { lockForCertificates, recipientOf } from '../src/secure/cert-lock';
+import { lockAgain, lockForCertificates, recipientOf } from '../src/secure/cert-lock';
 import { certLocked, openWithCertificate } from '../src/secure/cert-unlock';
 import { nodeRenderer } from './helpers/node-pdfium';
 
 const read = (p: string) => new Uint8Array(readFileSync(p)), latin = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 const crt = read('tests/fixtures/sign/signer.crt'), ec = read('tests/fixtures/sign/ec.crt');
 const mine = read('tests/fixtures/sign/signer-aes.p12'), other = read('tests/fixtures/cert-locked/other.p12');
+let done = 0;
 const PW = 'test-only', N = PDFName.of, SLOW = 120_000;
 /** The second person's certificate, as a DER file (.cer). */
 const otherCer = (() => {
@@ -46,6 +47,18 @@ describe('locking a PDF for certificates', () => {
       expect(((d.catalog.lookup(N('TestSig')) as PDFDict).lookup(N('Reason')) as PDFHexString).decodeText()).toBe('Agreed');
       expect(d.context.enumerateIndirectObjects().some(([, o]) => o instanceof PDFRawStream && o.dict.get(N('Type')) === N('EmbeddedFile'))).toBe(true);
     }
+  }, SLOW);
+
+  it('a changed copy is locked again for the same people, whoever of them made it, whatever the old lock was', async () => {
+    const locked = await lockForCertificates(await plan(true), [crt, otherCer], 4 | 16), first = await openWithCertificate(locked, mine, PW);
+    const d = await PDFDocument.load(first.bytes); d.addPage([100, 100]); const again = await lockAgain(await d.save(), first.lock!);
+    expect(latin(again)).not.toMatch(/Garden|seeds\.txt/);
+    for (const p12 of [mine, other]) { const o = await openWithCertificate(again, p12, PW); expect((await PDFDocument.load(o.bytes)).getPageCount()).toBe(3); expect(o.permissions! & 0x0f3e).toBe(4 | 16); }
+    for (const f of readdirSync('tests/fixtures/cert-locked').filter(f => /\.pdf$/.test(f))) {
+      const was = await openWithCertificate(read(`tests/fixtures/cert-locked/${f}`), mine, PW).catch(() => null); if (!was?.lock) continue;
+      const o = await openWithCertificate(await lockAgain(was.bytes, was.lock), mine, PW); expect(o.permissions, f).toBe(was.permissions); expect(await words(o.bytes), f).toEqual(await words(was.bytes)); done++;
+    }
+    expect(done).toBeGreaterThan(1);
   }, SLOW);
 
   it('nobody else opens it, and the permissions are kept', async () => {

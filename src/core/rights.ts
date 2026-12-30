@@ -45,6 +45,8 @@ export function setRights(docId: string, rights: Rights) { kept.set(docId, { ...
 export const rightsOf = (docId: string): Readonly<Rights> => kept.get(docId) ?? FULL;
 const over = (r: Readonly<Rights>) => r.until !== undefined && Date.now() >= r.until;
 export const may = (docId: string, what: What): boolean => { const r = rightsOf(docId); return r[what] && !over(r); };
+/** Whether something is not allowed with it. */
+export const limited = (r: Readonly<Rights>) => r.source !== 'none' && !(r.print && !r.lowPrint && r.copy && r.edit && r.annotate && r.fill && r.assemble);
 export function forgetRights(docId: string) { kept.delete(docId); }
 /** The person showed they may do everything (the owner's password). The window is redrawn by whoever asked. */
 export function raise(docId: string) { kept.set(docId, { ...FULL }); }

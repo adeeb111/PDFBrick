@@ -10,7 +10,6 @@ import { makePdfa } from '../tools/convert/pdfa';
 import { applyWatermark } from '../tools/edit/watermark';
 import { applyPageNumbers, positions } from '../tools/edit/page-numbers';
 import { recognise, poorly, addTextLayer } from '../tools/optimize/ocr';
-import { PdfPermissionFlag as P } from '@embedpdf/models';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { PATTERNS } from '../secure/patterns';
 import { visibleBox } from '../core/page-size';
@@ -129,12 +128,10 @@ export const STEPS: StepDef[] = [
       if (c.flowId === 'file') throw new Error(t('the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio'));
       const pw = (c.flowId && sessionPasswords.get(c.flowId)) || '';
       if (!pw) throw new Error(t('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it'));
-      p = { ...p, pw };
+      const { flagsFor, lockWithPassword, passwordProblem } = await import('../secure/lock'), why = passwordProblem(pw);
+      if (why) throw new Error(why);
       /* (a flow kept from before 1.3 has no word on changes: they were allowed) */
-      const edit = p.edit !== false, flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0) | (edit ? P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument : 0);
-      /* opening with the owner password lifts every limit, so with a limit it is a random one nobody knows, as in the tool */
-      const owner = p.print && p.copy && edit ? String(p.pw) : [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
-      return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), owner, flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
+      return lockWithPassword(c.renderer, b, { user: pw, flags: flagsFor({ ...p, edit: p.edit !== false }) });
     } },
   /* (certificates are public: they are saved with the workflow, and in a workflow file) */
   { id: 'cert-lock', label: 'Lock for certificates', defaults: { certs: '', print: true, copy: true, edit: false }, summary: p => { const n = String(p.certs || '').split(' ').filter(Boolean).length; return n ? tn(n, 'Lock for {n} certificate', 'Lock for {n} certificates') : t('Lock for certificates: choose them first'); },
@@ -142,10 +139,9 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => {
       let certs: Uint8Array[] = []; try { certs = fromText(String(p.certs || '')); } catch { /* not what this step saved: none */ }
       if (!certs.length) throw new Error(t('choose the certificates in the settings of this step first'));
-      const { lockForCertificates, recipientOf } = await import('../secure/cert-lock');
+      const [{ lockForCertificates, recipientOf }, { flagsFor }] = await Promise.all([import('../secure/cert-lock'), import('../secure/lock')]);
       certs.forEach(c => recipientOf(c));
-      const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0) | (p.edit ? P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument : 0);
-      return lockForCertificates(b, certs, p.print && p.copy && p.edit ? -1 : flags);
+      return lockForCertificates(b, certs, p.print && p.copy && p.edit ? -1 : flagsFor(p));
     } },
   { id: 'sign-cert', label: 'Sign with certificate', defaults: { reason: '', location: '', show: 'bottom-right' }, summary: () => t('Sign with your certificate'),
     fields: p => [{ k: 'text', id: 'reason', label: 'Reason (optional)', value: String(p.reason) }, { k: 'text', id: 'location', label: 'Place (optional)', value: String(p.location) }, { k: 'select', id: 'show', label: 'Show it on the page', value: String(p.show), options: signPlaces() }],

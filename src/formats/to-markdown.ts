@@ -95,7 +95,7 @@ export function zeros(words: { s: string; y: number; h: number }[]) {
 async function pdf(f: In, step: (s: string) => void, pages?: string[], stop?: AbortSignal): Promise<Md> {
   const [{ extract, unseenSaid }, { toMarkdown }, { withoutLocks }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('../app/unlock')]);
   const no = await refusedOf(f.bytes, 'copy'); if (no) throw new Error(no);
-  const open = await withoutLocks(f.bytes); if (open === null) throw new Error(t('it needs a password: open it in PDFBrick and save it without one'));
+  const open = await withoutLocks(f.bytes); if (open === null) throw new Error(t('it needs a password: use Remove password on it first'));
   const page = (i: number, n: number) => { if (stop?.aborted) throw new Error(t('Stopped.')); step(n > 1 ? `${t('Reading {name}…', { name: f.name })} ${i + 1}/${n}` : t('Reading {name}…', { name: f.name })); };
   const pics = new Pics(); let bytes = open ?? f.bytes; const o = { pictures: true, pageImages: false, seen: true, page }, notes: string[] = [];
   let d = await extract(renderer, bytes, o); const left = unseenSaid(d); if (left) notes.push(left);

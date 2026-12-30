@@ -27,7 +27,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
       case 'lowres': return bad ? { title: tn(c.n ?? 1, '{n} picture is too coarse for print', '{n} pictures are too coarse for print'), what: t('Lowest: {dpi} dpi. Print needs about 300.', { dpi: c.worst ?? 0 }) } : { title: t('Pictures are sharp enough') };
       case 'lowscreen': return bad ? { title: tn(c.n ?? 1, '{n} picture looks blurry on screen', '{n} pictures look blurry on screen'), what: t('Lowest: {dpi} dpi. Screens need about 100 to 150.', { dpi: c.worst ?? 0 }) } : { title: t('Pictures are sharp enough') };
       case 'partly': return { title: t('Some page content was too large to check in full') };
-      case 'unread': return { title: t('The pages could not be checked'), what: t('The file is encrypted. Open it in PDFBrick and save a copy without the password, then check that.') };
+      case 'unread': return { title: t('The pages could not be checked'), what: t('The file is encrypted. Use Remove password on it, then check the copy.') };
       case 'highres': return { title: tn(c.n ?? 1, '{n} picture is far sharper than a screen needs', '{n} pictures are far sharper than a screen needs'), fix: ['size', t('See what makes it big')] };
       case 'rgb': return bad ? { title: t('Colours are RGB'), what: t('The printer converts them to ink, and bright colours can shift.') } : { title: t('Colours are print colours') };
       case 'spot': return { title: t('Spot colours are used'), what: t('Fine for a press that prints them; others mix them from ink.') };

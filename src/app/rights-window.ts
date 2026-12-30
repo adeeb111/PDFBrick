@@ -17,6 +17,13 @@ export const asks: C.Asks = {
     ], 'Sign in', said ? `${said}\n${server}` : server);
     return v && { name: String(v.name), password: String(v.password) };
   },
+  code: async (server, said) => {
+    const v = await askForm('Code from your phone', [
+      { k: 'text', id: 'code', label: 'Code', value: '', required: true },
+      { k: 'note', text: 'Open the authenticator app on your phone. No phone? Type one of your codes on paper.' },
+    ], 'Sign in', said ? `${said}\n${server}` : server);
+    return v && String(v.code);
+  },
   how: async (server, company) => {
     const v = await askForm('Sign in to the rights server', [{ k: 'select', id: 'how', label: 'Sign in with', value: 'company', options: [['company', company], ['own', t('A name and password of this server')]] }], 'Go on', server);
     return v && (v.how === 'company' ? 'company' : 'own');
