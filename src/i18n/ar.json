@@ -6936,14 +6936,6 @@
     "many": "{sheet}: تشاركت {n} خلية صيغة مفقودة من الملف، لذا لم يُحتفظ إلا بالقيمة المحفوظة.",
     "other": "{sheet}: تشاركت {n} خلية صيغة مفقودة من الملف، لذا لم يُحتفظ إلا بالقيمة المحفوظة."
   },
-  "{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "zero": "{sheet}: يظهر هنا {n} عمود مخفي في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "one": "{sheet}: يظهر هنا عمود واحد مخفي في Excel؛ وعند الحفظ بصيغة Excel يبقى مخفيًا.",
-    "two": "{sheet}: يظهر هنا عمودان مخفيان في Excel؛ وعند الحفظ بصيغة Excel يبقيان مخفيين.",
-    "few": "{sheet}: تظهر هنا {n} أعمدة مخفية في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "many": "{sheet}: يظهر هنا {n} عمودًا مخفيًا في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "other": "{sheet}: يظهر هنا {n} عمود مخفي في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية."
-  },
   "{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.|{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.": {
     "zero": "{sheet}: تستخدم {n} صيغة جدول Excel أو مصنفًا آخر، لا يستطيع PDFBrick حسابه؛ تعرض آخر قيمها المحفوظة دون إعادة حساب.",
     "one": "{sheet}: تستخدم صيغة واحدة جدول Excel أو مصنفًا آخر، لا يستطيع PDFBrick حسابه؛ تعرض آخر قيمة محفوظة لها دون إعادة حساب.",
@@ -7079,6 +7071,7 @@
   "neither was found on this PC": "لم يُعثر على أيٍّ منهما على هذا الحاسوب",
   "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "تعذّر على Office تحويل {name} ({why})، لذا نسّقه PDFBrick بدلًا منه؛ قد يبدو مختلفًا قليلًا.",
   "{name} has {things}, which this PDF leaves out.": "يحتوي {name} على {things}، ولا يتضمّنها هذا الملف PDF.",
+  "{name} is not the same kind of file as {doc}. Add it as a new document?": "{name} ليس من نوع الملف نفسه مثل {doc}. هل تريد إضافته كمستند جديد؟",
   "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "الملف {name} بمقاس ورق آخر ({w} × {h} مم)؛ هذا الملف PDF بمقاس {paper}.",
   "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
     "zero": "لا توجد شرائح ناقصة في {name}؛ يحتوي الملف PDF على الباقي.",
@@ -8222,6 +8215,7 @@
   "Save a form's answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.": "يحفظ إجابات نموذج بصيغة JSON أو CSV أو XFDF أو FDF، أو يضع فيه إجابات من ملف كهذا. ونماذج XFA أيضًا.",
   "Save answers as FDF": "حفظ الإجابات بصيغة FDF",
   "Save its answers": "حفظ إجاباته",
+  "Save without it": "الحفظ من دونه",
   "Save {n}": "الحفظ {n}",
   "Saved inside the file": "محفوظ داخل الملف",
   "Screen": "الشاشة",
@@ -9508,6 +9502,7 @@
   "Excalidraw drawing": "رسم Excalidraw",
   "OpenDocument spreadsheet": "جدول بيانات OpenDocument",
   "OpenDocument text": "نص OpenDocument",
+  "Quoted words": "اقتباس",
   "RTF document": "مستند RTF",
   "draw.io diagram": "مخطط draw.io",
   "it has no cells": "لا يحتوي على خلايا",
@@ -13093,6 +13088,7 @@
   "That is not a web address.": "هذا ليس عنوان ويب.",
   "The pages as they print": "الصفحات كما تُطبع",
   "Today, {time}": "اليوم، {time}",
+  "What you drew or marked on the pages cannot be kept in a Word file. Save as PDF to keep it.": "ما رسمته أو علّمته على الصفحات لا يمكن الاحتفاظ به في ملف Word. احفظ بصيغة PDF للاحتفاظ به.",
   "What you make or open is kept here, on this phone only.": "ما تنشئه أو تفتحه يُحفظ هنا، على هذا الهاتف فقط.",
   "Words shown": "الكلمات الظاهرة",
   "Z to A, large to small": "من ي إلى أ، من الأكبر إلى الأصغر",
@@ -13466,7 +13462,6 @@
   "Send {name} to a workspace": "إرسال {name} إلى مساحة عمل",
   "Show the folder": "إظهار المجلد",
   "The answer to {name} could not be written.": "تعذرت كتابة إجابة {name}.",
-  "The file that is open": "الملف المفتوح",
   "The whole file": "الملف كاملًا",
   "This browser does not let PDFBrick keep files.": "لا يسمح هذا المتصفح لـ PDFBrick بحفظ الملفات.",
   "This kind of file cannot be put together part by part, so one copy is taken whole.": "لا يمكن ضم هذا النوع من الملفات جزءًا جزءًا، لذا تؤخذ نسخة واحدة كاملة.",

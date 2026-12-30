@@ -5480,10 +5480,6 @@
     "one": "{sheet}: {n}টি ঘর এমন একটি সূত্র শেয়ার করত যা ফাইলে নেই, তাই শুধু সংরক্ষিত মান রাখা হয়েছে।",
     "other": "{sheet}: {n}টি ঘর এমন একটি সূত্র শেয়ার করত যা ফাইলে নেই, তাই শুধু সংরক্ষিত মান রাখা হয়েছে।"
   },
-  "{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "one": "{sheet}: Excel-এ লুকানো {n}টি কলাম এখানে দেখা যায়; Excel হিসেবে সংরক্ষণ করলে এটি লুকানোই থাকে।",
-    "other": "{sheet}: Excel-এ লুকানো {n}টি কলাম এখানে দেখা যায়; Excel হিসেবে সংরক্ষণ করলে এগুলো লুকানোই থাকে।"
-  },
   "{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.|{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.": {
     "one": "{sheet}: {n}টি সূত্র একটি Excel টেবিল বা অন্য ওয়ার্কবুক ব্যবহার করে, যা PDFBrick হিসাব করতে পারে না; এটি নতুন করে হিসাব না করে শেষ সংরক্ষিত মান দেখায়।",
     "other": "{sheet}: {n}টি সূত্র একটি Excel টেবিল বা অন্য ওয়ার্কবুক ব্যবহার করে, যা PDFBrick হিসাব করতে পারে না; এগুলো নতুন করে হিসাব না করে শেষ সংরক্ষিত মান দেখায়।"
@@ -5583,6 +5579,7 @@
   "neither was found on this PC": "এই PC-তে কোনোটিই পাওয়া যায়নি",
   "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office {name} রূপান্তর করতে পারেনি ({why}), তাই PDFBrick নিজে সাজিয়েছে; একটু আলাদা দেখাতে পারে।",
   "{name} has {things}, which this PDF leaves out.": "{name}-এ {things} আছে, যা এই PDF-এ নেই।",
+  "{name} is not the same kind of file as {doc}. Add it as a new document?": "{name} আর {doc} একই ধরনের ফাইল নয়। নতুন ডকুমেন্ট হিসেবে যোগ করবেন?",
   "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "{name} অন্য মাপের কাগজে ({w} × {h} মিমি); এই PDF {paper} মাপে।",
   "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
     "one": "{name} থেকে {n}টি স্লাইড নেই (ফাইলটি ক্ষতিগ্রস্ত হতে পারে); বাকিগুলো PDF-এ আছে।",
@@ -6562,6 +6559,7 @@
   "Save a form's answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.": "ফর্মের উত্তর JSON, CSV, XFDF বা FDF হিসেবে সংরক্ষণ করে, বা এমন ফাইল থেকে উত্তর বসায়। XFA ফর্মও।",
   "Save answers as FDF": "উত্তর FDF হিসেবে সংরক্ষণ",
   "Save its answers": "এর উত্তর সংরক্ষণ",
+  "Save without it": "এটি ছাড়াই সংরক্ষণ করুন",
   "Save {n}": "সংরক্ষণ {n}",
   "Saved inside the file": "ফাইলের ভেতরে সংরক্ষিত",
   "Screen": "স্ক্রিন",
@@ -7584,6 +7582,7 @@
   "Excalidraw drawing": "Excalidraw আঁকা",
   "OpenDocument spreadsheet": "OpenDocument স্প্রেডশিট",
   "OpenDocument text": "OpenDocument টেক্সট",
+  "Quoted words": "উদ্ধৃতি",
   "RTF document": "RTF ডকুমেন্ট",
   "draw.io diagram": "draw.io ডায়াগ্রাম",
   "it has no cells": "এতে কোনো ঘর নেই",
@@ -10452,6 +10451,7 @@
   "That is not a web address.": "এটি ওয়েব ঠিকানা নয়।",
   "The pages as they print": "পৃষ্ঠাগুলো যেভাবে ছাপা হয়",
   "Today, {time}": "আজ, {time}",
+  "What you drew or marked on the pages cannot be kept in a Word file. Save as PDF to keep it.": "পাতাগুলোতে আপনি যা এঁকেছেন বা চিহ্নিত করেছেন তা Word ফাইলে রাখা যায় না। রাখতে চাইলে PDF হিসেবে সংরক্ষণ করুন।",
   "What you make or open is kept here, on this phone only.": "আপনি যা তৈরি করেন বা খোলেন তা এখানে, শুধু এই ফোনেই থাকে।",
   "Words shown": "যে শব্দ দেখা যাবে",
   "Z to A, large to small": "Z থেকে A, বড় থেকে ছোট",
@@ -10777,7 +10777,6 @@
   "Send {name} to a workspace": "{name} একটি ওয়ার্কস্পেসে পাঠান",
   "Show the folder": "ফোল্ডার দেখান",
   "The answer to {name} could not be written.": "{name}-এর উত্তর লেখা যায়নি।",
-  "The file that is open": "যে ফাইলটি খোলা আছে",
   "The whole file": "পুরো ফাইল",
   "This browser does not let PDFBrick keep files.": "এই ব্রাউজার PDFBrick-কে ফাইল রাখতে দেয় না।",
   "This kind of file cannot be put together part by part, so one copy is taken whole.": "এ ধরনের ফাইল অংশে অংশে মেলানো যায় না, তাই একটি কপি পুরোটা নেওয়া হয়।",

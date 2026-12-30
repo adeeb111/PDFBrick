@@ -9,6 +9,7 @@ import { toPrims, toSvg } from '../draw/display';
 import { withoutArt } from '../draw/pdf';
 import { onKept, openedAs, keptOf } from '../app/kept';
 import { t, tn } from '../i18n/i18n';
+import { quoteStyle } from '../text/word';
 
 export interface Editor {
   /** A Write document (else a deck, or a PDF's text boxes). */
@@ -193,7 +194,7 @@ function addPanel() {
 }
 function stylePanel() {
   const b = (k: string, l: string, inner: string, st = '') => `<button class="press" data-w="${k}" aria-label="${esc(l)}"${st}>${inner}</button>`, on = (s: string) => ` data-state="${s}" aria-pressed="false"`, al = (s: string) => ` data-align="${s}" aria-pressed="false"`;
-  const styles = ed.doc() ? `<div class="phw-row">${([['title', t('Title')], ['h1', t('Heading')], ['normal', t('Body')], ['quote', t('Quote')]] as const).map(([k, l]) => `<button class="sty press s-${k}" data-w="sty-${k}" data-style="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>` : '';
+  const styles = ed.doc() ? `<div class="phw-row">${([['title', t('Title')], ['h1', t('Heading')], ['normal', t('Body')], ['quote', quoteStyle()]] as const).map(([k, l]) => `<button class="sty press s-${k}" data-w="sty-${k}" data-style="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>` : '';
   return `${styles}<div class="phw-row">${b('bold', t('Bold'), '<b>B</b>', on('bold'))}${b('italic', t('Italic'), '<i>I</i>', on('italic'))}${b('underline', t('Underline'), '<u>U</u>', on('underline'))}${b('strike', t('Strikethrough'), '<s>S</s>', on('strike'))}${b('mark', t('Highlight'), G.mark)}</div>
     <div class="phw-row phw-font"><button class="press" data-w="family"><span class="phw-fam"></span>${G.down}</button><span class="phw-size">${b('shrink', t('Smaller'), '−')}<output></output>${b('grow', t('Larger'), '+')}</span></div>
     <div class="phw-row">${b('left', t('Align left'), G.left, al('left'))}${b('center', t('Centre'), G.centre, al('center'))}${b('right', t('Align right'), G.right, al('right'))}${b('bullets', t('Bullets'), G.list, on('ul'))}${b('numbering', t('Numbering'), '<span>1. 2.</span>', on('ol'))}</div>`;

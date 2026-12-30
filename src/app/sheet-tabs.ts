@@ -3,7 +3,7 @@
 // On a phone, and in a page made for one tool, there is no tab strip: there they cover the window as before.
 // No imports from the app: those windows, the window's shell and the layers (layers.ts) all use this.
 
-export interface SheetTab { id: string; el: HTMLElement; name: () => string; dirty: () => boolean; /** its picture on the tab */ icon: string; /** what takes the keyboard when it comes to the front ('' for the window itself) */ focus: string }
+export interface SheetTab { id: string; el: HTMLElement; name: () => string; dirty: () => boolean; /** its picture on the tab */ icon: string; /** what takes the keyboard when it comes to the front ('' for the window itself) */ focus: string; /** a workbook's: the file it would be saved as now (Workspaces sends it) */ file?: () => { name: string; bytes: Uint8Array } }
 const tabs = new Map<HTMLElement, SheetTab>();
 let made = 0;
 
@@ -42,9 +42,9 @@ export function moveTab(from: HTMLElement, to: HTMLElement) {
 
 /** A new Sheets window (already in the page) gets its tab, in front of the others. */
 const SHEET = '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>';
-export function addSheetTab(el: HTMLElement, name: () => string, dirty: () => boolean, icon = SHEET, focus = '.grid') {
+export function addSheetTab(el: HTMLElement, name: () => string, dirty: () => boolean, icon = SHEET, focus = '.grid', file?: SheetTab['file']) {
   for (const k of tabs.keys()) if (!k.isConnected) tabs.delete(k);
-  tabs.set(el, { id: `sheet${++made}`, el, name, dirty, icon, focus });
+  tabs.set(el, { id: `sheet${++made}`, el, name, dirty, icon, focus, file });
   if (!hasStrip()) return;
   el.classList.add('tabbed'); el.setAttribute('role', 'region'); el.removeAttribute('aria-modal');
   for (const x of sheetTabs()) if (x.el !== el) behind(x);

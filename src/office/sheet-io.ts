@@ -584,8 +584,7 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     const rh = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.customHeight ?? '') && Number(r.attrs.ht) > 0).slice(0, 100_000).map(r => [Number(r.attrs.r) - 1, Math.min(409, Number(r.attrs.ht))] as [number, number]).filter(([r]) => r >= 0 && r < MAX_ROWS);
     if (rh.length) s.rowH = rh;
     if (hc.length) s.hiddenCols = hc;
-    // hidden rows stay hidden here too (Data › Show hidden rows shows them); hidden columns show, and stay hidden in Excel
-    if (hc.length) readNotes.push(tn(hc.length, '{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
+    // hidden rows and columns stay hidden here too (Data › Show hidden rows, and the column's own menu, show them)
     // merged cells (a range of at least two cells each; at most 20 000)
     const mg = each(d, 'mergeCell').map(m => m.attrs.ref ?? '').filter(r => /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(r) && r.split(':')[0] !== r.split(':')[1]).slice(0, 20_000);
     if (mg.length) s.merges = mg;
@@ -842,7 +841,11 @@ export function typedLook(s: Sheet, k: string): boolean {
   return !!typedIn(s, k, s.cells.get(k) ?? '', heads).tf;
 }
 
-export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number; blocked?: boolean } | undefined): Uint8Array {
+/** The cells whose formula gives a date and that have no format of their own, as writeXlsx last wrote each sheet. */
+const dated = new WeakMap<Sheet, Set<string>>();
+export const datedIn = (s: Sheet, k: string): boolean => !!dated.get(s)?.has(k);
+
+export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number; blocked?: boolean } | undefined, shownAs?: (s: Sheet, r: number, c: number) => NumFmt | undefined): Uint8Array {
   // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
   const names: string[] = [];
   for (const sh of sheets) {
@@ -888,7 +891,9 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // percentage; 2024-01-31 → a date), not as text
       // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
       // whole number of more than 15 digits, such as a card or parcel number: Excel keeps 15 and loses the rest)
-      const { lv, tf } = typedIn(s, k, raw, heads), auto: Style | undefined = tf ? { fmt: tf } : undefined;
+      /* (=TODAY() and =A1+1 where A1 is a date show as dates here: they are dates in the file too) */
+      const { lv, tf } = typedIn(s, k, raw, heads), own = s.styles.get(k)?.fmt, asDate = raw.startsWith('=') && (!own || own === 'general') && shownAs?.(s, r, c) === 'date', auto: Style | undefined = tf ? { fmt: tf } : asDate ? { fmt: 'date' } : undefined;
+      if (asDate) (dated.get(s) ?? dated.set(s, new Set()).get(s)!).add(k);
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
@@ -908,7 +913,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
           cell = `<c r="${ref}"${sa} cm="1"${valueType(v)}><f t="array" ref="${ref}:${colName(c + sp.cols - 1)}${r + sp.rows}">${f}</f>${valueXml(v)}</c>`;
           for (let a = 0; a < sp.rows; a++) for (let b = 0; b < sp.cols; b++) {
             if ((!a && !b) || r + a >= MAX_ROWS || c + b >= MAX_COLS || s.cells.has(key(r + a, c + b))) continue;
-            const w = values?.(s, r + a, c + b), sid2 = styleId(s.styles.get(key(r + a, c + b)));
+            const w = values?.(s, r + a, c + b), sid2 = styleId(asDate && !s.styles.get(key(r + a, c + b))?.fmt ? { ...s.styles.get(key(r + a, c + b)), fmt: 'date' } : s.styles.get(key(r + a, c + b)));
             put(r + a, c + b, `<c r="${colName(c + b)}${r + a + 1}"${sid2 ? ` s="${sid2}"` : ''}${valueType(w)}>${valueXml(w)}</c>`);
             if (s.styles.has(key(r + a, c + b))) spilledStyled.add(key(r + a, c + b));
           }

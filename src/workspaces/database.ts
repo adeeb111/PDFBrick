@@ -324,6 +324,20 @@ function deleteRows(ids: string[]) {
 }
 
 /* ---------------------------------------------------------------- editing a cell in the grid */
+/** The pointer is down; and the cell left by that press, kept when its click comes (or right after it). */
+let pressed = false, late: (() => void) | null = null;
+const settle = () => { const f = late; late = null; f?.(); };
+if (typeof addEventListener === 'function') {
+  addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { pressed = false; setTimeout(settle); }, true);
+}
+/** What was pressed, found again after the grid was drawn anew. */
+function again(el: HTMLElement): HTMLElement {
+  if (el.isConnected) return el;
+  const it = el.closest<HTMLElement>('button, td[data-cell]'); if (!it) return el;
+  const row = it.closest<HTMLElement>('[data-row]')?.dataset.row, own = [...it.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  return (own && root?.querySelector<HTMLElement>(`${row && it.dataset.row === undefined ? `[data-row="${CSS.escape(row)}"] ` : ''}${it.localName}${own}`)) || el;
+}
 function editCell(td: HTMLElement) {
   const tb = table()!, f = tb.fields.find(x => x.id === td.dataset.cell), rid = td.closest<HTMLElement>('[data-row]')?.dataset.row, r = tb.rows.find(x => x.id === rid);
   if (!f || !r || td.querySelector('input, select, textarea')) return;
@@ -339,6 +353,8 @@ function editCell(td: HTMLElement) {
   const commit = async (keep: boolean) => {
     if (done) return; done = true;
     if (!keep) { drawView(); return; }
+    /* (left by a press elsewhere: the keyboard stays where that press put it) */
+    const find = !!document.activeElement?.matches('[data-dbsearch]');
     let text = el.value, added = '';
     if (text === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('New choice'), ''))?.trim(); if (!n) { drawView(); return; } text = added = n; }
     const was = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
@@ -346,17 +362,27 @@ function editCell(td: HTMLElement) {
     const { v: nv, unit } = M.typed(tb, f, text);
     /* a new choice and the cell set to it are one change, so one Undo takes back both */
     change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; const ff = t2?.fields.find(x => x.id === f.id); if (unit && ff) ff.unit = unit; if (added && ff) ff.options = [...new Set([...(ff.options ?? []), added])]; });
+    if (find) { root?.querySelector<HTMLElement>('[data-dbsearch]')?.focus(); return; }
     /* (a record that no longer fits the search or a filter has gone: its place is taken by the first one, or Find) */
     (root?.querySelector<HTMLElement>(`[data-row="${r.id}"] [data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>(`[data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>('[data-dbsearch]'))?.focus();
   };
-  el.addEventListener('keydown', ev => { const e = ev as KeyboardEvent; if (e.key === 'Enter') { e.preventDefault(); void commit(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void commit(false); } });
-  el.addEventListener('blur', () => void commit(true));
+  /* Tab keeps what was typed and goes on to the next cell, Shift+Tab to the one before */
+  const goOn = async (by: number) => {
+    const all = [...(root?.querySelectorAll<HTMLElement>('td[data-cell]') ?? [])], to = all[all.indexOf(td) + by], at = to && `[data-row="${to.closest<HTMLElement>('[data-row]')?.dataset.row}"] td[data-cell="${to.dataset.cell}"]`;
+    await commit(true);
+    const next = at ? root?.querySelector<HTMLElement>(at) : null; if (!next) return;
+    next.focus(); if (!['check', 'link', 'long'].includes(table()?.fields.find(x => x.id === next.dataset.cell)?.type ?? '')) editCell(next);
+  };
+  el.addEventListener('keydown', ev => { const e = ev as KeyboardEvent; if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); void goOn(e.shiftKey ? -1 : 1); } if (e.key === 'Enter') { e.preventDefault(); void commit(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void commit(false); } });
+  /* (left by pressing something: kept once that press is a click, or the button pressed would be drawn anew under it) */
+  el.addEventListener('blur', () => { if (pressed && !done) late = () => void commit(true); else void commit(true); });
   if (el instanceof HTMLSelectElement) el.addEventListener('change', () => void commit(true));
 }
 
 /* ---------------------------------------------------------------- events */
 async function onClick(e: Event) {
-  const el = e.target as HTMLElement, btn = el.closest<HTMLElement>('button'), d = btn?.dataset ?? {};
+  settle();
+  const el = again(e.target as HTMLElement), btn = el.closest<HTMLElement>('button'), d = btn?.dataset ?? {};
   /* Tools: Query, Report, Duplicates and Clean in one menu (UI redesign 1.1) */
   const menu = root?.querySelector<HTMLElement>('.dbmenu');
   if (d.dbtools !== undefined && menu) { toggleMenu(btn!, menu); return; }

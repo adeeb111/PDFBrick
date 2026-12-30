@@ -21,7 +21,11 @@ export async function run(ctx: ToolContext) {
   for (const f of files) {
     try {
       const no = own ? '' : await refusedOf(f.bytes, 'copy', 'edit'); if (no) { ctx.toast(`${f.name}: ${no}`, 'bad'); continue; }
-      const fixed = await ctx.renderer.withDoc(f.bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise()));
+      const fixed = await ctx.renderer.withDoc(f.bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(async e => {
+        /* (the page renderer reads nothing of it: the editor may still find its pages, as when the file is opened) */
+        const best = whyNotOpened(e).damaged ? await (await import('../../core/damage')).bestReading(f.bytes, async () => null) : null;
+        if (!best) throw e; return best.bytes;
+      });
       const name = f.name.replace(/(\.pdf)?$/i, '-repaired.pdf');
       let check: PDFDocument;
       try { check = await PDFDocument.load(fixed, { updateMetadata: false }); }

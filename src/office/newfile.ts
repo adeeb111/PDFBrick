@@ -107,7 +107,7 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
   if (margin) { const f = page.frames[0]; f.flow!.margin = margin; if (sides) f.flow!.sides = sides; f.x = margin; f.y = sides?.[0] ?? margin; f.w = flowSize({ paper, landscape })[0] - margin - (sides?.[1] ?? margin); }
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = `${t('Document')}.pdf`, margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   const b = blankDocument(paper, html, landscape);
   setUp(b.page, paper, margin, landscape, numbers, hf, notes, track, comments, sides, more);
   const id = await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown, false, true);
@@ -115,7 +115,7 @@ export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?:
   return id;
 }
 
-export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf', shown?: string) {
+export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = `${t('Presentation')}.pdf`, shown?: string) {
   const doc = await PDFDocument.create();
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));

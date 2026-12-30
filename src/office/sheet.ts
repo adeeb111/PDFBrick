@@ -1,4 +1,4 @@
-import { addSheetTab, frontSheet, showSheet, sheetTabs } from '../app/sheet-tabs';
+import { addSheetTab, frontSheet, showSheet, sheetTabs, tabChanged } from '../app/sheet-tabs';
 import type { Item } from '../app/contextmenu';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { plainPath } from '../core/paths';
@@ -13,7 +13,7 @@ import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { keepBook } from '../app/sheet-copies';
 import { onPhone } from '../app/kept';
 import { Calc, show, FILL, typedCommas, typedHere, renameRefs, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
-import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, removeSheet, copySheet, MAX_INDENT, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge, bookOfCopy } from './sheet-io';
+import { below, isCode, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, removeSheet, copySheet, MAX_INDENT, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge, bookOfCopy } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -397,7 +397,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   document.body.append(el);
   if (onPhone()) void import('../mobile/sheets').then(m => m.phoneSheet(el));
   /* the tab carries the file's whole name, as a letter's or a deck's does */
-  addSheetTab(el, () => opts.origin?.shown ?? name, () => dirty || writing > 0);
+  addSheetTab(el, () => opts.origin?.shown ?? name, () => dirty || writing > 0, undefined, undefined, () => { finishEdit(true); return { name: `${(opts.origin?.shown ?? name).replace(/\.(xlsx|xlsm|csv|tsv)$/i, '')}.xlsx`, bytes: xlsxBytes() }; });
   el.addEventListener('pb-park', () => finishEdit(true));
   /* the ribbon's tabs (UI redesign 1.1): Home, Insert, Data and Make each show their own groups on one line; undo,
      redo, Save, Save as and Close stay on every tab */
@@ -996,8 +996,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (s.styles.get(key(r, c))?.fmt === 'percent' && /^\s*-?[\d,]+(\.\d+)?\s*$/.test(v)) { const n = literal(v.trim()); if (typeof n === 'number' && Math.abs(n) >= 1) v = `${n}%`; }
     return v;
   }
-  /* (0009 in a CSV's sheet is a code, as the file's own 0007 is: text) */
-  const typedCode = (r: number, c: number, v: string) => { if (sheet().csv && /^0\d+$/.test(v.trim())) keepText(r, c); };
+  /* (0009 is a code, and so are 16 digits or more: text from the moment it is typed, as it is saved, so a total is the
+     same before and after the file is opened again; a cell given a number format of its own keeps that) */
+  const typedCode = (r: number, c: number, v: string) => { const own = sheet().styles.get(key(r, c))?.fmt; if (isCode(v.trim()) && (!own || own === 'general')) keepText(r, c); };
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
     /* a value opened and left as it was stays exactly as the workbook holds it (a text area gives a line break
@@ -2710,14 +2711,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     writing++;
     let r: boolean | 'menu';
     /* (which file it goes into is looked at when its turn comes: a Save as before it may have moved the workbook) */
-    try { r = await line.run<boolean | 'menu'>(async () => (toMenu() ? 'menu' : opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; copies.touch(); }
+    try { r = await line.run<boolean | 'menu'>(async () => (toMenu() ? 'menu' : opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; copies.touch(); tabChanged(); }
     return r === 'menu' ? el.isConnected && saveMenu() : r;
   }
   /** A Save as while it writes: in the same line as Ctrl+S, and unsaved (its crash copy kept, asked about on closing)
    *  until the file is there. */
   async function writingIn<T>(fn: () => Promise<T>): Promise<T> {
     writing++;
-    try { return await line.alone(fn); } finally { writing--; copies.touch(); }
+    try { return await line.alone(fn); } finally { writing--; copies.touch(); tabChanged(); }
   }
   /** A save that did not go through: what was unsaved before it still is. */
   const notSaved = (was: boolean) => { dirty = dirty || was; if (dirty) savedSnap = null; copies.touch(); };
@@ -2728,7 +2729,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const m = el.querySelector<HTMLElement>('.sstate'); if (!m) return;
     const now = dirty ? 'dirty' : inFile ? 'saved' : '';
     if (m.dataset.now === now) return;
-    m.dataset.now = now;
+    m.dataset.now = now; tabChanged();
     m.textContent = now === 'dirty' ? t('Unsaved changes') : now === 'saved' ? t('Saved') : '';
   }
 

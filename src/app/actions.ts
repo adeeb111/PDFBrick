@@ -570,6 +570,8 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id);
     if (hid.length) return saveShown(id, hid, place);
   }
+  /* (a highlight being put into the file, or another change still running, is waited for, not refused) */
+  for (let k = 0; controller.isBusy(id) && k < 300; k++) await new Promise(r => setTimeout(r, 50));
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings, flattenOnSave } = await import('../draw/commit'); if (!(await commitDrawings(id, id === state.activeDoc && flattenOnSave.get(state.workspace)?.() ? 'flatten' : 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   /* a signature no longer matches once anything is changed: said before the file is written, once for each file */

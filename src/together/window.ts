@@ -157,6 +157,8 @@ async function take(files: globalThis.File[]) { for (const f of files) try { awa
 async function send(f: File, to?: string) {
   if (!ws) return; const w = ws, who = await myName(); if (!who) { draw(); return; }
   await w.load(); let doc = w.docs.find(d => d.id === to && extOf(d.title) === extOf(f.name)); const like = w.docs.filter(d => extOf(d.title) === extOf(f.name)), g = await w.guess(f.name, f.bytes);
+  const meant = !doc && to ? w.doc(to) : undefined;
+  if (meant && !like.length && !(await ask(t('{name} is not the same kind of file as {doc}. Add it as a new document?', { name: f.name, doc: title(meant.title) }), t('Add')))) { draw(); return; }
   if (!doc && like.length) {
     const a = await askForm(t('Send {name}', { name: f.name }), [{ k: 'select', id: 'to', label: t('It is'), value: g?.id ?? '', options: [['', t('A new document')], ...like.map((d): [string, string] => [d.id, t('A copy of {name}', { name: title(d.title) })])] }], t('Send'));
     if (!a) { draw(); return; } doc = w.doc(String(a.to));
@@ -204,7 +206,13 @@ async function click(e: Event) {
   if (k === 'lying') { const w = ws, name = b.dataset.name!; busy(t('Keeping this version…')); const bytes = await S.read(w.space, name); if (ws === w) await send({ name, bytes }); return; }
   if (k === 'add' || k === 'sendback') {
     const back = k === 'sendback' ? d?.id : undefined; let f: File | null = null;
-    if (O.isOpen()) { const a = await askForm(back ? t('Send back') : t('Add a file'), [{ k: 'select', id: 'which', label: t('Which file'), value: 'open', options: [['open', t('The file that is open')], ['pick', t('Choose files')]] }], t('Next')); if (!a) return; if (a.which === 'open') { f = await O.openFile(); if (!f) return; } }
+    const open = await O.openList();
+    if (open.length) {
+      /* (sent back: the open file of the same kind, by its name first; never one of another kind unless it is picked) */
+      const like = back ? open.filter(o => extOf(o.name) === extOf(d!.title)) : open, best = like.find(o => back && o.name === d!.title) ?? like[0];
+      const a = await askForm(back ? t('Send back') : t('Add a file'), [{ k: 'select', id: 'which', label: t('Which file'), value: best?.id ?? 'pick', options: [...open.map((o): [string, string] => [o.id, o.name]), ['pick', t('Choose files')]] }], t('Next')); if (!a) return;
+      if (a.which !== 'pick') { f = await O.openFile(String(a.which)); if (!f) return; }
+    }
     if (f) return send(f, back); const l = await chooseFiles('', !back); if (!back) return take(l); if (l[0]) await send({ name: l[0].name, bytes: new Uint8Array(await l[0].arrayBuffer()) }, back); return;
   }
   if (k === 'doc') { shown = b.dataset.id!; draw(); el?.querySelector<HTMLElement>('main h2')?.scrollIntoView({ block: 'nearest' }); return; }

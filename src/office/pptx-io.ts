@@ -1,5 +1,6 @@
 // Presentations: each slide is a PDF page with PDFBrick drawings on it (text boxes, shapes, lines,
 // tables, pictures). These turn that into a PowerPoint file and back, keeping things editable.
+import { isBold } from './bold';
 import { cleanSrc } from '../draw/clean-pics';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
@@ -81,7 +82,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
       const mine = !!link && (/^(https?:|mailto:)/i.test(href) || /^#page=\d+$/.test(href)), rid = mine ? link!(href) || undefined : st.rid, jump = mine ? href.startsWith('#') && !!rid : st.jump;
       /* (a slide number or date that PowerPoint keeps up to date stays one) */
       const fd = el.dataset.field, fld = fd === 'page' ? 'slidenum' : fd && /^datetime\d{0,2}$/.test(fd) ? fd : st.fld;
-      out += runs(el.childNodes, { rid, jump, fld, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), s: struck(t, s) ?? st.s, up: raised(t, s) ?? st.up, spc: spacingOf(s) ?? st.spc, size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
+      out += runs(el.childNodes, { rid, jump, fld, b: st.b || t === 'B' || t === 'STRONG' || isBold(s.fontWeight), i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), s: struck(t, s) ?? st.s, up: raised(t, s) ?? st.up, spc: spacingOf(s) ?? st.spc, size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
     }
     return out;
   };
@@ -102,7 +103,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     // the height this paragraph takes, from its largest text, so a table after it is placed below it
     if (cut) height += textHeight(nodes.map(n => ((n as Element).tagName === 'BR' ? '\n' : n.textContent ?? '')).join('').replace(/\n$/, ''), largest(el, size ?? 18), cut.w - (bullet === undefined ? 0 : 22 * (lvl + 1)));
     const marL = 285750 * (lvl + 1);
-    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b, i: s.fontStyle === 'italic' || around?.i, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() || around?.font : around?.font })}</a:p>`);
+    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: isBold(s.fontWeight) || around?.b, i: s.fontStyle === 'italic' || around?.i, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() || around?.font : around?.font })}</a:p>`);
     for (const p of pics) split(p);
   };
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
@@ -192,7 +193,7 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
     h += rh;
     for (const cell of r) {
       if ('cover' in cell) { cells += empty(cell.cover === 'h' ? ' hMerge="1"' : cell.cover === 'v' ? ' vMerge="1"' : ' hMerge="1" vMerge="1"'); continue; }
-      const c = cell.c, span = Math.max(1, c.colSpan), bold = c.tagName === 'TH' || parseInt(c.style.fontWeight) >= 600, colr = rgbHex(c.style.color), fill = rgbHex(c.style.backgroundColor);
+      const c = cell.c, span = Math.max(1, c.colSpan), bold = c.tagName === 'TH' || isBold(c.style.fontWeight), colr = rgbHex(c.style.color), fill = rgbHex(c.style.backgroundColor);
       const inner = c.querySelector('p,ul,ol,h1,h2,h3,div') ? c.innerHTML : `<p>${c.innerHTML}</p>`;
       const al = ({ center: 'ctr', right: 'r' } as Record<string, string>)[c.style.textAlign];
       let paras = htmlParas(inner, undefined, link);

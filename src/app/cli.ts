@@ -40,7 +40,7 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Arra
 export const text = (e: unknown) => {
   const s = e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e);
   if (/PDFDocument\.load.*encrypted|"code"\s*:\s*4\b/.test(s)) return 'it is locked with a password PDFBrick could not use.';
-  return /"code"\s*:\s*3\b|^(Failed to parse|No PDF header)/.test(s) ? 'the PDF is damaged or cut short.' : s;
+  return /"code"\s*:\s*3\b|^(Failed to parse|No PDF header)|^Cannot read properties of (undefined|null)/.test(s) ? 'the PDF is damaged or cut short.' : s;
 };
 /** What the fields take whose answers were not put in: the letters there is room for, the choices there are. */
 async function refusedAnswers(bytes: Uint8Array, answers: string, told: string): Promise<string> {

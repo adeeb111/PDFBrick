@@ -2,6 +2,7 @@
 // copy stays after a save or a close and is what Recent on the phone's home screen opens again.
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { controller, renderer } from './state';
+import { may } from '../core/rights';
 import { drawings } from '../draw/store';
 
 const KEPT = 'kept:';
@@ -51,7 +52,8 @@ export async function drawFace(docId: string, kind: 'pdf' | 'doc' | 'ppt' = 'pdf
       g.drawImage(await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${FACE * 2}" height="${tall * 2}" viewBox="0 0 ${s.width} ${s.height}">${art}</svg>`)}`), 0, 0, FACE, tall);
       for (const p of [...drawings.allPages(docId).entries()].sort((a, b) => a[0] - b[0])) for (const f of p[1].frames) if (words.length < WORDS) words += ` ${new DOMParser().parseFromString(f.html.replace(/<(\/p|\/h\d|\/li|\/td|br)\b/gi, ' $&'), 'text/html').body.textContent ?? ''}`;
     } else for (let i = 0; i < doc.doc.pages.length && words.length < WORDS; i++) words += ` ${await renderer.pageText(docId, i)}`;
-    const k = keys.get(docId); if (k) await recovery.tag(k, { face: c.toDataURL('image/jpeg', 0.7), words: plainWords(words) });
+    const k = keys.get(docId); /* (no words where its author does not allow copying: it is found by its name) */
+    if (k) await recovery.tag(k, { face: c.toDataURL('image/jpeg', 0.7), words: may(docId, 'copy') ? plainWords(words) : '' });
   } catch { /* the kind of file is shown instead */ }
 }
 /** The same for a workbook: the top left of its first sheet. */

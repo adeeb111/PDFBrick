@@ -1,7 +1,7 @@
 // Word-like formatting commands for the focused text box: fonts, paragraphs, styles, tables.
 // Uses the browser's editing commands where they match Word, and direct DOM edits where not.
 import { cssStack } from './fonts';
-import { t } from '../i18n/i18n';
+import { currentLang, t } from '../i18n/i18n';
 import { step } from './undo-steps';
 
 export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
@@ -158,9 +158,11 @@ export const STYLES: StyleDef[] = [
 
 /** A style's or table style's name as shown in the chosen language. The label itself stays Word's English name: it is
  *  the style name written into a saved .docx, which Word looks up by that name. */
+/** The style for words quoted from someone (t('Quote') is the paper with a price on it). */
+export const quoteStyle = () => (currentLang() === 'en' ? 'Quote' : t('Quoted words'));
 const SHOWN: Record<string, () => string> = {
   Normal: () => t('Normal'), 'No Spacing': () => t('No Spacing'), Title: () => t('Title'), Subtitle: () => t('Subtitle'),
-  'Heading 1': () => t('Heading 1'), 'Heading 2': () => t('Heading 2'), 'Heading 3': () => t('Heading 3'), Quote: () => t('Quote'),
+  'Heading 1': () => t('Heading 1'), 'Heading 2': () => t('Heading 2'), 'Heading 3': () => t('Heading 3'), Quote: () => quoteStyle(),
   'Intense Quote': () => t('Intense Quote'), Code: () => t('Code'), 'Table Grid': () => t('Table Grid'), Plain: () => t('Plain'),
   'Grid Light': () => t('Grid Light'), Blue: () => t('Blue'), Green: () => t('Green'), Orange: () => t('Orange'), Dark: () => t('Dark'),
 };

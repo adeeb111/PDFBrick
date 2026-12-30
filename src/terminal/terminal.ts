@@ -22,6 +22,7 @@ import { registerAppCommands } from './appcmds';
 import { pageTextRead } from '../text/page-text';
 import { plainPath } from '../core/paths';
 import { insist } from '../core/controller';
+import { may, refused, rightsOf } from '../core/rights';
 import { refusedOf } from '../core/pdf-rights';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
@@ -71,7 +72,10 @@ async function pageTexts(id: string) {
 const openFiles: OpenFiles = {
   names: () => [...fileNames().keys()],
   // like pdftotext: one page after another, a form feed between pages
-  async text(name) { const id = fileNames().get(name); if (!id) return null; return (await pageTexts(id)).map(t => t.replace(/\s+$/, '') + '\n').join('\f'); },
+  async text(name) { const id = fileNames().get(name); if (!id) return null;
+    /* (said by its name, and the other files are still read) */
+    if (!may(id, 'copy')) { note(`${name}: ${refused('copy', rightsOf(id))}`); return null; }
+    return (await pageTexts(id)).map(t => t.replace(/\s+$/, '') + '\n').join('\f'); },
   size(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes.length : 0; },
   // when the document last changed in PDFBrick (opened, or its last edit)
   time(name) { const id = fileNames().get(name); return id ? controller.current(id).at : 0; },
@@ -189,7 +193,7 @@ function noDrawings(id: string, what: string) {
   if ([...drawings.allPages(id).values()].some(p => !isEmpty(p)))
     throw new ShError(`this file has drawings you can still edit; ${what} would put them on the wrong pages. Flatten them in Draw first, or use the Pages tool, which offers to.`);
 }
-def('rotate', 'rotate pages 90|180|270 [file…]', 'Turns pages of the file in view (or of those named) clockwise.', async (a, io, sh) => {
+def('rotate', 'rotate 3-5 90|180|270 [file…]', 'Turns pages of the file in view (or of those named) clockwise.', async (a, io, sh) => {
   const { pages, files } = pageWords(a, 'rotate'), deg = Number(pages.pop());
   if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
   // the Rotate tool in the app flattens drawings first too: they would stay upright on a turned page
@@ -198,7 +202,7 @@ def('rotate', 'rotate pages 90|180|270 [file…]', 'Turns pages of the file in v
   for (const { id, p } of todo) { await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}${ofFile(files, id)}\n`); }
   return 0;
 });
-def('delete', 'delete pages [file…]', 'Removes pages from the file in view, or from those named (undo brings them back).', async (a, io, sh) => {
+def('delete', 'delete 3-5 [file…]', 'Removes pages from the file in view, or from those named (undo brings them back).', async (a, io, sh) => {
   const { pages, files } = pageWords(a, 'delete'), ids = files.length ? docsNamed(files, sh) : [active()];
   const todo = ids.map(id => {
     const p = pagesOf(pages.join(' '), id);
@@ -208,7 +212,7 @@ def('delete', 'delete pages [file…]', 'Removes pages from the file in view, or
   for (const { id, p } of todo) { await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}${ofFile(files, id)}; undo${files.length ? ` ${controller.get(id).name}` : ''} brings them back\n`); }
   return 0;
 });
-def('extract', 'extract pages [file] [-o name.pdf]', 'Copies pages of the file in view (or the one named) into a new file, which opens as a tab.', async (a, io, sh) => {
+def('extract', 'extract 3-5 [file] [-o name.pdf]', 'Copies pages of the file in view (or the one named) into a new file, which opens as a tab.', async (a, io, sh) => {
   const { name: given, rest } = takeName(a), { pages, files } = pageWords(rest, 'extract'), spec = pages.join(' ');
   if (files.length > 1) throw new ShError('extract takes one file at a time');
   if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');

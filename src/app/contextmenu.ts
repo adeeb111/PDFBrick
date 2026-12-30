@@ -8,6 +8,7 @@ import { placeItems } from './menus';
 import { onLinux } from '../core/system';
 import { t } from '../i18n/i18n';
 import { may } from '../core/rights';
+import { guardCopying, showsFile } from './copy-guard';
 
 export interface Item { label: string; keys?: string; off?: boolean; /** a line above it */ rule?: boolean; run: () => void | Promise<void> }
 let menu: HTMLElement | null = null;
@@ -57,9 +58,11 @@ const more = (target: HTMLElement, out: Item[]) => { target.dispatchEvent(new Cu
 function items(target: HTMLElement): Item[] {
   const ed = editable(target), sel = selectedText();
   const out: Item[] = [];
-  const copy = (label = t('Copy')) => out.push({ label, keys: 'Ctrl+C', off: !sel && !drawSelection(target), run: () => { document.execCommand('copy'); } });
+  /* (its author does not allow copying) */
+  const shut = !!state.activeDoc && !may(state.activeDoc, 'copy') && showsFile(target);
+  const copy = (label = t('Copy')) => out.push({ label, keys: 'Ctrl+C', off: shut || !sel && !drawSelection(target), run: () => { document.execCommand('copy'); } });
   if (ed) {
-    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: !sel, run: () => { document.execCommand('cut'); } });
+    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: shut || !sel, run: () => { document.execCommand('cut'); } });
     copy();
     out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(ed) });
     if (ed.isContentEditable) out.push({ label: t('Paste as plain text'), keys: 'Ctrl+Shift+V', run: () => paste(ed, true) });
@@ -69,8 +72,8 @@ function items(target: HTMLElement): Item[] {
   }
   if (target.closest('.drawstage')) {
     const has = drawSelection(target);
-    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: !has, run: () => { document.execCommand('cut'); } });
-    out.push({ label: t('Copy'), keys: 'Ctrl+C', off: !has, run: () => { document.execCommand('copy'); } });
+    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: shut || !has, run: () => { document.execCommand('cut'); } });
+    out.push({ label: t('Copy'), keys: 'Ctrl+C', off: shut || !has, run: () => { document.execCommand('copy'); } });
     out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(null) });
     out.push({ label: t('Delete'), keys: 'Delete', off: !has, run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); } });
     more(target, out);
@@ -173,6 +176,7 @@ function filePasted(e: ClipboardEvent) {
 }
 
 export function wireContextMenu() {
+  guardCopying();
   document.addEventListener('contextmenu', open);
   /* (on the window, so every editor has had it first) */
   if (onLinux()) addEventListener('paste', filePasted);

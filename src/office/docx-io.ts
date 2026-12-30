@@ -2,6 +2,7 @@
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.
+import { isBold } from './bold';
 import { dayOf, formatOf } from './docx-forms';
 import { kindOf, listKeys, listMark, planLists, type FileList, type Level, type Planned } from './docx-lists';
 import { markOriginal, fingerprintMarked, fingerprint, lookOf, lookXml } from './docx-keep';
@@ -301,6 +302,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // paragraph properties in the order Word's file format sets: style, page break, numbering, direction, spacing,
   // indents, alignment. num: the list numbering; fallback: the style when the element names none; indent: a left
   // indent (points) when the element has none of its own
+  /* read from the file, and not a new paragraph made with Enter after one that was (it takes that one's mark with it) */
+  const fromFile = (el: HTMLElement) => { const at = el.closest('[data-ox]'); return !!at && at.previousElementSibling?.getAttribute('data-ox') !== at.getAttribute('data-ox'); };
   const ppr = (el: HTMLElement, num = '', fallback = '', indent = 0) => {
     /* (a body paragraph read from a style of the file's own goes back with that style) */
     /* (and a heading of level 4 to 9, shown here as level 3, with its own) */
@@ -308,7 +311,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const st = el.style, s = kept || (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
     // a right-to-left paragraph: Word's right and left are its end and start, so text set right needs no alignment
     /* (typed here, with no direction set: the way Write shows it, by its first letter; one read from a file keeps the file's) */
-    const dir = el.closest('[dir]')?.getAttribute('dir'), rtl = dir ? dir.toLowerCase() === 'rtl' : !el.closest('[data-ox]') && (inBody || !opts.keep) && fromRight(el.textContent ?? '');
+    const dir = el.closest('[dir]')?.getAttribute('dir'), rtl = dir ? dir.toLowerCase() === 'rtl' : !fromFile(el) && (inBody || !opts.keep) && fromRight(el.textContent ?? '');
     const jc = rtl ? ({ center: 'center', justify: 'both', left: 'right' } as Record<string, string>)[st.textAlign] : ({ center: 'center', right: 'right', justify: 'both' } as Record<string, string>)[st.textAlign];
     const size = px(st.fontSize) || 11, len = (v: string) => length(v, size, textWidth);
     const sp = [st.marginTop && `w:before="${TW(Math.max(0, len(st.marginTop)))}"`, st.marginBottom && `w:after="${TW(Math.max(0, len(st.marginBottom)))}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');
@@ -549,7 +552,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
-    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr>${c.dataset.pstyle && /^[\w-]{1,80}$/.test(c.dataset.pstyle) ? `<w:pStyle w:val="${c.dataset.pstyle}"/>` : ''}<w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
+    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr>${c.dataset.pstyle && /^[\w-]{1,80}$/.test(c.dataset.pstyle) ? `<w:pStyle w:val="${c.dataset.pstyle}"/>` : ''}<w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: isBold(c.style.fontWeight) }))}</w:p>`) || '<w:p/>'}</w:tc>`;
     const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
     const rows = [...t.rows].map((tr, ri) => {
       let out = '', col = 0;

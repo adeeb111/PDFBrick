@@ -36,11 +36,11 @@ export const taggedNote = (tagged: boolean) => tagged ? ` ${t('The original is t
 
 /** Why the page renderer could not open a file, in plain words. Its errors carry a code (PDFium's FPDF_ERR_*): 2 the
  *  file, 3 not a PDF or damaged, 4 a password, 5 an unsupported lock. Anything else is passed on as it came. */
-export function whyNotOpened(e: unknown): { password: boolean; why: string } {
+export function whyNotOpened(e: unknown): { password: boolean; why: string; damaged?: true } {
   const msg = String((e as Error)?.message ?? (e as { message?: string })?.message ?? e);
   const code = Number(/"code"\s*:\s*(\d+)/.exec(msg)?.[1] ?? (e as { code?: number })?.code);
   if (code === 4 || /password/i.test(msg)) return { password: true, why: t('it needs its password to open') };
-  if (code === 3) return { password: false, why: t('it is too damaged to read (parts of the file, often its end, are missing or broken)') };
+  if (code === 3) return { password: false, damaged: true, why: t('it is too damaged to read (parts of the file, often its end, are missing or broken)') };
   if (code === 2) return { password: false, why: t('the file could not be read') };
   if (code === 5) return { password: false, why: t('it is locked in a way PDFBrick cannot open') };
   return { password: false, why: msg };

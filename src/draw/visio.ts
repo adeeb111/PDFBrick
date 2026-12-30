@@ -191,7 +191,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         const fill = c('FillPattern') === '0' || path?.noFill ? null : col(c('FillForegnd'));
         if (!fill && !lineCol) { lose(); if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')), ...strong }); continue; }
         /* one opacity a shape: its fill's when it has one, else its line's */
-        const seen = solid(fill ? 'FillForegndTrans' : 'LineColorTrans'), more = { ...firm, ...seen, ...(Object.keys(props).length ? { props } : {}) };
+        const seen = solid(fill ? 'FillForegndTrans' : 'LineColorTrans'), more = { ...firm, ...seen, ...(Object.keys(props).length ? { props } : {}), ...(label && col(ch('Color')) ? { tc: col(ch('Color'))! } : {}) };
         /* measured on the paper: a scaled drawing's units are larger than they print */
         if (!label && !fill && w * h * scale * scale < 0.02) { tiny++; continue; }
         if (path && path.kind === 'diamond' && !path.open) {

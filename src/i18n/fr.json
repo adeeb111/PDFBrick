@@ -5844,11 +5844,6 @@
     "many": "{sheet} : {n} cellules partageaient une formule absente du fichier, seule la valeur enregistrée a donc été gardée.",
     "other": "{sheet} : {n} cellules partageaient une formule absente du fichier, seule la valeur enregistrée a donc été gardée."
   },
-  "{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "one": "{sheet} : {n} colonne masquée dans Excel s'affiche ici ; enregistrée en Excel, elle reste masquée.",
-    "many": "{sheet} : {n} colonnes masquées dans Excel s'affichent ici ; enregistrées en Excel, elles restent masquées.",
-    "other": "{sheet} : {n} colonnes masquées dans Excel s'affichent ici ; enregistrées en Excel, elles restent masquées."
-  },
   "{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.|{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.": {
     "one": "{sheet} : {n} formule utilise un tableau Excel ou un autre classeur, que PDFBrick ne peut pas calculer ; elle affiche sa dernière valeur enregistrée, non recalculée.",
     "many": "{sheet} : {n} formules utilisent un tableau Excel ou un autre classeur, que PDFBrick ne peut pas calculer ; elles affichent leurs dernières valeurs enregistrées, non recalculées.",
@@ -5957,6 +5952,7 @@
   "neither was found on this PC": "aucun des deux n'a été trouvé sur ce PC",
   "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office n'a pas pu convertir {name} ({why}) ; PDFBrick l'a donc mis en page lui-même, et le rendu peut différer un peu.",
   "{name} has {things}, which this PDF leaves out.": "{name} contient {things}, que ce PDF ne reprend pas.",
+  "{name} is not the same kind of file as {doc}. Add it as a new document?": "{name} n’est pas du même type de fichier que {doc}. L’ajouter comme nouveau document ?",
   "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "{name} est sur un autre format de papier ({w} × {h} mm) ; ce PDF est au format {paper}.",
   "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
     "one": "{n} diapositive manque dans {name} (le fichier est peut-être endommagé) ; le PDF contient le reste.",
@@ -6977,6 +6973,7 @@
   "Save a form's answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.": "Enregistre les réponses d’un formulaire en JSON, CSV, XFDF ou FDF, ou y met les réponses d’un tel fichier. Formulaires XFA compris.",
   "Save answers as FDF": "Enregistrer les réponses en FDF",
   "Save its answers": "Enregistrer ses réponses",
+  "Save without it": "Enregistrer sans",
   "Save {n}": "Enregistrement {n}",
   "Saved inside the file": "Enregistré dans le fichier",
   "Screen": "Écran",
@@ -8065,6 +8062,7 @@
   "Excalidraw drawing": "Dessin Excalidraw",
   "OpenDocument spreadsheet": "Classeur OpenDocument",
   "OpenDocument text": "Texte OpenDocument",
+  "Quoted words": "Citation",
   "RTF document": "Document RTF",
   "draw.io diagram": "Diagramme draw.io",
   "it has no cells": "il n’a aucune cellule",
@@ -11104,6 +11102,7 @@
   "That is not a web address.": "Ce n’est pas une adresse web.",
   "The pages as they print": "Les pages telles qu’imprimées",
   "Today, {time}": "Aujourd’hui, {time}",
+  "What you drew or marked on the pages cannot be kept in a Word file. Save as PDF to keep it.": "Ce que vous avez dessiné ou marqué sur les pages ne peut pas être gardé dans un fichier Word. Enregistrez en PDF pour le garder.",
   "What you make or open is kept here, on this phone only.": "Ce que vous créez ou ouvrez est conservé ici, sur ce téléphone seulement.",
   "Words shown": "Mots affichés",
   "Z to A, large to small": "De Z à A, du plus grand au plus petit",
@@ -11441,7 +11440,6 @@
   "Send {name} to a workspace": "Envoyer {name} vers un espace de travail",
   "Show the folder": "Afficher le dossier",
   "The answer to {name} could not be written.": "La réponse à {name} n’a pas pu être écrite.",
-  "The file that is open": "Le fichier ouvert",
   "The whole file": "Le fichier entier",
   "This browser does not let PDFBrick keep files.": "Ce navigateur ne permet pas à PDFBrick de garder des fichiers.",
   "This kind of file cannot be put together part by part, so one copy is taken whole.": "Ce type de fichier ne peut pas être réuni morceau par morceau : une copie est prise entière.",

@@ -381,7 +381,7 @@ async function draw(page: HTMLElement) {
 }
 
 /** What PDFBrick opens itself (the rest is shown in its folder). */
-const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|json|html?|xhtml)$/i;
+const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|txt|json|html?|xhtml)$/i;
 let shown: Filed[] = [];
 /** Whether a search found more files than the ones shown, and which drawing of the list is the latest (a search that ends
  *  after a newer one began is dropped, or it would show files for words no longer typed). */

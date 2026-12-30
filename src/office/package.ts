@@ -17,7 +17,7 @@ import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
 import { samePicture, shownAs } from './shown-pictures';
 import { metafileSvg } from './metafile';
-import { readXlsx, key, shiftFormula, shiftRefs, typedLook, lineMoves, type CutMove, type LineMove, type Move, type Sheet } from './sheet-io';
+import { readXlsx, key, shiftFormula, shiftRefs, typedLook, datedIn, lineMoves, type CutMove, type LineMove, type Move, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
 import { Err, mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
@@ -1405,7 +1405,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   // Not when the new value gave the cell a number format of its own (50% typed in a General cell is a percentage)
   const ownStyle = (k: string, x: string) => {
     const o = was.get(k);
-    if (o === undefined || stable(wasStyle.get(k)) !== stable(now.styles.get(k)) || typedLook(now, k)) return x;
+    if (o === undefined || stable(wasStyle.get(k)) !== stable(now.styles.get(k)) || typedLook(now, k) || (datedIn(now, k) && !/^<c\b[^>]*?\ss="/.test(o))) return x;
     const s = /^<c\b[^>]*?\ss="(\d+)"/.exec(o)?.[1], open = /^<c\b[^>]*?(?=\/?>)/.exec(x)?.[0];
     if (open === undefined) return x;
     const bare = open.replace(/\ss="\d+"/, '');

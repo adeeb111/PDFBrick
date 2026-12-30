@@ -71,6 +71,6 @@ export async function deckFile(name: string, size: { w: number; h: number }, sli
  *  name (made one of its own, a formula's place taken by the name), as Excel does when it saves. */
 export function workbookFile(book: Sheet[], calc: Calc, name: string, orig?: Uint8Array): Uint8Array {
   for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); }
-  const fresh = writeXlsx(book, name, (s, r, c) => calc.value(s.name, r, c), (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; });
+  const fresh = writeXlsx(book, name, (s, r, c) => calc.value(s.name, r, c), (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; }, (s, r, c) => calc.fmtAt(s.name, r, c, s.styles.get(key(r, c))?.fmt));
   return orig ? mergeXlsx(orig, fresh, book) : fresh;
 }

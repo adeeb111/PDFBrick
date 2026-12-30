@@ -38,6 +38,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id))))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
+    if (!(await okDrawn(id))) return;
     const bytes = await wordBytes(id);
     if (!(await (await import('./losses')).okToLose(id, shownName(controller.get(id)), (await import('./origin')).packageOf(id), bytes, false))) return;
     said(await keepFile(`${base()}.docx`, bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
@@ -60,6 +61,17 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     return;
   }
   void runTool('pdf-to-excel');
+}
+
+/** What was drawn, marked or written over a Write document: a Word file has no place for it, so it is asked before one is
+ *  written (once for the same drawings). True to go ahead. */
+const drawnAgreed = new Map<string, string>();
+async function okDrawn(id: string): Promise<boolean> {
+  const l: string[] = [];
+  for (const p of drawings.allPages(id).values()) { for (const k of ['boxes', 'texts', 'notes', 'links', 'ink', 'tables', 'pics', 'covers'] as const) for (const x of p[k] ?? []) l.push((x as { id?: string }).id ?? k); }
+  if (!l.length || drawnAgreed.get(id) === l.join()) return true;
+  if (!(await (await import('../app/form')).ask(t('What you drew or marked on the pages cannot be kept in a Word file. Save as PDF to keep it.'), t('Save without it')))) return false;
+  drawnAgreed.set(id, l.join()); return true;
 }
 
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
@@ -148,7 +160,7 @@ export async function saveNewWord(id: string): Promise<boolean> {
 /** Save in the browser, where no file can be written back: a Write document is downloaded as Word, a deck as PowerPoint. */
 export async function downloadOffice(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
   const { okToSave } = await import('./losses'), { originOf, packageOf, MIME } = await import('./origin');
-  if (!(await okToSave(id, originOf(id)?.shown ?? shownName(controller.get(id))))) return false;
+  if (!(await okToSave(id, originOf(id)?.shown ?? shownName(controller.get(id)))) || (kind === 'docx' && !(await okDrawn(id)))) return false;
   await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id);
   try {
@@ -184,7 +196,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
   const { writePlace, forgetPlace, rememberRecent } = await import('../app/native');
-  if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id))))) { void forgetPlace(place); return false; }
+  if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id)))) || (kind === 'docx' && !(await okDrawn(id)))) { void forgetPlace(place); return false; }
   await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
@@ -230,7 +242,7 @@ export async function saveBack(id: string): Promise<boolean> {
   const { docLosses } = await import('./losses');
   const o = originOf(id);
   if (!o) return false;
-  if (!(await canSaveBack(id))) return false;
+  if (!(await canSaveBack(id)) || (o.kind === 'docx' && !(await okDrawn(id)))) return false;
   await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];

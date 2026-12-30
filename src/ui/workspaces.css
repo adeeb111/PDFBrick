@@ -65,7 +65,7 @@
 .drawnav .pg { line-height: 28px; }
 .drawstage { justify-content: flex-start; }
 .drawpage { position: relative; }
-.drawpage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+.drawpage > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
 .drawpage svg.ink { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .ink { direction: ltr; }
 .present .stage { direction: ltr; }
@@ -116,7 +116,7 @@
 /* Presenter */
 .present { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0B0C0F; cursor: none; outline: none; }
 .present .stage { position: relative; background: #FFF; }
-.present .stage img, .present .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.present .stage img:not(.ork-frame img), .present .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .present .dot { position: fixed; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #FF3B30; box-shadow: 0 0 10px 3px rgb(255 59 48 / .55); pointer-events: none; }
 .present .hud { position: fixed; bottom: 24px; left: 50%; translate: -50% 0; padding: 8px 14px; border-radius: 999px; background: rgb(22 24 29 / .86); color: #FFF; font-size: 13px; opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
 .present .hud.on { opacity: 1; }
@@ -481,7 +481,7 @@
 .redact header input[data-q], .redact header select { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .redact main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; overflow: auto; }
 .rpage { position: relative; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / .12); cursor: crosshair; touch-action: none; }
-.rpage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+.rpage img:not(.ork-frame img) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
 .rmarks { position: absolute; inset: 0; }
 .rmark { position: absolute; border: 1.5px solid #E5484D; background: rgb(229 72 77 / .35); border-radius: 2px; cursor: pointer; padding: 0; }
 @media (hover: hover) { .rmark:hover { background: rgb(229 72 77 / .55); } }
@@ -932,7 +932,7 @@ body { touch-action: pan-x pan-y; }
 .gcharts { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; }
 .chart { position: absolute; z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px -8px rgba(16,24,40,.25); background: #fff; cursor: move; touch-action: none; }
 .chart.art { cursor: default; pointer-events: none; box-shadow: none; border-radius: 0; background: transparent; }
-.chart > svg { display: block; width: 100%; height: 100%; border-radius: 6px; }
+.chart > svg { direction: ltr; display: block; width: 100%; height: 100%; border-radius: 6px; }
 .chartbar { position: absolute; top: -34px; inset-inline-end: 0; display: flex; opacity: 0; transition: opacity 150ms ease; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: default; }
 .chart:focus-within .chartbar, :root[data-touch="true"] .chartbar { opacity: 1; } @media (hover: hover) { .chart:hover .chartbar { opacity: 1; } }
 .chartbar .rb { font-size: 12px; padding: 0 7px; }
@@ -2003,7 +2003,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .prlist .rt > span { font-size: 12.5px; line-height: 1.45; }
 .prdate { font-size: 12px; }
 /* PDFBrick Web: the logo is a way back to the website's list of tools */
-.sitehome { border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--text); padding-block: 4px 4px; padding-inline: 6px 10px; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; transition: background-color 120ms ease; }
+.sitehome { white-space: nowrap; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--text); padding-block: 4px 4px; padding-inline: 6px 10px; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; transition: background-color 120ms ease; }
 @media (hover: hover) { .sitehome:hover { background: var(--hover, rgba(0,0,0,.05)); } }
 @media (max-width: 720px), (max-height: 500px) and (pointer: coarse) { .sitehome { font-size: 13px; gap: 6px; } }
 .toolstart .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -2374,7 +2374,7 @@ body.solo .resultcard { display: none; }
 .pv-label { font-size: 12px; font-weight: 600; color: #9AA1AD; }
 .pv-next { display: grid; gap: 6px; }
 .pv-nstage { position: relative; width: 100%; max-height: 30vh; background: #FFF; border-radius: 4px; overflow: hidden; margin-inline: auto; }
-.pv-nstage img, .pv-nstage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pv-nstage img:not(.ork-frame img), .pv-nstage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pv-end { font-size: 13px; color: #9AA1AD; }
 .pv-notes { flex: 1; min-height: 80px; overflow-y: auto; white-space: pre-wrap; font-size: 18px; line-height: 1.5; color: #F2F3F5; outline: none; }
 .pv-notes.none { font-size: 13px; color: #9AA1AD; }
@@ -2383,7 +2383,7 @@ body.solo .resultcard { display: none; }
 body.audience-page { margin: 0; background: #000; overflow: hidden; }
 .aud { position: fixed; inset: 0; display: grid; place-items: center; }
 .aud .stage { position: relative; background: #FFF; direction: ltr; }
-.aud .stage img, .aud .aud-svg, .aud .aud-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.aud .stage img:not(.ork-frame img), .aud .aud-svg, .aud .aud-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .aud-wait { color: #9AA1AD; font: 15px system-ui, sans-serif; }
 body.audience-page.black .stage { visibility: hidden; }
 .cell .spark { position: absolute; inset: 0; pointer-events: none; }

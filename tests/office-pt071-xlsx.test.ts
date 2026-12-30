@@ -30,11 +30,11 @@ describe('Excel files', () => {
     expect(out.styles).toContain('formatCode="&quot;$&quot;#,##0.00"');
     expect(out.styles).toMatch(/<xf numFmtId="3" /);
   });
-  it('PT-204 hidden rows and columns stay hidden when saved, and the opening note says so', () => {
+  it('PT-204 hidden rows and columns stay hidden when saved, and are hidden here too: no note says they show', () => {
     const b = book('<cols><col min="3" max="3" width="0" hidden="1" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="3" hidden="1"><c r="A3"><v>200</v></c></row></sheetData>');
     const s = readXlsx(b)[0];
     expect(s.hiddenRows).toEqual([2]); expect(s.hiddenCols).toEqual([2]);
-    expect(readNotes.join(' ')).toMatch(/1 column hidden in Excel shows here/);
+    expect(readNotes.join(' ')).not.toMatch(/hidden/);
     const out = saved(b).sheet;
     expect(out).toMatch(/<row r="3" hidden="1">/);
     expect(out).toMatch(/<col min="3" max="3" [^>]*hidden="1"\/>/);

@@ -87,13 +87,13 @@ function value(f: Exclude<Field, { k: 'note' }>, raw: string | undefined): strin
       if (raw === undefined) return f.value;
       if (/^(true|yes|on|1)$/i.test(raw)) return true;
       if (/^(false|no|off|0)$/i.test(raw)) return false;
-      throw new Error(`${name} takes yes or no`);
+      throw new UnknownSetting(`${name} takes yes or no`);
     }
     case 'number': case 'range': {
       if (raw === undefined) return f.value;
       const n = Number(raw);
-      if (!Number.isFinite(n)) throw new Error(`${name} takes a number`);
-      if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) throw new Error(`${name} goes from ${f.min ?? '…'} to ${f.max ?? '…'}`);
+      if (!Number.isFinite(n)) throw new UnknownSetting(`${name} takes a number`);
+      if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) throw new UnknownSetting(`${name} goes from ${f.min ?? '…'} to ${f.max ?? '…'}`);
       return n;
     }
     case 'select': {
@@ -103,11 +103,11 @@ function value(f: Exclude<Field, { k: 'note' }>, raw: string | undefined): strin
       if (exact) return exact[0];
       const fits = f.options.filter(([v, l]) => v.toLowerCase().startsWith(r) || l.toLowerCase().startsWith(r));
       if (fits.length === 1) return fits[0][0];
-      throw new Error(fits.length ? `${name} ${raw} could be ${fits.map(([v]) => v).join(' or ')}` : `${name} is one of: ${f.options.map(([v]) => v).join(', ')}`);
+      throw new UnknownSetting(fits.length ? `${name} ${raw} could be ${fits.map(([v]) => v).join(' or ')}` : `${name} is one of: ${f.options.map(([v]) => v).join(', ')}`);
     }
     case 'color': {
       if (raw === undefined) return f.value;
-      if (!/^#[0-9a-f]{6}$/i.test(raw)) throw new Error(`${name} takes a colour like #A6321F`);
+      if (!/^#[0-9a-f]{6}$/i.test(raw)) throw new UnknownSetting(`${name} takes a colour like #A6321F`);
       return raw;
     }
     case 'pages': {
@@ -117,7 +117,7 @@ function value(f: Exclude<Field, { k: 'note' }>, raw: string | undefined): strin
     }
     default: {
       const v = raw ?? f.value ?? '';
-      if (f.k === 'text' && f.required && !String(v).trim()) throw new Error(`${name} is needed (${f.label})`);
+      if (f.k === 'text' && f.required && !String(v).trim()) throw new UnknownSetting(`${name} is needed (${f.label})`);
       return v;
     }
   }
@@ -172,7 +172,7 @@ export function schemaOf(fields: Field[], sample = false) {
 class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
 /** What a tool meets once the settings lookup is over: whatever it still tries to do fails. */
 class Over extends Error { constructor() { super('stopped: only its settings were asked for'); } }
-/** A setting the tool does not have: the command line was wrong (pdfbrick.exe ends with 2, not 1). */
+/** A setting the tool does not have, or a value it does not take: the command line was wrong (pdfbrick.exe ends with 2, not 1). */
 export class UnknownSetting extends Error {}
 /** How long the settings lookup waits for a tool to reach its first form, in ms (tests make it short). */
 export const SETTINGS = { wait: 8000 };

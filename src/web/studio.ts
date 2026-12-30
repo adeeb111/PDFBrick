@@ -281,7 +281,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   try {
     editor = grapesjs.init({
       container: el.querySelector<HTMLElement>('.wsgjs')!,
-      height: '100%', width: 'auto', fromElement: false, storageManager: false, undoManager: { trackSelection: false },
+      height: '100%', width: 'auto', fromElement: false, storageManager: false, telemetry: false, undoManager: { trackSelection: false },
       components: prep.html, style: prep.css, protectedCss: '',
       canvas: { frameContent: CANVAS, frameStyle: 'html { background-color: #fff }' } as object,
       /* only for the editing view, never saved: kept parts shown as a quiet box, scripts not at all */

@@ -28,6 +28,13 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
   (https://github.com/adeeb111/pdfbrick-rights). The document never goes to the server
 
 ### Fixed
+- Sheets: a code typed as 007, or a number of 16 digits or more, is text from the moment it is typed, as it is saved, so a
+  total stays the same. A date worked out by a formula is a date in the Excel file too
+- Bold set with the Bold button is kept in PowerPoint files
+- What is drawn on a Word document cannot be kept in a Word file: PDFBrick says so and asks before saving
+- A Word document's pictures stand in their place in Draw
+- Database: Tab goes to the next cell, and a button pressed while a cell is being typed in does its work
+- Save waits for a highlight that is still being put into the PDF. Repair mends files whose end is missing
 - Damaged JPEGs are shown past the damage, in PDFs too
 - Sheets and Notes follow a change of language at once
 - The library behind certificates and signatures (node-forge) is at 1.6.0: security holes made public on 28 December
