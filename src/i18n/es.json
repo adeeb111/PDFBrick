@@ -11955,5 +11955,16 @@
   "The file is encrypted. Use Remove password on it, then check the copy.": "El archivo está cifrado. Use «Quitar contraseña» y compruebe la copia.",
   "This document is locked already. Use Remove password on it first": "Este documento ya está bloqueado. Use primero «Quitar contraseña»",
   "it needs a password: use Remove password on it first": "necesita una contraseña: use primero «Quitar contraseña»",
-  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: su autor limita lo que se puede hacer con él, así que su bloqueo se mantiene."
+  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: su autor limita lo que se puede hacer con él, así que su bloqueo se mantiene.",
+  "The watch is stopped, but that could not be kept on this computer: it is back when PDFBrick starts again.": "La vigilancia está detenida, pero no se pudo guardar en este equipo: volverá cuando PDFBrick se inicie de nuevo.",
+  "This could not be cleared. Try again.": "No se pudo borrar. Inténtelo de nuevo.",
+  "This could not be kept on this computer. Free some space and try again.": "No se pudo guardar en este equipo. Libere espacio e inténtelo de nuevo.",
+  "This is still open in another PDFBrick window, so it was not cleared. Close that window, then try again.": "Esto sigue abierto en otra ventana de PDFBrick, así que no se borró. Cierre esa ventana e inténtelo de nuevo.",
+  "This watch could not be kept on this computer, so it was not started. Free some space and try again.": "Esta vigilancia no se pudo guardar en este equipo, así que no se inició. Libere espacio e inténtelo de nuevo.",
+  "{name} was deleted in another window. Your changes are kept as {copy}.": "{name} se eliminó en otra ventana. Sus cambios se conservan como {copy}.",
+  "{n} picture could not be put in the Visio file.|{n} pictures could not be put in the Visio file.": {
+    "one": "{n} imagen no se pudo poner en el archivo de Visio.",
+    "many": "{n} imágenes no se pudieron poner en el archivo de Visio.",
+    "other": "{n} imágenes no se pudieron poner en el archivo de Visio."
+  }
 }

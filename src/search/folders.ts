@@ -218,12 +218,15 @@ export async function addFolders(keys: string[]): Promise<string[]> {
   const out: string[] = [];
   for (const k of keys) {
     const p = k === 'pick' ? await invoke<string | null>('add_search_folder') : await invoke<string | null>('add_known_folder', { key: k });
-    if (p) { removedFolders.delete(p); out.push(p); }
+    if (p) { removedFolders.delete(p); folderAdded(); out.push(p); }
   }
   return out;
 }
 export async function removeFolder(path: string) { await invoke('remove_search_folder', { path }); await dropFolder(path); indexChanged(); }
 let updating: Promise<void> | null = null;
+/* a folder added while a reading goes on is not in that reading's list: it goes over the folders once more before it ends */
+let more = false;
+const folderAdded = () => { if (updating) more = true; };
 /* how far a reading of the folders is, for Ask's "still reading" (null when none runs) */
 let progress: { done: number; total: number } | null = null;
 /** How far the reading of your folders is now, or null when the index is ready. */
@@ -274,8 +277,14 @@ export function refreshIndex(status: (s: string) => void = () => {}, stop: () =>
   if (lastSaid) status(lastSaid);
   /* (the index's generation is taken now: one forgotten while the summaries load stops it before it starts) */
   const gen = store.generation();
-  updating ??= summariesReady().then(() => update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full, gen)).finally(() => {
-    updating = null; progress = null; lastSaid = ''; watchers.clear(); stops.clear(); indexChanged();
+  const say = (s: string) => { lastSaid = s; for (const w of watchers) w(s); }, stopped = () => [...stops].some(x => x());
+  updating ??= summariesReady().then(async () => {
+    more = false; await update(say, stopped, full, gen);
+    while (more && !stopped() && store.generation() === gen) { more = false; await update(say, stopped, false, gen); }
+  }).finally(() => {
+    /* (stopped before the added folder was read: looked at again when next asked, not in three days) */
+    if (more) try { localStorage.removeItem(META); } catch { /* not kept */ }
+    more = false; updating = null; progress = null; lastSaid = ''; watchers.clear(); stops.clear(); indexChanged();
   });
   return updating;
 }
@@ -700,7 +709,7 @@ export async function openFolderSearch() {
   const reindex = async (all = false) => { if (busy) return; busy = true; try { if (all) await updating?.catch(() => {}); await refreshIndex(status, () => stop, false, all); } finally { busy = false; } };
   p.querySelector('.fs-folders')!.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
-    if (el.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); await folders(); await reindex(); } }
+    if (el.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); folderAdded(); await folders(); await reindex(); } }
     if (el.closest('[data-up]')) await reindex();
     if (el.closest('[data-all]')) await reindex(true);
     const rm = el.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await dropFolder(rm); await folders(); await reindex(); }

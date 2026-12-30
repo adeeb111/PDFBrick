@@ -14032,5 +14032,19 @@
   "The file is encrypted. Use Remove password on it, then check the copy.": "الملف مشفّر. استخدم «إزالة كلمة المرور» ثم افحص النسخة.",
   "This document is locked already. Use Remove password on it first": "هذا المستند مقفل بالفعل. استخدم «إزالة كلمة المرور» أولًا",
   "it needs a password: use Remove password on it first": "يحتاج إلى كلمة مرور: استخدم «إزالة كلمة المرور» أولًا",
-  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: يقيّد مؤلفه ما يمكن فعله به، لذلك يبقى قفله."
+  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: يقيّد مؤلفه ما يمكن فعله به، لذلك يبقى قفله.",
+  "The watch is stopped, but that could not be kept on this computer: it is back when PDFBrick starts again.": "توقفت المراقبة، لكن تعذّر حفظ ذلك على هذا الحاسوب: ستعود عند تشغيل PDFBrick من جديد.",
+  "This could not be cleared. Try again.": "تعذّر المسح. حاول مرة أخرى.",
+  "This could not be kept on this computer. Free some space and try again.": "تعذّر الحفظ على هذا الحاسوب. وفّر بعض المساحة ثم حاول مرة أخرى.",
+  "This is still open in another PDFBrick window, so it was not cleared. Close that window, then try again.": "ما زال هذا مفتوحًا في نافذة أخرى من PDFBrick، لذلك لم يُمسح. أغلق تلك النافذة ثم حاول مرة أخرى.",
+  "This watch could not be kept on this computer, so it was not started. Free some space and try again.": "تعذّر حفظ هذه المراقبة على هذا الحاسوب، لذلك لم تبدأ. وفّر بعض المساحة ثم حاول مرة أخرى.",
+  "{name} was deleted in another window. Your changes are kept as {copy}.": "حُذفت {name} في نافذة أخرى. حُفظت تغييراتك باسم {copy}.",
+  "{n} picture could not be put in the Visio file.|{n} pictures could not be put in the Visio file.": {
+    "zero": "لم تُستبعد أي صورة من ملف Visio.",
+    "one": "تعذّر وضع صورة واحدة في ملف Visio.",
+    "two": "تعذّر وضع صورتين في ملف Visio.",
+    "few": "تعذّر وضع {n} صور في ملف Visio.",
+    "many": "تعذّر وضع {n} صورة في ملف Visio.",
+    "other": "تعذّر وضع {n} صورة في ملف Visio."
+  }
 }

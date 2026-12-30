@@ -137,6 +137,17 @@ describe('safe runs', () => {
     await recover(d, '/out', hour); await recover(d, '/out', hour + 61_000);
     expect(d.store.has('/out/a.pdf')).toBe(false);
   });
+  it('a result put in place and then taken away sends its original back, not to Done (H7-17)', async () => {
+    const hour = 3_600_000;
+    for (const there of [true, false]) {
+      const d = memDisk(), at = (n: string) => `/out/${RUNS}/run-x/${n}`;
+      d.store.set(at(MARKER), bytes(JSON.stringify({ v: 2, flow: 'F', inDir: '/in', outputs: [{ name: 'a.pdf', size: 1, hash: await hash(bytes('a')), from: ['a.txt'] }], moves: [{ name: 'a.txt', to: 'Done' }] })));
+      d.store.set(at('PLACED'), bytes(JSON.stringify({ 0: 'a.pdf' }))); d.store.set('/in/Processing/run-x/a.txt', bytes('t'));
+      if (there) d.store.set('/out/a.pdf', bytes('changed by its owner since'));
+      await recover(d, '/out', hour); await recover(d, '/out', hour + 61_000);
+      expect([there, d.store.has('/in/Done/a.txt'), d.store.has('/in/Review/a.txt')]).toEqual([there, there, !there]);
+    }
+  });
   it('a run still going is left alone, and a clock set back does not free it', async () => {
     const d = memDisk(); d.store.set(`/out/${RUNS}/run-a/0`, bytes('a')); d.store.set(`/out/${RUNS}/run-a/.alive`, bytes('1000000|1'));
     for (const now of [1_010_000, 1_080_000, 990_000]) await recover(d, '/out', now);

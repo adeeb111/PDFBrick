@@ -400,7 +400,8 @@ async function addMenu() {
   const A = await import('../research/add');
   if (v.how === 'paste') {
     const text = String(v.text ?? ''); if (!text.trim()) { toast(t('Paste a reference list or DOIs first.')); return; }
-    const r = await A.addText(text, topic || undefined);
+    let r: Awaited<ReturnType<typeof A.addText>>;
+    try { r = await A.addText(text, topic || undefined); } catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); await load(); return; }
     toast((r.added.length ? tn(r.added.length, '{n} source added.', '{n} sources added.') + (r.same ? ` ${tn(r.same, '{n} was already here.', '{n} were already here.')}` : '') : r.same ? tn(r.same, '{n} was already here.', '{n} were already here.') : t('No references or DOIs found in that text.')) + (r.cut ? ` ${cutNote(r.cut)}` : ''), r.added.length && !r.cut ? 'ok' : undefined);
     if (r.added[0]) sel = { tag: r.added[0].tag };
     await load(); return;
@@ -415,18 +416,20 @@ const cutNote = (n: number) => tn(n, 'The file ends inside {n} reference, so som
 export async function addFiles(files: { name: string; bytes: Uint8Array; path?: string }[]) {
   if (!files.length) return;
   const A = await import('../research/add'), { decodeText } = await import('../formats/registry');
-  let added = 0, same = 0, toCheck = 0, cut = 0, big = 0, last = '';
+  let added = 0, same = 0, toCheck = 0, cut = 0, big = 0, last = '', lost = false;
   for (const f of files) {
     if (/\.pdf$/i.test(f.name) || (f.bytes[0] === 0x25 && f.bytes[1] === 0x50)) {
-      const r = await A.addPdf(f, topic || undefined).catch(() => null);
-      if (!r) continue;
+      const r = await A.addPdf(f, topic || undefined).catch(e => { if ((e as Error)?.message === A.notKept()) lost = true; return null; });
+      if (!r) { if (lost) break; continue; }
       if (r.known) same++; else { added++; last = r.source.tag; if (r.source.check?.length) toCheck++; if (r.source.notKept) big++; }
     } else {
-      const r = await A.addText(decodeText(f.bytes), topic || undefined);
+      const r = await A.addText(decodeText(f.bytes), topic || undefined).catch(e => { if ((e as Error)?.message !== A.notKept()) throw e; lost = true; return null; });
+      if (!r) break;
       added += r.added.length; same += r.same; cut += r.cut; if (r.added[0]) last = r.added[0].tag;
     }
   }
   toast([added ? tn(added, '{n} source added.', '{n} sources added.') : t('Nothing new added.'), same ? tn(same, '{n} was already here.', '{n} were already here.') : '', toCheck ? tn(toCheck, 'Check the details of {n}: they were read from the page.', 'Check the details of {n}: they were read from the page.') : '', big ? tn(big, '{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.', '{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.') : '', cut ? cutNote(cut) : ''].filter(Boolean).join(' '), added && !big && !cut ? 'ok' : undefined);
+  if (lost) toast(A.notKept(), 'bad');
   if (last) sel = { tag: last };
   if (root?.isConnected) await load();
 }
@@ -460,8 +463,10 @@ async function editSource() {
   const out: Source = { ...s, ...next, topics: put('topics').split(',').map(x => x.trim()).filter(Boolean).slice(0, 20) };
   for (const k of ['container', 'volume', 'issue', 'pages', 'series', 'publisher', 'number', 'doi', 'url'] as const) if (!put(k)) delete out[k];
   delete out.check;
-  await saveSource(out); await load();
+  if (await keepIt(out)) await load();
 }
+/** Keeps a source, and says so when it could not be. */
+async function keepIt(s: Source): Promise<boolean> { const ok = await saveSource(s); if (!ok) toast((await import('../research/add')).notKept(), 'bad'); return ok; }
 async function deleteSource() {
   const s = sel ? byTag(sel.tag) : undefined; if (!s) return;
   const { askForm } = await import('../app/form');
@@ -541,7 +546,7 @@ function drawCompare() {
 async function screen(tag: string, as: 'in' | 'out' | '') {
   const s = byTag(tag); if (!s) return;
   const next: Source = { ...s }; if (as) next.screen = as; else delete next.screen; if (as !== 'out') delete next.why;
-  await saveSource(next); await load();
+  if (await keepIt(next)) await load();
 }
 async function editQuestion(i: string) {
   const qs = analyze!.questions(topic), { askText } = await import('../app/form');
@@ -560,7 +565,7 @@ function scheduleAnswer(el: HTMLTextAreaElement) {
     const s = (await sources()).find(x => x.tag === tag); if (!s) return;
     const a = { ...(s.answers ?? {}) }; if (el.value.trim()) a[qn] = el.value.slice(0, 2000); else delete a[qn];
     const next: Source = { ...s, answers: a }; if (!Object.keys(a).length) delete next.answers;
-    await saveSource(next); const i = data.sources.findIndex(x => x.tag === tag); if (i >= 0) data.sources[i] = next;
+    if (!await keepIt(next)) return; const i = data.sources.findIndex(x => x.tag === tag); if (i >= 0) data.sources[i] = next;
   }, 500));
 }
 async function reviewToSheet(anchor: HTMLElement) {
@@ -643,8 +648,9 @@ async function findPapersDialog() {
   addBtn.addEventListener('click', async () => {
     const picked = [...res.querySelectorAll<HTMLInputElement>('input:checked')].map(c => found[Number(c.dataset.i)]).filter(Boolean);
     const taken = new Set(data.sources.map(s => s.tag)), { refTag } = await import('../research/ref');
-    for (const f of picked) { const tag = taken.has(f.ref.tag) ? refTag(f.ref, taken) : f.ref.tag; taken.add(tag); await saveSource({ ...f.ref, tag, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(f.oa && !f.ref.url ? { url: f.oa } : {}) }); }
-    close(); toast(tn(picked.length, '{n} source added.', '{n} sources added.'), 'ok'); await load();
+    let n = 0;
+    for (const f of picked) { const tag = taken.has(f.ref.tag) ? refTag(f.ref, taken) : f.ref.tag; taken.add(tag); if (!await keepIt({ ...f.ref, tag, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(f.oa && !f.ref.url ? { url: f.oa } : {}) })) break; n++; }
+    close(); if (n) toast(tn(n, '{n} source added.', '{n} sources added.'), 'ok'); await load();
   });
   input.focus();
 }
@@ -656,7 +662,7 @@ async function fillFromDoi() {
   let r: Awaited<ReturnType<typeof S.byDoi>> = null;
   try { r = await S.byDoi(s.doi, s.tag); } catch { toast(t('Could not reach Crossref. Check the connection and try again.'), 'bad'); return; }
   if (!r) { toast(t('Crossref does not know this DOI.'), 'bad'); return; }
-  const next: Source = { ...s, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v)), tag: s.tag };
-  delete next.check;
-  await saveSource(next); toast(t('Details filled in from the DOI.'), 'ok'); await load();
+  const next = (await import('../research/add')).fillIn(s, r);
+  if (!await keepIt(next)) return;
+  toast(t('Details filled in from the DOI.'), 'ok'); await load();
 }

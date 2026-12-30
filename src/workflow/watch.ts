@@ -19,8 +19,11 @@ type Dirs = Pick<Watch, 'inDir' | 'outDir'>;
 // way are looked for every minute (a run counts as stopped only after two looks a minute apart: safe.ts)
 const KEY = 'pdfbrick.watches', OPEN = 'pdfbrick.runs.open', EVERY = 4000, QUIET = 20_000, MINUTE = 60_000;
 const kept = <T extends Dirs>(key: string): T[] => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter(w => w && typeof w.inDir === 'string' && typeof w.outDir === 'string') : []; } catch { return []; } };
-const put = (key: string, v: Dirs[]) => { try { if (v.length) localStorage.setItem(key, JSON.stringify(v)); else localStorage.removeItem(key); } catch { /* kept for this session only */ } };
-export const watches = (): Watch[] => kept<Watch>(KEY).filter(w => typeof w.flowId === 'string');
+/* (false when it could not be kept) */
+const put = (key: string, v: Dirs[]): boolean => { try { if (v.length) localStorage.setItem(key, JSON.stringify(v)); else localStorage.removeItem(key); return true; } catch { return false; } };
+/* watches stopped whose taking away could not be kept: they stay stopped until PDFBrick starts again */
+const ended = new Set<string>();
+export const watches = (): Watch[] => kept<Watch>(KEY).filter(w => typeof w.flowId === 'string' && !ended.has(w.flowId));
 
 const invoke = async <T>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
 export const pickFolder = () => invoke<string | null>('pick_watch_folder');
@@ -79,13 +82,17 @@ export const heldHere = (path: string) => { const p = norm(path); return openPat
 export function addWatch(w: Watch) {
   const why = loopProblem(w, watches()) || (watchedBy(w.inDir, w.flowId) ? t('Another workflow already watches this folder.') : '');
   if (why) throw new Error(why);
-  put(KEY, [...watches().filter(x => x.flowId !== w.flowId), w]); lives.delete(w.flowId); start();
+  if (!put(KEY, [...watches().filter(x => x.flowId !== w.flowId), w])) throw new Error(t('This watch could not be kept on this computer, so it was not started. Free some space and try again.'));
+  ended.delete(w.flowId); lives.delete(w.flowId); start();
 }
 
 /** Stops a watch. A run of it that is going stops after the file it is on; what it had not done goes back. */
 export function removeWatch(flowId: string) {
   const gone = watches().find(x => x.flowId === flowId), l = lives.get(flowId);
-  put(KEY, watches().filter(x => x.flowId !== flowId));
+  if (!put(KEY, watches().filter(x => x.flowId !== flowId)) && gone) {
+    ended.add(flowId);
+    void import('../app/dom').then(({ toast }) => toast(t('The watch is stopped, but that could not be kept on this computer: it is back when PDFBrick starts again.'), 'bad'));
+  }
   /* (with the last one goes what kept PDFBrick in the tray and started it at sign-in: only a watch's row turns that off.
      The next watch asks again) */
   if (gone && !watches().length && wanted()) void setTray(false).then(() => { try { localStorage.removeItem(TRAY); } catch { /* asked for this session only */ } }, async e => (await import('../app/dom')).toast(String((e as Error)?.message ?? e), 'bad'));

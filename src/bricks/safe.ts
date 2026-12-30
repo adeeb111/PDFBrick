@@ -255,7 +255,8 @@ async function finish(d: Disk, outDir: string, tmp: string, m: Marker, later: bo
       }
       const at = await place(d, part, outDir, o.name);
       if (at) { r.made.push(at); r.from[at] = o.from; placed[i] = at; await d.write(join(d, tmp, PLACED), enc(JSON.stringify(placed))).catch(() => undefined); }
-      else if (typeof placed[i] !== 'string' && !await isThere(d, outDir, o)) { o.from.forEach(f => lost.set(f, t('its result {name} is not in the results folder: run it again', { name: o.name }))); r.problems.push(t('{name}: not found in the results folder', { name: o.name })); }
+      /* (known by its place only while a file is there: taken away since, its originals are not done) */
+      else if (!(typeof placed[i] === 'string' && await d.exists(join(d, outDir, placed[i]))) && !await isThere(d, outDir, o)) { o.from.forEach(f => lost.set(f, t('its result {name} is not in the results folder: run it again', { name: o.name }))); r.problems.push(t('{name}: not found in the results folder', { name: o.name })); }
     } catch (e) { r.waiting = true; r.problems.push(t('{name}: not in the results folder yet ({why}); PDFBrick tries again later', { name: o.name, why: why(e) })); }
   }
   /* the originals move only once every result is in place */

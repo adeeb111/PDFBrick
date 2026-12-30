@@ -27,7 +27,7 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
   for (const u of r.untouched) fail(place.get(u.sources[0].file)!, t('no brick in this flow works on this kind of file'));
   if (r.stopped) { log(t('Stopped: {why}', { why: r.stopped })); inputs.forEach((_, k) => fail(k, r.stopped!)); return []; }
   // a merge with a file missing would look complete: it is not made, and the files that stopped are named
-  if (failed.size && f.steps.some(s => s.step === 'merge')) {
+  if (failed.size && f.steps.some(s => s.step === 'merge' || s.step === 'combine')) {
     const names = [...failed.keys()].map(k => inputs[k].name), list = names.slice(0, 5).join(', ');
     log(names.length > 5 ? t('Not merged: {names} and {more} more did not get this far. Fix them or leave them out, then run again.', { names: list, more: names.length - 5 })
       : tn(names.length, 'Not merged: {names} did not get this far. Fix it or leave it out, then run again.', 'Not merged: {names} did not get this far. Fix them or leave them out, then run again.', { names: list }));

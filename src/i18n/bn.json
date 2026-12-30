@@ -11275,5 +11275,15 @@
   "The file is encrypted. Use Remove password on it, then check the copy.": "ফাইলটি এনক্রিপ্ট করা। এতে “পাসওয়ার্ড সরান” ব্যবহার করুন, তারপর কপিটি পরীক্ষা করুন।",
   "This document is locked already. Use Remove password on it first": "এই নথিটি আগেই লক করা। আগে “পাসওয়ার্ড সরান” ব্যবহার করুন",
   "it needs a password: use Remove password on it first": "এর পাসওয়ার্ড দরকার: আগে “পাসওয়ার্ড সরান” ব্যবহার করুন",
-  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: এর লেখক এটি দিয়ে কী করা যাবে তা সীমিত করেছেন, তাই লকটি থাকবে।"
+  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}: এর লেখক এটি দিয়ে কী করা যাবে তা সীমিত করেছেন, তাই লকটি থাকবে।",
+  "The watch is stopped, but that could not be kept on this computer: it is back when PDFBrick starts again.": "নজর রাখা বন্ধ হয়েছে, কিন্তু তা এই কম্পিউটারে রাখা যায়নি: PDFBrick আবার চালু হলে এটি ফিরে আসবে।",
+  "This could not be cleared. Try again.": "এটি মোছা যায়নি। আবার চেষ্টা করুন।",
+  "This could not be kept on this computer. Free some space and try again.": "এটি এই কম্পিউটারে রাখা যায়নি। কিছু জায়গা খালি করে আবার চেষ্টা করুন।",
+  "This is still open in another PDFBrick window, so it was not cleared. Close that window, then try again.": "এটি এখনও PDFBrick-এর অন্য একটি উইন্ডোতে খোলা, তাই মোছা হয়নি। সেই উইন্ডোটি বন্ধ করে আবার চেষ্টা করুন।",
+  "This watch could not be kept on this computer, so it was not started. Free some space and try again.": "এই নজর রাখা এই কম্পিউটারে রাখা যায়নি, তাই শুরু হয়নি। কিছু জায়গা খালি করে আবার চেষ্টা করুন।",
+  "{name} was deleted in another window. Your changes are kept as {copy}.": "{name} অন্য একটি উইন্ডোতে মুছে ফেলা হয়েছে। আপনার পরিবর্তনগুলো {copy} নামে রাখা হয়েছে।",
+  "{n} picture could not be put in the Visio file.|{n} pictures could not be put in the Visio file.": {
+    "one": "{n}টি ছবি Visio ফাইলে রাখা যায়নি।",
+    "other": "{n}টি ছবি Visio ফাইলে রাখা যায়নি।"
+  }
 }

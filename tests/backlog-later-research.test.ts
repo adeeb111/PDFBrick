@@ -85,7 +85,7 @@ describe('a reference file cut short', () => {
   it('addText says how many added sources were cut short', async () => {
     vi.resetModules();
     const saved: unknown[] = [];
-    vi.doMock('../src/research/library', () => ({ sources: async () => [], saveSource: async (s: unknown) => { saved.push(s); }, keepFile: async () => {} }));
+    vi.doMock('../src/research/library', () => ({ sources: async () => [], saveSource: async (s: unknown) => { saved.push(s); return true; }, keepFile: async () => true }));
     const A = await import('../src/research/add');
     const r = await A.addText('@article{a, title = {Whole}, author = {A, B}}\n@article{b, title = {Cut}, author = {C, D}, journal = {Jour');
     expect([r.added.length, r.cut]).toEqual([2, 1]);
@@ -98,7 +98,7 @@ describe('a PDF over 150 MB', () => {
   it('is added with notKept set and its place kept, and its bytes are not stored', async () => {
     vi.resetModules();
     const saved: Record<string, unknown>[] = [], kept: unknown[] = [];
-    vi.doMock('../src/research/library', () => ({ sources: async () => [], saveSource: async (s: Record<string, unknown>) => { saved.push(s); }, keepFile: async (f: unknown) => { kept.push(f); } }));
+    vi.doMock('../src/research/library', () => ({ sources: async () => [], saveSource: async (s: Record<string, unknown>) => { saved.push(s); return true; }, keepFile: async (f: unknown) => { kept.push(f); return true; } }));
     vi.doMock('../src/reader/store', () => ({ keysFor: async () => ['fid-big'] }));
     vi.doMock('../src/engine/text-chars', () => ({ charRunsOf: async () => null, closeChars: () => {} }));
     const A = await import('../src/research/add');

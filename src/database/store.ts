@@ -27,20 +27,20 @@ export const bases = async (): Promise<Base[]> => (await readBases()) ?? [];
 export const readBase = (id: string) => within<Base | null>(null, (d, res) => { const q = d.transaction('bases').objectStore('bases').get(id); q.onsuccess = () => res(cleanBase(q.result)); q.onerror = () => res(null); });
 
 const channel = typeof BroadcastChannel === 'function' && typeof window !== 'undefined' ? new BroadcastChannel(DB) : null;
-/** Tells when another window saved a database. */
-export function onSaved(f: (id: string) => void) { if (channel) channel.onmessage = e => { if (typeof e.data === 'string') f(e.data); }; }
+/** Tells when another window saved a database, or deleted it (`gone`). */
+export function onSaved(f: (id: string, gone: boolean) => void) { if (channel) channel.onmessage = e => { if (typeof e.data === 'string') f(e.data, false); else if (typeof e.data?.gone === 'string') f(e.data.gone, true); }; }
 
 /** Saves a database. `seen`: the `updated` of the one this was changed from; when another window has saved it since,
- *  nothing is written ('conflict'). */
+ *  or deleted it, nothing is written ('conflict'). */
 export const saveBase = (b: Base, seen?: number) => within<'ok' | 'conflict' | 'failed'>('failed', (d, res) => {
   const tx = d.transaction('bases', 'readwrite'), s = tx.objectStore('bases'); let out: 'ok' | 'conflict' = 'ok';
   const g = s.get(b.id);
-  g.onsuccess = () => { const now = g.result as Base | undefined; if (seen !== undefined && now && now.updated !== seen) out = 'conflict'; else s.put(b); };
+  g.onsuccess = () => { const now = g.result as Base | undefined; if (seen !== undefined && now?.updated !== seen) out = 'conflict'; else s.put(b); };
   tx.oncomplete = () => { if (out === 'ok') channel?.postMessage(b.id); res(out); };
   tx.onerror = tx.onabort = () => res('failed');
 });
 /** Deletes a database; false when it could not be. */
-export const removeBase = (id: string) => within(false, (d, res) => { const tx = d.transaction('bases', 'readwrite'); tx.objectStore('bases').delete(id); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); });
+export const removeBase = (id: string) => within(false, (d, res) => { const tx = d.transaction('bases', 'readwrite'); tx.objectStore('bases').delete(id); tx.oncomplete = () => { channel?.postMessage({ gone: id }); res(true); }; tx.onerror = tx.onabort = () => res(false); });
 
 /** The project workbook a Live database is kept as. */
 export const liveBookId = (b: Base) => `db_${b.id}`.slice(0, 60);

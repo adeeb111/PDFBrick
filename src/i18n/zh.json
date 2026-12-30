@@ -10572,5 +10572,14 @@
   "The file is encrypted. Use Remove password on it, then check the copy.": "文件已加密。请先对它使用“删除密码”，然后检查副本。",
   "This document is locked already. Use Remove password on it first": "此文档已加锁。请先使用“删除密码”",
   "it needs a password: use Remove password on it first": "它需要密码：请先使用“删除密码”",
-  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}：作者限制了可对其进行的操作，因此锁会保留。"
+  "{name}: its author limits what may be done with it, so its lock stays on.": "{name}：作者限制了可对其进行的操作，因此锁会保留。",
+  "The watch is stopped, but that could not be kept on this computer: it is back when PDFBrick starts again.": "监视已停止，但无法保存在这台电脑上：PDFBrick 下次启动时会恢复监视。",
+  "This could not be cleared. Try again.": "无法清除。请重试。",
+  "This could not be kept on this computer. Free some space and try again.": "无法保存在这台电脑上。请腾出一些空间后重试。",
+  "This is still open in another PDFBrick window, so it was not cleared. Close that window, then try again.": "它仍在另一个 PDFBrick 窗口中打开，因此没有清除。请关闭那个窗口后重试。",
+  "This watch could not be kept on this computer, so it was not started. Free some space and try again.": "无法将此监视保存在这台电脑上，因此没有启动。请腾出一些空间后重试。",
+  "{name} was deleted in another window. Your changes are kept as {copy}.": "{name} 已在另一个窗口中删除。您的更改已保留为 {copy}。",
+  "{n} picture could not be put in the Visio file.|{n} pictures could not be put in the Visio file.": {
+    "other": "有 {n} 张图片无法放入 Visio 文件。"
+  }
 }

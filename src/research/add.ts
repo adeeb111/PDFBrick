@@ -3,6 +3,7 @@
    file's contents, or a list of DOIs: each DOI becomes a source to complete). Nothing here goes online. */
 import { infoDate } from '../core/info-date';
 import { PDFDocument } from 'pdf-lib';
+import { t } from '../i18n/i18n';
 import { readRefs, findDois } from './formats';
 import { guessMeta, type MetaLine } from './meta';
 import { refTag, type Ref } from './ref';
@@ -49,7 +50,7 @@ export async function addPdf(f: { name: string; bytes: Uint8Array; path?: string
   const keys = await keysFor(f.bytes, f.name, pageCount);
   const fid = keys[0];
   const list = await sources(), had = list.find(s => s.fid === fid);
-  if (had) { if (topic && !had.topics.includes(topic)) { had.topics.push(topic); await saveSource(had); } return { source: had, known: true }; }
+  if (had) { if (topic && !had.topics.includes(topic)) { had.topics.push(topic); await keepSource(had); } return { source: had, known: true }; }
   let lines: MetaLine[] = [];
   try { lines = await firstPageLines(f.bytes, fid, pageH); }
   catch { /* no text layer (a scan): the file's properties and the name are all there is */ }
@@ -63,9 +64,21 @@ export async function addPdf(f: { name: string; bytes: Uint8Array; path?: string
   if (g.arxiv && !source.url) source.url = `https://arxiv.org/abs/${g.arxiv}`;
   if (f.path) source.path = f.path;
   if (f.bytes.length > MAX_KEEP) source.notKept = true;
-  await saveSource(source);
-  if (!source.notKept) await keepFile({ fid, name: f.name, bytes: f.bytes });
+  await keepSource(source);
+  /* (no room for the file itself: said as for one too large to keep) */
+  if (!source.notKept && !await keepFile({ fid, name: f.name, bytes: f.bytes })) { source.notKept = true; await keepSource(source); }
   return { source, known: false };
+}
+
+/** Said when something of Research could not be kept. */
+export const notKept = () => t('This could not be kept on this computer. Free some space and try again.');
+async function keepSource(s: Source) { if (!await saveSource(s)) throw new Error(notKept()); }
+/** A source with the details its DOI gives: those it has not, and those only read from the page (`check`). What the person
+ *  or a reference file gave stays. */
+export function fillIn(s: Source, r: Ref): Source {
+  const unsure = new Set(s.check ?? []), next: Source = { ...s };
+  for (const [k, v] of Object.entries(r)) if (v && k !== 'tag' && (!String((s as unknown as Record<string, unknown>)[k] ?? '').trim() || unsure.has(k) || (k === 'title' && /^DOI /.test(s.title)))) (next as unknown as Record<string, unknown>)[k] = v;
+  delete next.check; return next;
 }
 
 /** References from a file's or a paste's text. A paste that is not a reference file but holds DOIs gives one source to
@@ -87,7 +100,7 @@ export async function addText(text: string, topic?: string): Promise<{ added: So
     if (have.has(key(r))) { same++; continue; }
     have.add(key(r));
     const s: Source = { ...r, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(r.title.startsWith('DOI ') ? { check: ['title', 'author', 'year'] } : {}) };
-    await saveSource(s); added.push(s);
+    await keepSource(s); added.push(s);
   }
   const cutSet = new Set(cutTags);
   return { added, same, cut: added.filter(s => cutSet.has(s.tag)).length };

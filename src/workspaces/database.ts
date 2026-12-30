@@ -59,7 +59,7 @@ export async function mountDatabase(el: HTMLElement) {
 
 async function load() {
   const S = await import('../database/store');
-  S.onSaved(id => void savedElsewhere(id));
+  S.onSaved((id, gone) => void (gone ? deletedElsewhere(id) : savedElsewhere(id)));
   await flush();
   const kept = await S.readBases();
   /* (an empty list would look like the databases are gone) */
@@ -134,7 +134,7 @@ async function apart(mine: Base) {
   all = [b, ...all.flatMap(x => (x.id !== mine.id ? [x] : theirs ? [theirs] : []))]; if (theirs) seen.set(theirs.id, theirs.updated);
   if (base?.id === mine.id) { base = b; undo.length = redo.length = 0; try { localStorage.setItem(CUR, b.id); } catch { /* not kept */ } draw(); }
   if (await S.saveBase(b) === 'ok') seen.set(b.id, b.updated); else keep(b);
-  toast(t('{name} was also changed in another window. Both are kept: yours is now {copy}.', { name: mine.name, copy: b.name }), 'bad');
+  toast(theirs ? t('{name} was also changed in another window. Both are kept: yours is now {copy}.', { name: mine.name, copy: b.name }) : t('{name} was deleted in another window. Your changes are kept as {copy}.', { name: mine.name, copy: b.name }), 'bad');
 }
 /** Another window saved a database: with nothing of it waiting here, it is shown as it is now. */
 async function savedElsewhere(id: string) {
@@ -146,6 +146,13 @@ async function savedElsewhere(id: string) {
   if (base?.id === id) { base = b; undo.length = redo.length = 0; tableId = table()!.id; }
   /* (not while a cell is being typed in) */
   if (!(root?.contains(document.activeElement) && (document.activeElement as HTMLElement).matches('td input, td select, form *'))) draw();
+}
+/** Another window deleted a database: it goes here too. One changed here is kept as a database of its own (flush, apart). */
+async function deletedElsewhere(id: string) {
+  await saving;
+  if (waiting.has(id)) { await flush(); return; }
+  seen.delete(id); all = all.filter(x => x.id !== id);
+  if (base?.id === id) { undo.length = redo.length = 0; tableId = viewId = ''; await load(); } else if (root?.isConnected) draw();
 }
 if (typeof addEventListener === 'function') { addEventListener('pagehide', () => void flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); }); }
 unsavedElsewhere.add(() => [...waiting.values()].filter(b => failed.has(b.id)).map(b => b.name));
