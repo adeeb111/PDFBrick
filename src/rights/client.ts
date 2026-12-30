@@ -247,8 +247,9 @@ export async function askAgain(o: Opened, lastYes: number, now = () => Date.now(
     /* (a short break in the network does not close what is being read: two rounds are waited) */
     return now() - lastYes < o.licence.recheck * 2000 + 30_000 ? { then: 'stay', rights: o.rights, yes: false, ...(out ? { signIn: true as const } : {}) } : { then: 'end', why: out ? t('You were signed out, and this document may be read only while you are signed in.') : t('The rights server has not answered for a while, and this document may be read only with it.') };
   };
-  if (!sessions.has(header.server)) {
-    if (o.licence.offlineUntil === null) return late(true);
+  /* (not signed in, or not any more: the server still says from the licence itself whether it counts, so a person whose
+     account was turned off is not left reading for another round) */
+  const signedOut = async (): Promise<Again> => {
     const news = await stillGood(o.signed, header);
     if (news && 'no' in news) { await drop(header, o.licence.name); return { then: 'end', why: words(news.no) }; }
     if (news) {
@@ -258,8 +259,9 @@ export async function askAgain(o: Opened, lastYes: number, now = () => Date.now(
       /* (no longer to be read without the server: signing in is asked for, and the document waits for it a while) */
       if (news.licence.offlineUntil === null) return late(true);
     }
-    return late();
-  }
+    return late(true);
+  };
+  if (!sessions.has(header.server)) return signedOut();
   try {
     const r = await call<Signed>(header.server, 'POST', `docs/${header.doc}/check`, { device: await device() }), l = await checked(r, header);
     /* (someone else signed in here meanwhile: this one stays the first person's) */
@@ -269,7 +271,7 @@ export async function askAgain(o: Opened, lastYes: number, now = () => Date.now(
     return { then: 'stay', rights: o.rights, yes: true };
   } catch (e) {
     if (e instanceof RightsError && ENDS.has(e.code)) { await drop(header, o.licence.name); return { then: 'end', why: e.message }; }
-    return late(e instanceof RightsError && e.code === 'sign-in');
+    return e instanceof RightsError && e.code === 'sign-in' ? signedOut() : late();
   }
 }
 

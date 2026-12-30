@@ -171,6 +171,15 @@ describe('while it is open', () => {
     grant.rights = []; expect(await C.askAgain(o, clock, now)).toMatchObject({ then: 'stay', yes: true, rights: { print: false } });
     io.refuse = 'revoked'; expect(await C.askAgain(o, clock, now)).toMatchObject({ then: 'end', why: 'Access to this document was taken away.' }); expect(io.kept.has(DOC)).toBe(false);
   });
+  it('an account turned off closes it at the first look, with or without time offline', async () => {
+    for (const offline of [24, 0]) {
+      grant.offline = offline; const o = (await C.openSealed(await sealed(), yes, now))!, was = io.answer!;
+      /* what a server answers then: the session is gone, and the licence no longer counts */
+      io.answer = async (p, b) => (p.endsWith('/check') ? { refused: 'sign-in' } : p === 'still' ? { refused: 'account-off' } : was(p, b));
+      const r = await C.askAgain(o, clock, now); io.answer = was;
+      expect(r).toMatchObject({ then: 'end' }); expect(io.kept.has(DOC)).toBe(false);
+    }
+  });
   it('a short break in the network is waited out, a long one closes it; an offline licence goes on to its end', async () => {
     const o = (await C.openSealed(await sealed(), yes, now))!, last = clock; io.up = false;
     clock += 5 * 60_000; expect((await C.askAgain(o, last, now)).then).toBe('stay'); clock += 10 * 60_000; expect((await C.askAgain(o, last, now)).then).toBe('end');
