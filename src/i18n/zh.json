@@ -4071,6 +4071,7 @@
   "row {n} ({cols})": "第 {n} 行（{cols}）",
   "row {n} ({field}: {why})": "第 {n} 行（{field}：{why}）",
   "running… Ctrl+C stops it": "正在运行… 按 Ctrl+C 停止",
+  "type the password yourself: {flags}": "请自行输入密码：{flags}",
   "same as: {command}": "等同于：{command}",
   "save": "保存",
   "saved": "已保存",

@@ -208,3 +208,17 @@ describe('PDFBrick\'s own tools by name', () => {
   it.each([['how do I redact something?', 'redact'], ['how can i black out a name', 'redact'], ['redact the names', 'redact'], ['how do i protect a pdf?', 'protect'], ['how do I add a password?', 'protect'], ['how do i sign this?', 'sign'], ['how do I remove hidden data?', 'secure-export'], ['how do i remove the password', 'unlock']])('%s', (q, id) => expect(ownTools(q).map(x => x[0])).toEqual(id === 'sign' ? ['sign', 'sign-cert'] : [id]));
   it('and nothing else', () => { for (const q of ['what is the wifi password?', 'who signed the lease?', 'protect it with a password', 'can you lock it?', 'I want to protect this file', 'how much is the rent?', 'how do i crop a page?', 'when was it signed?', 'is there hidden text in this file?']) expect(ownTools(q), q).toEqual([]); });
 });
+
+describe('a password of several words, or said before the word for it', () => {
+  it('is covered whole, and the rest of the request is still read', async () => {
+    for (const q of ['protect this, use hunter2 as the password', 'protect it with password my secret phrase', 'lock it. password is my secret phrase', 'use my secret phrase as the password and protect it', 'protect it, the password: my secret phrase, then compress it', 'protect it and set the password to my secret phrase', 'protect it with password hunter2 secret for the file']) {
+      const c = coverSecret(q);
+      expect(c, q).not.toMatch(/hunter2|secret|phrase/); expect(c, q).toContain('\u2022'); expect(coverSecret(c), q).toBe(c);
+      for (const x of [q, c]) { const u = await understand(x); expect(u.steps.some(s => s.step === 'protect'), x).toBe(true); expect(JSON.stringify(u), x).not.toMatch(/hunter2|secret|phrase/); }
+    }
+    expect(coverSecret('protect it, password is my secret phrase and compress it')).toMatch(/ and compress it$/);
+  });
+  it('nothing else is covered', () => {
+    for (const q of ['the password is needed to open it, add one', 'add a password to the file', 'set a password on all the files and merge them', 'protect it with a password so nobody can print it', 'add a password to my report.pdf', 'lock these files with a password, then compress them', 'use it as the password']) expect(coverSecret(q), q).toBe(q);
+  });
+});

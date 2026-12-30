@@ -65,21 +65,31 @@ export const notRead = (u: Unread): string => `${NOT_READ}${u.words.slice(0, 12)
 
 /* a password said after the word for it; words of the sentence are not one ("a password and compress it") */
 const NOT_SECRET = /^(?:and|or|to|so|for|on|onto|in|it|its|them|this|that|these|those|the|a|an|please|pls|then|also|too|as|of|is|are|with|without|which|when|before|after|but|protect\w*|protection|if|from|by|at|again|now|all|each|every|everything|only|just|instead|needed|required|not|no|off|me|my|i|we|you|nobody|someone|people|please|compress\w*|merge|watermark|stamp|number|rotate|page|pages|file|files|pdf|pdfs|document|documents|lock\w*|field|fields)$/i;
+/* what begins no password: "the password is needed", "add password on it" */
+const NO_PHRASE = '(?:needed|required|missing|wrong|optional|not|for|on|onto|in|with|without|and|or|so|too|also|well|soon|before|after|when|if|please|protect\\w*)\\b';
+/* where a password of several words ends: the next thing asked, the file it is for, or the end of the sentence */
+const GOES_ON = '(?=\\s+(?:(?:and|then|so|but|before|after|that)\\s+(?:then\\s+|also\\s+|please\\s+)?)?(?:compress|merge|combine|split|rotate|make|save|send|export|convert|watermark|stamp|number|sign|clean|remove|delete|add|redact|encrypt|lock|protect|flatten|ocr|extract|allow|let|email|share|print|rename|reduce|shrink|crop|block|nobody|no\\s+one|only|don[\u2019\']?t|do\\s+not)\\b|\\s+(?:on|to|for|in|onto|with)\\s+(?:(?:the|this|that|these|those|all|every|each|my|both|of)\\s+)*(?:\\w+\\s+)?(?:it|them|files?|pdfs?|documents?|copy|copies|results?|reports?)\\b|\\s+(?:please|thanks?|thank\\s+you)\\b|\\s*[,;](?:\\s|$)|\\s*[.!?]+(?:\\s|$)|\\s*[|"\u201c\u201d]|\\s*$)';
 const SECRET = [
   /\bpass(?:word|code|phrase)\s*(?:(?:is|as|to|be|should be|will be|of|called|=|:)\s+|[:=]\s*)["“']([^"”']{1,80})["”']/i,
   /\bpass(?:word|code|phrase)\s+["“']([^"”']{1,80})["”']/i,
+  /* "use hunter2 as the password" */
+  /\b(?:use|with|using|set|put|take|make|enter|type)\s+["“'‘]?((?:(?!\b(?:use|using|with|set|put|take|make|enter|type|password|passcode|passphrase)\b)[^,;"“”|])+?)["”'’]?\s+(?:as|for|to\s+be)\s+(?:(?:the|a|its|my|our|their|your)\s+)?(?:new\s+)?pass(?:word|code|phrase)(?=\s*(?:$|[,;.!?]|\b(?:and|then|so|on|to|for|of|please)\b))/i,
+  /* "password is my secret phrase", "with password my secret phrase": all of it, to where the request goes on */
+  new RegExp(`\\bpass(?:word|code|phrase)\\s*(?:(?:is|as|be|should be|will be|=|:)\\s+|[:=]\\s*)(?!${NO_PHRASE})(\\S.*?)${GOES_ON}`, 'i'),
+  new RegExp(`\\b(?:set|change|make)\\s+(?:(?:the|its|a|my)\\s+)?pass(?:word|code|phrase)\\s+to\\s+(?!${NO_PHRASE})(\\S.*?)${GOES_ON}`, 'i'),
+  new RegExp(`\\b(?:with|using|use|set|add|put)\\s+(?:the\\s+)?pass(?:word|code|phrase)\\s+(?!${NO_PHRASE}|(?:to|as|is|of)\\b)(\\S.*?)${GOES_ON}`, 'i'),
   /\bpass(?:word|code|phrase)\s*(?:(?:is|as|to|be|should be|will be|of|=|:)\s+|[:=]\s*)?([^\s,;"“”|]+)/i,
   /\b(?:password[\s-]+protect|protect|lock|encrypt)\s+(?:(?:it|them|this|these|all|everything|the\s+\w+|this\s+\w+)\s+)?(?:with|using)\s+(?!(?:a|an|the|my|our|some|one)\s)(?!pass(?:word|code|phrase)\b)["“']?([^",;“”|]+?)["”']?(?=\s+(?:and|then|so|but|before|after)\b|[,;]|\s*$)/i,
 ];
 /** A password typed in a request to protect a file, and where it stands; null when none is. A question about one
  *  ("what is the wifi password") has none. */
 export function secretSaid(text: string): { at: number; len: number } | null {
-  if (/^\W*(?:what|which|where|who|when|how|why|find|show|is|are|does|do)\b/i.test(text) || !/\b(?:protect|lock|encrypt|add|set|put|use|with|give|password[\s-]+(?:is|protect))\b|^\W*pass/i.test(text)) return null;
+  if (/^\W*(?:what|which|where|who|when|how|why|find|show|is|are|does|do)\b/i.test(text) || !/\b(?:protect|lock|encrypt|add|set|put|use|with|give|password[\s-]+(?:is|protect))\b|\bpass(?:word|code|phrase)\s*[:=]|^\W*pass/i.test(text)) return null;
   for (const r of SECRET) {
     const m = r.exec(text);
     if (!m) continue;
     const word = m[1].replace(/[.!?]+$/, '');
-    if (!word || NOT_SECRET.test(word) || /^[•*]+$/.test(word)) continue;
+    if (!word || word.split(/\s+/).every(w => NOT_SECRET.test(w)) || /^[•*]+$/.test(word)) continue;
     const at = m.index + m[0].lastIndexOf(m[1]);
     return { at, len: m[1].length };
   }

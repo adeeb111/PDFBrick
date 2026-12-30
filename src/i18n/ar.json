@@ -4641,6 +4641,7 @@
   "row {n} ({cols})": "الصف {n} ({cols})",
   "row {n} ({field}: {why})": "الصف {n} ({field}: {why})",
   "running… Ctrl+C stops it": "قيد التشغيل… يوقفه Ctrl+C",
+  "type the password yourself: {flags}": "اكتب كلمة المرور بنفسك: {flags}",
   "same as: {command}": "مماثل لـ: {command}",
   "save": "حفظ",
   "saved": "محفوظ",

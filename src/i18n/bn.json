@@ -4185,6 +4185,7 @@
   "row {n} ({cols})": "সারি {n} ({cols})",
   "row {n} ({field}: {why})": "সারি {n} ({field}: {why})",
   "running… Ctrl+C stops it": "চলছে… Ctrl+C দিলে থামে",
+  "type the password yourself: {flags}": "পাসওয়ার্ডটি নিজে লিখুন: {flags}",
   "same as: {command}": "এর সমান: {command}",
   "save": "সংরক্ষণ করুন",
   "saved": "সংরক্ষিত",

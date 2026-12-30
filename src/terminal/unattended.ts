@@ -7,6 +7,7 @@ import type { Field, FormValues } from '../app/form';
 import type { ToolContext } from '../tools/types';
 import { controller, renderer } from '../app/state';
 import { toolById } from '../tools/registry';
+import { t } from '../i18n/i18n';
 import { insistTool } from '../tools/allowed';
 import { insist } from '../core/controller';
 import { forgetRights, rightsOf, setRights } from '../core/rights';
@@ -149,17 +150,19 @@ export function describe(fields: Field[]): string[] {
   return out;
 }
 
-/** The command that does what a window just did: the tool's name and the settings that differ from the defaults. */
+/** The command that does what a window just did: the tool's name and the settings that differ from the defaults. A
+ *  password is never in it (it would stay on the screen, and in a recorded script): its flag is named after a #. */
 export function commandFor(toolId: string, fields: Field[], v: FormValues): string {
   const q = (s: string) => (/^[\w.,:@%+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-  const parts = [toolId];
+  const parts = [toolId], typed: string[] = [];
   for (const f of fields) {
     if (f.k === 'note' || !(f.id in v)) continue;
     const now = v[f.id], was = 'value' in f ? f.value ?? '' : '';
     if (String(now) === String(was) || (f.k === 'pages' && !String(now).trim())) continue;
+    if (f.k === 'text' && f.password) { typed.push(`--${f.id}`); continue; }
     parts.push(f.k === 'check' ? (now ? `--${f.id}` : `--no-${f.id}`) : `--${f.id} ${q(String(now))}`);
   }
-  return parts.join(' ');
+  return parts.join(' ') + (typed.length ? ` # ${t('type the password yourself: {flags}', { flags: typed.join(' ') })}` : '');
 }
 
 /** Flags the runner reads itself, never a tool's setting. */

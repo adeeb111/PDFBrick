@@ -40,3 +40,11 @@ describe('the command a window did', () => {
     expect(lines).not.toContain('A note.');
   });
 });
+
+it('a password typed in a window is in no command: not on the screen, not in a recorded script', () => {
+  const lock = [{ k: 'text', id: 'user', label: 'Password', value: '', password: true }, { k: 'text', id: 'owner', label: 'Other', value: '', password: true }, { k: 'check', id: 'print', label: 'Print', value: true }] as never;
+  const said = commandFor('protect', lock, { user: 'hunter2', owner: '', print: false });
+  expect(said).not.toContain('hunter2');
+  expect(said).toBe('protect --no-print # type the password yourself: --user');
+  expect(commandFor('protect', lock, { user: '', owner: '', print: true })).toBe('protect');
+});

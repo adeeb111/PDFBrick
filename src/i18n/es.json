@@ -4299,6 +4299,7 @@
   "row {n} ({cols})": "fila {n} ({cols})",
   "row {n} ({field}: {why})": "fila {n} ({field}: {why})",
   "running… Ctrl+C stops it": "ejecutando… Ctrl+C lo detiene",
+  "type the password yourself: {flags}": "escribe tú la contraseña: {flags}",
   "same as: {command}": "igual que: {command}",
   "save": "guardar",
   "saved": "guardado",

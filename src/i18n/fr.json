@@ -4299,6 +4299,7 @@
   "row {n} ({cols})": "ligne {n} ({cols})",
   "row {n} ({field}: {why})": "ligne {n} ({field} : {why})",
   "running… Ctrl+C stops it": "en cours… Ctrl+C l'arrête",
+  "type the password yourself: {flags}": "saisissez vous-même le mot de passe : {flags}",
   "same as: {command}": "identique à : {command}",
   "save": "enregistrer",
   "saved": "enregistré",
