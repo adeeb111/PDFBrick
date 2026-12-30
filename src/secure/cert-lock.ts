@@ -25,8 +25,15 @@ function certsIn(file: Uint8Array): Cert[] {
     return kids(kids(kids(top[1])[0]).find(x => x.tagClass === asn1.Class.CONTEXT_SPECIFIC && (x.type as number) === 0)).map(c => readCert(fromBin(asn1.toDer(c).getBytes())));
   });
 }
-/** The person's own among them: the one that issued none of the others, whatever their order. */
-const personIn = (all: Cert[]): Cert => { const own = all.find(c => !all.some(o => o !== c && o.issuerDer === c.subjectDer)) ?? all[0]; if (!own) throw new Error('none'); return own; };
+/** The person's own among them: the one that issued none of the others, whatever their order. When the person has one for
+ *  signing and one for locking, the one for locking. */
+const personIn = (all: Cert[]): Cert => {
+  const ends = all.filter(c => !all.some(o => o !== c && o.issuerDer === c.subjectDer)), own = ends[0] ?? all[0]; if (!own) throw new Error('none');
+  return signsOnly(own) ? ends.find(c => c.subjectDer === own.subjectDer && c.keyAlg === OID.rsa && !signsOnly(c)) ?? own : own;
+};
+/** RSA keys shorter than this have been broken with ordinary computers: a lock for one keeps nobody out. */
+const LEAST_BITS = 1024;
+const bitsOf = (c: Cert) => (forge.pki.publicKeyFromAsn1(asn1.fromDer(bin(c.spki))) as forge.pki.rsa.PublicKey).n.bitLength();
 
 /** A person's certificate, from a .cer, .crt, .pem or .p7b file, when a document can
  *  be locked for it today. Throws, in plain words, when not. */
@@ -35,6 +42,7 @@ export function recipientOf(file: Uint8Array, today = new Date()): Cert {
   try { cert = personIn(certsIn(file)); } catch { throw new Error(t('This is not a certificate file PDFBrick can read. Choose the person’s certificate (.cer, .crt, .pem or .p7b)')); }
   const who = cert.subject, day = (d: Date) => d.toISOString().slice(0, 10);
   if (cert.keyAlg !== OID.rsa) throw new Error(t('The certificate of {who} does not have an RSA key. PDFBrick can lock documents for RSA certificates only, for now', { who }));
+  if (bitsOf(cert) < LEAST_BITS) throw new Error(t('The key of {who} is too short to be safe: anyone could work it out and open the document. Ask them for a new certificate', { who }));
   if (cert.notAfter < today) throw new Error(t('The certificate of {who} expired on {date}. Ask them for their new one', { who, date: day(cert.notAfter) }));
   if (cert.notBefore > today) throw new Error(t('The certificate of {who} is not valid until {date}', { who, date: day(cert.notBefore) }));
   return cert;

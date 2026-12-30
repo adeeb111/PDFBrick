@@ -9,7 +9,7 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { formFields, fillForm } = await import('../../core/pages-tools');
-  const { flattenForms } = await import('../../core/pages-more'), { carryAlong } = await import('../../core/carry'), { dropPageScripts } = await import('../../core/page-scripts');
+  const { flattenForms } = await import('../../core/pages-more'), { carryAlong, markLayers } = await import('../../core/carry'), { collectGarbage } = await import('../../core/gc'), { dropPageScripts } = await import('../../core/page-scripts');
   const M = await import('../../forms/model'), E = await import('../../forms/expr');
   const base = ctx.controller.current(id).bytes;
   const fields = await formFields(base);
@@ -50,7 +50,19 @@ export async function run(ctx: ToolContext) {
   const files: { name: string; bytes: Uint8Array }[] = [], used = new Map<string, number>(), nameAt = v.name ? head.indexOf(String(v.name)) : -1;
   ctx.toast(t('Filling {n} forms…', { n: use.length - skip.size }));
   /* files whose answers could not be locked (they stay fillable), and fields an answer did not fit */
-  let unlocked = 0, notFilled = 0;
+  let unlocked = 0, notFilled = 0, count = 0;
+  /* one PDF with them all: each row joins it as soon as it is filled, so the rows are not all held at once */
+  const doc = v.out === 'one' ? await PDFDocument.create() : null;
+  // each row's form, links and labels come along (fields of the same name in two rows are told apart), as when merging
+  const join = async (to: PDFDocument, bytes: Uint8Array) => {
+    const src = await PDFDocument.load(bytes), idx = src.getPageIndices(), at = to.getPageCount();
+    markLayers(src);
+    const copied = await to.copyPages(src, idx);
+    dropPageScripts(copied);
+    copied.forEach(pg => to.addPage(pg));
+    /* (what nothing uses is cleared out once, at the end) */
+    carryAlong(src, to, idx, copied, at, false, false);
+  };
   for (const [i, p] of prepared.entries()) {
     if (skip.has(i)) continue;
     const filled = await fillForm(base, p.v, Object.keys(formulas));
@@ -58,27 +70,21 @@ export async function run(ctx: ToolContext) {
     notFilled += filled.skipped.length;
     /* (flattened as Flatten forms does: no page left listing a field that is gone, no empty form, no unused looks) */
     if (v.lock) { try { out = (await flattenForms(out)).bytes; } catch { unlocked++; } }
+    count++;
+    if (doc) await join(doc, out);
     let name = (nameAt >= 0 ? use[i][nameAt] : '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 100) || t('Row {n}', { n: i + 1 });
     const n = (used.get(name) ?? 0) + 1; used.set(name, n); if (n > 1) name = `${name} (${n})`;
-    files.push({ name: `${name}.pdf`, bytes: out });
+    if (!doc) files.push({ name: `${name}.pdf`, bytes: out });
     if (i % 10 === 9) await new Promise(r => setTimeout(r, 0));
   }
   const stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');
-  if (v.out === 'one') {
-    const doc = await PDFDocument.create();
-    // each row's form, links and labels come along (fields of the same name in two rows are told apart), as when merging
-    for (const f of files) {
-      const src = await PDFDocument.load(f.bytes), idx = src.getPageIndices(), at = doc.getPageCount();
-      const copied = await doc.copyPages(src, idx);
-      dropPageScripts(copied);
-      copied.forEach(pg => doc.addPage(pg));
-      carryAlong(src, doc, idx, copied, at);
-    }
-    await ctx.openAsNew(`${stem} (${files.length} filled).pdf`, await doc.save());
+  if (doc) {
+    collectGarbage(doc);
+    await ctx.openAsNew(`${stem} (${count} filled).pdf`, await doc.save());
   } else await ctx.saveFiles(files, `${stem} (filled).zip`);
   const notes = [
     unlocked ? t('{n} could not be locked and can still be changed.', { n: unlocked }) : '',
     notFilled ? tn(notFilled, '{n} answer did not fit its field and was left out.', '{n} answers did not fit their fields and were left out.') : '',
   ].filter(Boolean).join(' ');
-  ctx.toast(`${tn(files.length, 'Filled {n} form.', 'Filled {n} forms.')}${notes ? ` ${notes}` : ''}`, notes ? 'bad' : undefined);
+  ctx.toast(`${tn(count, 'Filled {n} form.', 'Filled {n} forms.')}${notes ? ` ${notes}` : ''}`, notes ? 'bad' : undefined);
 }

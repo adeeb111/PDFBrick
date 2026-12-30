@@ -71,6 +71,8 @@ export function makeKit(setup: KitSetup = {}) {
     const { signal, timeoutMs, maxBytes } = o ?? {}, a = args as { bytes?: unknown; name?: unknown; input?: unknown; quick?: boolean }, quick = !!a.quick;
     if (signal !== undefined && signal !== null && !isSignal(signal)) return no('bad-input', 'signal must be an AbortSignal.');
     const pages = (args as { maxPages?: unknown }).maxPages; if (pages !== undefined && pages !== null && !(typeof pages === 'number' && pages >= 0)) return no('bad-input', 'maxPages must be a number, 0 or more.');
+    const { from, ms } = args as { from?: unknown; ms?: unknown }; if (from !== undefined && from !== null && !(typeof from === 'number' && from >= 1)) return no('bad-input', 'from must be a page number, 1 or more.');
+    if (ms !== undefined && ms !== null && !(typeof ms === 'number' && ms >= 0)) return no('bad-input', 'ms must be a number, 0 or more.');
     for (const [k, v] of Object.entries({ timeoutMs, maxBytes })) if (v !== undefined && v !== null && !(typeof v === 'number' && v > 0)) return no('bad-input', `${k} must be a number above 0.`);
     if ('name' in a && typeof a.name !== 'string') return no('bad-input', 'The name must be a text.');
     const limit = Math.min(maxBytes ?? LIMITS.maxBytes, LIMITS.maxBytes), size = 'bytes' in a ? (a.bytes as Uint8Array | undefined)?.length : typeof a.input === 'string' ? a.input.length : a.input && typeof a.input === 'object' ? lettersOf(a.input as DrawInput, limit) : 0;

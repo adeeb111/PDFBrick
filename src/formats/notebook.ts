@@ -67,11 +67,14 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
       let md = src;
       for (const [file, by] of Object.entries(c.attachments ?? {})) { const mime = Object.keys(by).find(m => /^image\/(png|jpeg)$/.test(m)); if (mime) md = md.split(`attachment:${file}`).join(`data:${mime};base64,${join(by[mime]).replace(/\s+/g, '')}`); }
       const imgs: string[] = [];
+      /* (where a picture was: a word the cell does not have itself) */
+      let mark = 'PDFBRICKIMG'; while (md.includes(mark)) mark += 'X';
+      const marked = new RegExp(`${mark}(\\d+)`, 'g'), alone = new RegExp(`<p[^>]*>${mark}(\\d+)</p>`, 'g');
       /* a picture in a table row stays in its cell: no paragraph break there, or the row would be cut in two */
-      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})\)/g, (_, u: string, _m: string, at: number, all: string) => { imgs.push(u); const row = all.slice(all.lastIndexOf('\n', at) + 1).trimStart().startsWith('|'); return row ? `PDFBRICKIMG${imgs.length - 1}` : `\n\nPDFBRICKIMG${imgs.length - 1}\n\n`; });
+      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})\)/g, (_, u: string, _m: string, at: number, all: string) => { imgs.push(u); const row = all.slice(all.lastIndexOf('\n', at) + 1).trimStart().startsWith('|'); return row ? `${mark}${imgs.length - 1}` : `\n\n${mark}${imgs.length - 1}\n\n`; });
       let html = await markdownToHtml(md);
-      html = html.replace(/<p[^>]*>PDFBRICKIMG(\d+)<\/p>/g, (_, i: string) => { pictures++; return `<p><img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%"></p>`; });
-      html = html.replace(/PDFBRICKIMG(\d+)/g, (_, i: string) => { pictures++; return `<img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%">`; });
+      html = html.replace(alone, (_, i: string) => { pictures++; return `<p><img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%"></p>`; });
+      html = html.replace(marked, (_, i: string) => { pictures++; return `<img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%">`; });
       parts.push(html);
     } else if (c.cell_type === 'code') {
       code++;

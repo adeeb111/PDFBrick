@@ -72,6 +72,8 @@ function entity(all: string, name: string): string {
 export const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/\\(["\\])/g, '$1')
   .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]{1,31});/gi, entity).replace(/#(\d+|[a-z][a-z0-9]{1,31});/gi, entity);
 
+/** The most links that & may make (A & B --> C & D joins each to each): a few lines of it could come to millions. */
+const MOST_JOINED = 20_000;
 /** Reads a Mermaid flowchart. Throws a plain message for anything it does not understand. */
 export function parseMermaid(src: string): MGraph {
   // statements end at a line break, or a ; outside quotes and brackets ("A; B" in a label stays one label)
@@ -147,6 +149,7 @@ export function parseMermaid(src: string): MGraph {
     if (more) g.left.add('lines');
     return look;
   };
+  let joined = 0;
   for (const raw of lines.slice(1)) {
     /* (what a named link looks like: e1@{ animate: true }) */
     if (names.has(/^([\p{L}\p{N}_-]+)@\{/u.exec(raw)?.[1] ?? '')) continue;
@@ -192,6 +195,7 @@ export function parseMermaid(src: string): MGraph {
       const right = group();
       if (!right) throw new Error(t('A link has nothing at its end: {line}', { line: raw }));
       const both = !!from || /^[xo]/.test(op);
+      if (left.length * right.length > 1 && (joined += left.length * right.length) > MOST_JOINED) throw new Error(t('The & signs in this flowchart make more than {n} links: too many to draw.', { n: MOST_JOINED }));
       for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: words ? unquote(back(words)) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
       left = right;
     }

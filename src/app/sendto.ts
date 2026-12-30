@@ -4,6 +4,7 @@
 import { esc, toast } from './dom';
 import { state, controller, decks as DECKS } from './state';
 import * as DRAW from '../draw/store';
+import { may } from '../core/rights';
 import { t, tn } from '../i18n/i18n';
 
 export type Thing =
@@ -85,8 +86,9 @@ export function destinations(x: Thing): Dest[] {
   const go = async (tab: string) => { if (state.activeDoc !== x.docId) (await import('./actions')).switchDoc(x.docId); await inspect(tab); };
     const { drawings } = DRAW;
   const pages = [...drawings.allPages(x.docId).values()];
-  const flow = pages[0]?.frames.find(f => f.flow);
-  const deck = DECKS.has(x.docId);
+  /* (its words in a new document are a copy) */
+  const copy = may(x.docId, 'copy'), flow = copy ? pages[0]?.frames.find(f => f.flow) : undefined;
+  const deck = copy && DECKS.has(x.docId);
   const name = controller.list().find(d => d.id === x.docId)?.name.replace(/\.[^.]+$/, '') ?? t('Document');
   return [
     ...(flow ? [{ id: 'slides', label: t('Slides from its headings'), hint: t('A slide a heading, its lines as points'), icon: I.slides, run: () => slides(flow.html, name) }] : []),

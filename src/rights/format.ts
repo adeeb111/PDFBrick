@@ -2,7 +2,7 @@
 // shows something sensible; inside, as an attachment, is the real document, encrypted on this computer with AES-256-GCM
 // under a key of its own. The key is never in the file: only the server has it. What stands readable beside it (the
 // server, the document's number there, the key that checks licences) is bound to it, so changing any of it is found out.
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, rgb } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFRawStream, PDFString, StandardFonts, rgb } from 'pdf-lib';
 import { readingOf } from '../core/reading';
 
 export interface Header { v: 1; server: string; doc: string; /** the server's licence key (SPKI, base64) */ signKey: string }
@@ -51,9 +51,11 @@ function parse(all: Uint8Array): Sealed | null {
 
 /** Unpacked, when another program packed it as it saved the file. Encrypted bytes hardly get smaller, so one that grows is no rights file. */
 async function unpacked(s: PDFRawStream): Promise<Uint8Array | null> {
-  const f = s.dict.lookup(PDFName.of('Filter')); if (!f) return s.contents;
+  /* (one filter may be written alone or as a list of one) */
+  const alone = (k: string) => { const v = s.dict.lookup(PDFName.of(k)); return v instanceof PDFArray && v.size() < 2 ? (v.size() ? v.lookup(0) : undefined) : v; };
+  const f = alone('Filter'), parms = alone('DecodeParms'); if (!f) return s.contents;
   const most = s.contents.length * 2 + 65_536, parts: Uint8Array[] = []; let n = 0;
-  if (String(f) !== '/FlateDecode' || s.dict.has(PDFName.of('DecodeParms'))) return null;
+  if (String(f) !== '/FlateDecode' || (parms && parms !== PDFNull)) return null;
   const r = new Blob([s.contents as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { void r.cancel(); return null; } parts.push(value); }
   const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
@@ -64,7 +66,7 @@ async function unpacked(s: PDFRawStream): Promise<Uint8Array | null> {
 export async function sealedIn(bytes: Uint8Array): Promise<Sealed | null> {
   try {
     const d = await readingOf(bytes), spec = d.catalog.lookup(ENTRY); if (!(spec instanceof PDFDict)) return null;
-    const s = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));
+    const ef = spec.lookupMaybe(PDFName.of('EF'), PDFDict), s = ef?.lookup(PDFName.of('F')) ?? ef?.lookup(PDFName.of('UF'));
     const all = s instanceof PDFRawStream ? await unpacked(s) : null;
     return all && parse(all);
   } catch { return null; }

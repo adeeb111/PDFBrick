@@ -6,7 +6,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PD
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { notCarried } from './carry-left';
-import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, markLayers, named, destPage } from './carry';
 import { collectGarbage } from './gc';
 import { named as xmpName, prefixes } from './xmp-names';
 import { dropPageScripts } from './page-scripts';
@@ -328,6 +328,7 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
         const src = await readToMerge(o);
         left.push(...notCarried(src, o.name));
         stopIfAborted(signal);
+        markLayers(src);
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         dropPageScripts(copied);
         copied.forEach(p => out.addPage(p));
@@ -403,6 +404,7 @@ export function copyOpening(src: PDFDocument, out: PDFDocument, to: (srcIndex: n
  *  in it, as whoever gets a part was not meant to get them (those attached by a comment on these pages are). */
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
+  markLayers(src);
   const copied = await out.copyPages(src, indexes);
   dropPageScripts(copied);
   copied.forEach(p => out.addPage(p));

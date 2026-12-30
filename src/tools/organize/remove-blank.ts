@@ -5,18 +5,24 @@ import { requireDoc } from './_shared';
 import { t, tn } from '../../i18n/i18n';
 
 /** Whether a page that is nearly all paper has something drawn on it: a line or a mark of some length that is not at
- *  the paper's edge (a scanner's shadow) nor a speck (dust). */
+ *  the paper's edge (a scanner's shadow) nor a speck (dust). A mark that runs off one edge counts when it is made of
+ *  strokes and reaches well into the page (a signature at the foot of it): a shadow is filled, or lies along the edge. */
 export function hasMark(px: { width: number; height: number; data: Uint8ClampedArray | Uint8Array }, dark: (o: number) => boolean, long = 8): boolean {
   const { width: W, height: H } = px, seen = new Uint8Array(W * H), edge = 3;
   for (let s = 0; s < W * H; s++) {
     if (seen[s] || !dark(s * 4)) continue;
-    let x0 = W, x1 = 0, y0 = H, y1 = 0; const todo = [s]; seen[s] = 1;
+    let x0 = W, x1 = 0, y0 = H, y1 = 0, ink = 0; const todo = [s]; seen[s] = 1;
     while (todo.length) {
       const k = todo.pop()!, x = k % W, y = (k - x) / W;
+      ink++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) { const q = v * W + u; if (!seen[q] && dark(q * 4)) { seen[q] = 1; todo.push(q); } }
     }
-    if (Math.max(x1 - x0, y1 - y0) + 1 >= long && x0 >= edge && y0 >= edge && x1 < W - edge && y1 < H - edge) return true;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, side = x0 < edge || x1 >= W - edge, foot = y0 < edge || y1 >= H - edge;
+    if (Math.max(w, h) < long) continue;
+    if (!side && !foot) return true;
+    const edges = [x0 < edge, x1 >= W - edge, y0 < edge, y1 >= H - edge].filter(Boolean).length;
+    if (edges === 1 && (side ? w : h) >= long + edge && ink < w * h * 0.4) return true;
   }
   return false;
 }

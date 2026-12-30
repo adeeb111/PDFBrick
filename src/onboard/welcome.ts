@@ -14,7 +14,7 @@ export function welcomeHtml(): string {
   if (welcomed()) return '';
   return `<section class="welcome" aria-labelledby="wl-h">
     <h1 id="wl-h">${esc(t('Welcome. What do you mostly do?'))}</h1>
-    <p class="hint">${esc(t('PDFBrick puts that first. Everything else stays one click away, and you can change this in Settings.'))}</p>
+    <p class="hint">${esc(t('PDFBrick puts that first. More tools can be turned on in Settings, under View and packs, and you can change this there.'))}</p>
     <div class="welcome-views" role="group" aria-label="${esc(t('Views'))}">${VIEWS.filter(v => v.id !== 'everything').map(v => `<button class="viewcard press" data-welcome="${v.id}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')}</div>
     <div class="welcome-foot"><button class="lnk" data-welcome-learn>${esc(t('Show me around first'))}</button><button class="lnk" data-welcome-skip>${esc(t('Skip'))}</button></div>
   </section>`;

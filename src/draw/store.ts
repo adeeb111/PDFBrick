@@ -143,7 +143,8 @@ export class DrawStore {
     this.emit();
   }
 
-  /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps). */
+  /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps); the last five
+   *  are kept whatever their size, so a drawing with large pictures can still be undone. */
   private trimUndo(d: DocDrawings) {
     let size = d.undo.reduce((n, u) => n + u.length, 0);
     while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) { size -= d.undo.shift()!.length; d.saved = d.saved > 0 ? d.saved - 1 : -1; if (d.floor) d.floor--; }

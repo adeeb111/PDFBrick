@@ -78,6 +78,7 @@ export function elbowRoute(A: DBox, B: DBox, link: Pick<DLink, 'em' | 'ja' | 'jb
     }
     return n;
   };
+  const crossed = (pts: Pt[], o: BB) => pts.some((q, i) => { if (!i) return false; const p = pts[i - 1]; return Math.max(p.x, q.x) > o.left + 2 && Math.min(p.x, q.x) < o.right - 2 && Math.max(p.y, q.y) > o.top + 2 && Math.min(p.y, q.y) < o.bottom - 2; });
   const len = (pts: Pt[]) => pts.reduce((s, p, i) => (i ? s + Math.abs(p.x - pts[i - 1].x) + Math.abs(p.y - pts[i - 1].y) : 0), 0);
   const span = (lo: number, hi: number, ax: 'x' | 'y') =>
     obstacles.concat([a, b]).filter(o => (ax === 'x' ? o.right > lo - g && o.left < hi + g : o.bottom > lo - g && o.top < hi + g));
@@ -106,8 +107,15 @@ export function elbowRoute(A: DBox, B: DBox, link: Pick<DLink, 'em' | 'ja' | 'jb
       const Y = span(Math.min(s.y, e.y), Math.max(s.y, e.y), 'y');
       for (const x of [Math.min(...Y.map(o => o.left)) - g, Math.max(...Y.map(o => o.right)) + g])
         take([s, { x: s.x, y: s.y + s.d[1] * g }, { x, y: s.y + s.d[1] * g }, { x, y: e.y + e.d[1] * g }, { x: e.x, y: e.y + e.d[1] * g }, e], null, s, e);
-    } else if (sH) take([s, { x: e.x, y: s.y }, e], null, s, e);
-    else take([s, { x: s.x, y: e.y }, e], null, s, e);
+    } else {
+      const bend = [s, sH ? { x: e.x, y: s.y } : { x: s.x, y: e.y }, e]; take(bend, null, s, e);
+      /* both ends pinned, and the one bend crosses something: round each thing it crosses, on either side of it */
+      if (link.ja && link.jb) for (const o of obstacles.filter(q => crossed(bend, q))) {
+        const out = { x: s.x + s.d[0] * g, y: s.y + s.d[1] * g }, into = { x: e.x + e.d[0] * g, y: e.y + e.d[1] * g };
+        for (const y of [o.top - g, o.bottom + g]) take(sH ? [s, out, { x: out.x, y }, { x: e.x, y }, e] : [s, { x: s.x, y }, { x: into.x, y }, into, e], null, s, e);
+        for (const x of [o.left - g, o.right + g]) take(sH ? [s, { x, y: s.y }, { x, y: into.y }, into, e] : [s, out, { x, y: out.y }, { x, y: e.y }, e], null, s, e);
+      }
+    }
   }
   const chosen = best as unknown as { pts: Pt[]; axis: 'x' | 'y' | null };
   const P = chosen.pts.map(p => ({ x: p.x, y: p.y })).filter((p, i, L) => i === 0 || Math.abs(p.x - L[i - 1].x) + Math.abs(p.y - L[i - 1].y) > 0.5);

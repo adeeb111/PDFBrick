@@ -5,7 +5,7 @@
 import { PDFDocument, PDFName, StandardFonts, BlendMode, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import type { PrintOpts, Sheet, Cell, Paint } from '../app/print-layout';
 import { flattenForPrint } from './annots';
-import { carryLayers } from '../core/carry';
+import { carryLayers, markLayers } from '../core/carry';
 import { refreshFields } from '../core/form-flatten';
 import { markColour } from '../ui/marks';
 
@@ -71,6 +71,7 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   /* (a sheet laid out before a page was taken out leaves that place empty) */
   const srcPages = src.getPages(), used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))].filter(i => srcPages[i]);
   const boxes = used.map(i => shownBox(srcPages[i]));
+  markLayers(src, true);
   const embedded = new Map<number, PDFEmbeddedPage>((await out.embedPages(used.map(i => srcPages[i]), boxes)).map((e, k) => [used[k], e]));
   // layers that do not print stay hidden
   carryLayers(src, out, true);

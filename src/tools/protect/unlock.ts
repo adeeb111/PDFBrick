@@ -21,7 +21,7 @@ export async function run(ctx: ToolContext) {
     }
     /* a wrong password asks again for the same file, with the reason, instead of closing (round 2, WEBTOOLS-2) */
     let said = '', before = '';
-    const r = await pdfRights(f.bytes), limited = !(r.print && r.copy && r.edit && r.annotate && r.fill && r.assemble);
+    const limited = limits(await pdfRights(f.bytes));
     for (;;) {
       const v = await ctx.form(t('Unlock {name}', { name: f.name }), [{ k: 'text', id: 'pw', label: 'Password', value: '', password: true }, { k: 'note', text: limited ? 'Its author limits what may be done with it. Type the password that changes its permissions.' : 'Leave empty if the file opens without a password but blocks printing or copying.' }], 'Unlock', said);
       if (!v) break; /* skipping one file leaves the others in the batch */

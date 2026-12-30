@@ -275,14 +275,20 @@ function aesSmall(way: Way, key: Uint8Array, data: Uint8Array): Uint8Array {
 }
 /** Pieces this small are done here: handing each to the browser would take longer than the work. */
 const SMALL = 2048;
+/** What was wrong with a locked piece: cut short (no program locks one so, and part of it is lost), or with another ending
+ *  than it should have (some programs write one, and all of it is there; bytes that were never locked have one too). */
+type Wrong = (how: 'cut' | 'ending') => void;
 const own = (u: Uint8Array) => u as Uint8Array<ArrayBuffer>;
-async function aes(way: Way, key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+async function aes(way: Way, key: Uint8Array, data: Uint8Array, wrong: Wrong): Promise<Uint8Array> {
   /* the first block starts the chain; a last block cut short cannot be read by anyone */
   const whole = data.length - data.length % 16;
+  if (whole < 32 || whole < data.length) wrong('cut');
   if (whole < 32) return new Uint8Array();
   const iv = data.subarray(0, 16), body = data.subarray(16, whole);
   if (body.length <= SMALL) {
-    return unpadded(aesSmall(way, key, data.subarray(0, whole)));
+    const all = aesSmall(way, key, data.subarray(0, whole)), plain = unpadded(all);
+    if (plain === all) wrong('ending');
+    return plain;
   }
   const load = () => crypto.subtle.importKey('raw', own(key), 'AES-CBC', false, ['encrypt', 'decrypt']);
   const k = await (way.kind === 'aes256' ? way.subtle ??= load() : load());
@@ -290,6 +296,7 @@ async function aes(way: Way, key: Uint8Array, data: Uint8Array): Promise<Uint8Ar
   catch {
     /* Its ending is not as it should be, and the browser then gives nothing. One more block with a right ending is put
        after it, so that everything before it is given. */
+    wrong('ending');
     const end = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: own(body.subarray(body.length - 16)) }, k, new Uint8Array()));
     const more = new Uint8Array(body.length + 16); more.set(body); more.set(end, body.length);
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: own(iv) }, k, more));
@@ -300,31 +307,40 @@ function unpadded(b: Uint8Array): Uint8Array {
   return n >= 1 && n <= 16 && b.subarray(b.length - n).every(x => x === n) ? b.subarray(0, b.length - n) : b;
 }
 
-async function unlock(way: Way, ref: PDFRef, data: Uint8Array): Promise<Uint8Array> {
+async function unlock(way: Way, ref: PDFRef, data: Uint8Array, wrong: Wrong): Promise<Uint8Array> {
   if (way.kind === 'none' || !data.length) return data;
-  if (way.kind === 'aes256') return aes(way, way.key, data);
+  if (way.kind === 'aes256') return aes(way, way.key, data, wrong);
   const { objectNumber: n, generationNumber: g } = ref, salt = way.kind === 'aes128' ? 'sAlT' : '';
   const md = forge.md.md5.create().update(bin(way.key) + String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255, g & 255, (g >> 8) & 255) + salt);
   const key = fromBin(md.digest().getBytes()).subarray(0, Math.min(16, way.key.length + 5));
-  return way.kind === 'rc4' ? rc4(key, data) : aes(way, key, data);
+  return way.kind === 'rc4' ? rc4(key, data) : aes(way, key, data, wrong);
 }
 
 const ESCAPED: Record<string, string> = { '\\': '\\\\', '(': '\\(', ')': '\\)', '\r': '\\r', '\n': '\\n' };
-async function unlockText(way: Way, ref: PDFRef, s: PDFString | PDFHexString) {
+async function unlockText(way: Way, ref: PDFRef, s: PDFString | PDFHexString, wrong: Wrong) {
   /* (a line broken off with a backslash is no part of the text; pdf-lib keeps half of such a break when it is two letters long) */
   const whole = s instanceof PDFString && /\\\r\n/.test(s.asString()) ? PDFString.of(s.asString().replace(/\\(\r\n|[\s\S])/g, (m, c: string) => (c === '\r\n' ? '' : m))) : s;
-  const plain = bin(await unlock(way, ref, whole.asBytes()));
+  const plain = bin(await unlock(way, ref, whole.asBytes(), wrong));
   return s instanceof PDFHexString ? PDFHexString.of(forge.util.bytesToHex(plain)) : PDFString.of(plain.replace(/[\\()\r\n]/g, c => ESCAPED[c]));
 }
+/** A text that PDFBrick once left as it was when it locked a file (one that is an object of its own, or beside a /ByteRange
+ *  that is no signature's): unlocked when it was locked, and as it stands when it was not. */
+async function unlockMaybe(way: Way, ref: PDFRef, s: PDFString | PDFHexString) {
+  let not = false; const plain = await unlockText(way, ref, s, () => { not = true; });
+  return not ? s : plain;
+}
+/** Whether it is a signature, whose own bytes are never locked: a /ByteRange alone, in a note or a program's own data, does
+ *  not make it one, and what such a one says is locked like any other text. */
+const isSignature = (d: PDFDict) => d.has(N('ByteRange')) && (/^\/(Sig|DocTimeStamp)$/.test(String(d.lookup(N('Type')))) || (!d.has(N('Type')) && d.lookup(N('Filter')) instanceof PDFName));
 /** Every string in an object, wherever it is in it, put through `change`. */
-export async function changeStrings(o: PDFObject, change: (s: PDFString | PDFHexString) => Promise<PDFObject>): Promise<void> {
+export async function changeStrings(o: PDFObject, change: (s: PDFString | PDFHexString, /** beside a /ByteRange that is no signature's */ odd?: boolean) => Promise<PDFObject>): Promise<void> {
   if (o instanceof PDFArray) {
     for (let i = 0; i < o.size(); i++) { const v = o.get(i); if (isText(v)) o.set(i, await change(v)); else if (v instanceof PDFArray || v instanceof PDFDict) await changeStrings(v, change); }
   } else if (o instanceof PDFDict) {
     /* (a signature's own bytes are never locked) */
-    const signature = o.has(N('ByteRange'));
+    const signature = isSignature(o), odd = !signature && o.has(N('ByteRange'));
     for (const [k, v] of o.entries()) {
-      if (isText(v)) { if (!(signature && k === N('Contents'))) o.set(k, await change(v)); }
+      if (isText(v)) { if (!(signature && k === N('Contents'))) o.set(k, await change(v, odd && k === N('Contents'))); }
       else if (v instanceof PDFArray || v instanceof PDFDict) await changeStrings(v, change);
     }
   }
@@ -334,13 +350,13 @@ export function signatureBytes(objects: Iterable<PDFObject>): Set<PDFRef> {
   const out = new Set<PDFRef>();
   const look = (o: PDFObject) => {
     const d = o instanceof PDFRawStream ? o.dict : o;
-    if (d instanceof PDFDict) { const c = d.has(N('ByteRange')) ? d.get(N('Contents')) : undefined; if (c instanceof PDFRef) out.add(c); d.values().forEach(look); }
+    if (d instanceof PDFDict) { const c = isSignature(d) ? d.get(N('Contents')) : undefined; if (c instanceof PDFRef) out.add(c); d.values().forEach(look); }
     else if (d instanceof PDFArray) d.asArray().forEach(look);
   };
   for (const o of objects) look(o);
   return out;
 }
-const unlockStrings = async (way: Way, ref: PDFRef, o: PDFObject) => { if (way.kind !== 'none') await changeStrings(o, s => unlockText(way, ref, s)); };
+const unlockStrings = async (way: Way, ref: PDFRef, o: PDFObject, wrong: Wrong) => { if (way.kind !== 'none') await changeStrings(o, (s, odd) => (odd ? unlockMaybe(way, ref, s) : unlockText(way, ref, s, wrong))); };
 
 /** The name of the filter a stream says it was locked with, which is then taken off it: undefined when it says none. */
 export function ownFilter(d: PDFDict): string | undefined {
@@ -355,16 +371,18 @@ export function ownFilter(d: PDFDict): string | undefined {
   d.set(N('Filter'), drop(f));
   d.delete(N('DP')); d.delete(N('DecodeParms'));
   if (p instanceof PDFArray) d.set(N('DecodeParms'), drop(p));
+  /* (written once instead of in a list, and not the lock's own: it belongs to the one filter that is left) */
+  else if (p instanceof PDFDict && !p.has(N('Name')) && f.size() === 2) d.set(N('DecodeParms'), d.context.obj([p]));
   return name;
 }
 
-async function unlockObject(lock: Lock, ref: PDFRef, o: PDFObject): Promise<void> {
+async function unlockObject(lock: Lock, ref: PDFRef, o: PDFObject, wrong: Wrong): Promise<void> {
   const strings = await lock.way(lock.strings);
-  if (!(o instanceof PDFRawStream)) return unlockStrings(strings, ref, o);
-  await unlockStrings(strings, ref, o.dict);
+  if (!(o instanceof PDFRawStream)) return unlockStrings(strings, ref, o, wrong);
+  await unlockStrings(strings, ref, o.dict, wrong);
   const type = o.dict.lookup(N('Type')), said = ownFilter(o.dict);
   const name = said ?? (type === N('Metadata') && !lock.metadata ? 'Identity' : type === N('EmbeddedFile') ? lock.files : lock.streams);
-  (o as { contents: Uint8Array }).contents = await unlock(await lock.way(name), ref, o.contents);
+  (o as { contents: Uint8Array }).contents = await unlock(await lock.way(name), ref, o.contents, wrong);
 }
 
 /** The person's certificate file. What it says of signing is said here of opening. */
@@ -381,7 +399,7 @@ function identitiesOf(p12: Uint8Array, password: string): Identity[] {
 
 /** A plain copy of a PDF locked for certificate holders, opened with one's own certificate file, and what its author allows
  *  (the 32 bits of /P, signed; null when the file does not say). Throws a CertUnlockError, whose message is for the person. */
-export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, password: string): Promise<{ bytes: Uint8Array; permissions: number | null; /** null: only its attachments were locked, so there is no lock for the whole of it */ lock: { seed: Uint8Array; envelopes: Uint8Array[] } | null }> {
+export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, password: string): Promise<{ bytes: Uint8Array; permissions: number | null; /** null: only its attachments were locked, so there is no lock for the whole of it */ lock: { seed: Uint8Array; envelopes: Uint8Array[] } | null; /** texts and parts that were cut short in the file, so that some of what they held is lost */ cut: number }> {
   const reader = new LockedReader(bytes);
   let dict: PDFDict | undefined;
   try { dict = await reader.read(); } catch { throw new CertUnlockError('damaged', t('The file is damaged')); }
@@ -392,14 +410,15 @@ export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, pa
   if ([...reader.found].some(([, o]) => o instanceof PDFRawStream && o.dict.lookup(N('Type')) === N('EmbeddedFile'))) await lock.way(lock.files);
 
   const lockAt = reader.lock instanceof PDFRef ? reader.lock : undefined;
-  let packed = false;
+  let packed = false, cut = 0;
+  const wrong: Wrong = how => { if (how === 'cut') cut++; };
   const signed = signatureBytes([...reader.found].map(([, o]) => o));
   /* In the file's order: where an object was saved twice, the later one counts, packed away or not. */
   for (const [ref, o] of reader.found) {
     if (ref === lockAt || o === dict) continue;
     /* (a text that is an object of its own is locked like any other) */
-    if (isText(o)) { const way = await lock.way(lock.strings); context.assign(ref, way.kind === 'none' || signed.has(ref) ? o : await unlockText(way, ref, o)); continue; }
-    await unlockObject(lock, ref, o);
+    if (isText(o)) { const way = await lock.way(lock.strings); context.assign(ref, way.kind === 'none' || signed.has(ref) ? o : await unlockMaybe(way, ref, o)); continue; }
+    await unlockObject(lock, ref, o, wrong);
     if (o instanceof PDFRawStream && o.dict.lookup(N('Type')) === N('ObjStm')) {
       packed = true;
       context.delete(ref);
@@ -413,5 +432,5 @@ export async function openWithCertificate(bytes: Uint8Array, p12: Uint8Array, pa
   const root = context.lookup(context.trailerInfo.Root);
   if (!(root instanceof PDFDict) || !(root.lookup(N('Pages')) instanceof PDFDict)) throw damaged();
   const writer = packed ? PDFStreamWriter.forContext(context, Infinity) : PDFWriter.forContext(context, Infinity);
-  return { bytes: await writer.serializeToBuffer(), permissions: lock.permissions, lock: lock.kept };
+  return { bytes: await writer.serializeToBuffer(), permissions: lock.permissions, lock: lock.kept, cut };
 }

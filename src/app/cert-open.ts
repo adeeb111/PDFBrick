@@ -5,7 +5,7 @@ import { toast } from './dom';
 import { rightsFromP, FULL, type Rights } from '../core/rights';
 import type { KeptLock } from '../core/kept-lock';
 import { CertUnlockError, openWithCertificate } from '../secure/cert-unlock';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 
 type Pick = (accept: string, multiple: boolean) => Promise<{ name: string; bytes: Uint8Array }[]>;
 
@@ -20,6 +20,7 @@ export async function openCertLocked(name: string, bytes: Uint8Array, pick: Pick
     try {
       const o = await openWithCertificate(bytes, file.bytes, String(v.pw));
       if (!quiet) toast(o.lock ? t('{name} opened with your certificate. What you save stays locked for the same people.', { name }) : t('{name} opened with your certificate. Saving makes a new file without the lock; the original keeps it.', { name }));
+      if (o.cut) toast(tn(o.cut, '{name}: {n} part of the file was cut short, so some of what it held is missing here. The file may be damaged.', '{name}: {n} parts of the file were cut short, so some of what they held is missing here. The file may be damaged.', { name }), 'bad');
       return { bytes: o.bytes, lock: o.lock, rights: o.permissions === null ? { ...FULL, source: 'pdf' } : rightsFromP(o.permissions) };
     } catch (e) {
       if (e instanceof CertUnlockError && ['certificate-file', 'not-recipient'].includes(e.code)) { said = `${e.message}.`; continue; }

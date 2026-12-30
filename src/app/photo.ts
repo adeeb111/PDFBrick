@@ -30,10 +30,12 @@ export async function photoCanvas(bytes: Uint8Array, maxWidth?: number, o: { sig
   if (o.paper) onWhite(c);
   return { canvas: c, w: r.fullWidth, h: r.fullHeight, said: photoSaid(r.notes) };
 }
-/** Whether any of it can be seen through (looked at in a small copy). */
+/** Whether any of it can be seen through. Every pixel is looked at, a strip at a time: a small hole in a large picture
+ *  does not show in a smaller copy. */
 export function seenThrough(c: HTMLCanvasElement): boolean {
-  const s = document.createElement('canvas'), g = (s.width = Math.min(200, c.width), s.height = Math.min(200, c.height), s.getContext('2d')!); g.drawImage(c, 0, 0, s.width, s.height);
-  const p = g.getImageData(0, 0, s.width, s.height).data; for (let i = 3; i < p.length; i += 4) if (p[i] < 250) return true; return false;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < c.height; y += 256) { const p = g.getImageData(0, y, c.width, Math.min(256, c.height - y)).data; for (let i = 3; i < p.length; i += 4) if (p[i] < 250) return true; }
+  return false;
 }
 /** With white behind what can be seen through. */
 export function onWhite(c: HTMLCanvasElement): HTMLCanvasElement { const g = c.getContext('2d')!; g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; return c; }
@@ -61,11 +63,9 @@ export async function forPage(f: Blob, maxWidth?: number, say?: Say): Promise<Bl
   /* (an AVIF or HEIC may say only at its end which of the two it is) */
   const kind = photoKind(box ? new Uint8Array(await f.arrayBuffer()) : head); if (!kind) return f;
   if (!['jpeg', 'png', 'webp', 'gif'].includes(kind)) return new Blob([await photoJpeg(new Uint8Array(await f.arrayBuffer()), maxWidth, 0.92, say) as BlobPart], { type: 'image/jpeg' });
-  if (say) {
-    const b = new Uint8Array(await f.arrayBuffer()), i = await kit.photoInfo(b), said = i.ok ? photoSaid(i.warnings) : ''; if (said) say(said);
-    /* (browsers give up on one that is damaged: the kit shows what there is of it) */
-    if (i.ok && i.warnings.some(w => /cut short|damaged/.test(w))) { const { canvas } = await photoCanvas(b, maxWidth), type = seenThrough(canvas) ? 'image/png' : 'image/jpeg'; return new Blob([await fileOf(canvas, type) as BlobPart], { type }); }
-  }
+  const b = new Uint8Array(await f.arrayBuffer()), i = await kit.photoInfo(b), said = i.ok ? photoSaid(i.warnings) : ''; if (said) say?.(said);
+  /* (browsers give up on one that is damaged: the kit shows what there is of it) */
+  if (i.ok && i.warnings.some(w => /cut short|damaged/.test(w))) { const { canvas } = await photoCanvas(b, maxWidth), type = seenThrough(canvas) ? 'image/png' : 'image/jpeg'; return new Blob([await fileOf(canvas, type) as BlobPart], { type }); }
   return f;
 }
 /** A picture as a document may keep it and pass it on: without the place, the camera and the rest it says about the

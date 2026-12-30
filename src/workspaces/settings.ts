@@ -58,12 +58,24 @@ const KEPT: { id: string; ask: () => string; done: () => string; name: string; w
   { id: 'pinned', ask: () => t('Clear the pinned tabs?'), done: () => t('Pinned tabs cleared.'), name: 'Pinned tabs', what: 'The files that open again each time PDFBrick starts (their names and places).', clear: async () => { localStorage.removeItem('pdfbrick.pinned.v1'); await (await import('../app/native')).forgetOpened(); } },
   { id: 'reader', ask: () => t('Clear the reading library?'), done: () => t('Reading library cleared.'), name: 'Reading library', what: 'The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.', clear: async () => { const s = await import('../reader/store'); for (const k of ['books', 'cards', 'clips'] as const) await s.clear(k); localStorage.removeItem('pdfbrick.lastpage'); await (await import('../app/native')).forgetOpened(); } },
   { id: 'research', ask: () => t('Clear Research?'), done: () => t('Research cleared.'), name: 'Research', what: 'Your sources, findings, review answers and the PDFs you added to Research. Documents that cite them keep their citations.', clear: async () => { await dropDatabase('pdfbrick-research'); for (const k of ['pdfbrick.research.questions', 'pdfbrick.research.topic', 'pdfbrick.research.style']) localStorage.removeItem(k); } },
+  { id: 'notebooks', ask: () => t('Clear your notebooks?'), done: () => t('Notebooks cleared.'), name: 'Notebooks', what: 'Every notebook in Notes, with its pages, drawings and attached files.', clear: async () => {
+    if (document.querySelector('.noteapp')) throw new Error(t('Notes is open. Close it, then try again.'));
+    await dropDatabase('pdfbrick-notes'); for (const k of Object.keys(localStorage)) if (k.startsWith('pdfbrick.noteDraft.')) localStorage.removeItem(k);
+  } },
+  { id: 'databases', ask: () => t('Clear your databases?'), done: () => t('Databases cleared.'), name: 'Databases', what: 'The databases you made in Database, with their records.', clear: async () => { await dropDatabase('pdfbrick-db'); localStorage.removeItem('pdfbrick.db.current'); } },
+  { id: 'publish', ask: () => t('Clear your books in Publish?'), done: () => t('Books in Publish cleared.'), name: 'Books in Publish', what: 'The books you put together in Publish. Files already made from them stay.', clear: async () => { await dropDatabase('pdfbrick-publish'); localStorage.removeItem('pdfbrick.publish.book'); } },
+  { id: 'dashboard', ask: () => t('Clear the dashboard?'), done: () => t('Dashboard cleared.'), name: 'Dashboard', what: 'Its charts and numbers, with the data kept in them.', clear: async () => localStorage.removeItem('pdfbrick.dashboard') },
+  { id: 'counter', ask: () => t('Clear the print counter? The poster you printed stops working.'), done: () => t('Print counter cleared.'), name: 'Print counter', what: 'The shop and its prices, the code on its poster, the Wi-Fi name and password, and the count of the day.', clear: async () => {
+    if ((await import('../counter/shop')).counterOpen()) throw new Error(t('The print counter is open. Close it, then try again.'));
+    for (const k of ['pdfbrick.counter', 'pdfbrick.counter.day']) localStorage.removeItem(k);
+  } },
+  { id: 'author', ask: () => t('Clear your name?'), done: () => t('Your name cleared.'), name: 'Your name', what: 'The name on your comments and on the versions you add to a workspace.', clear: async () => localStorage.removeItem('pdfbrick.author') },
   { id: 'bricks', ask: () => t('Clear your drawings, with the signatures you saved from Draw?'), done: () => t('Your drawings cleared.'), name: 'Your drawings', what: 'The signatures, logos, banners and other drawings you saved in Draw to use again.', clear: async () => (await import('../draw/bricks')).clearBricks() },
   { id: 'logo', ask: () => t('Clear the saved logo?'), done: () => t('Saved logo cleared.'), name: 'Saved logo', what: 'The logo added to documents made from Word, PowerPoint and Excel files.', clear: async () => localStorage.removeItem('pdfbrick.logo') },
   { id: 'index', ask: () => t('Clear the folder search index?'), done: () => t('Folder search index cleared.'), name: 'Folder search index', what: 'The words read from files in the folders you search. The folders you chose stay.', clear: async () => (await import('../search/folders')).forgetIndex() },
-  { id: 'yourfiles', ask: () => t('Clear what Your files learned? The files themselves stay where they are.'), done: () => t('What Your files learned is cleared.'), name: 'Your files', what: 'The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.', clear: async () => { for (const k of ['shelf', 'saved', 'learned', 'lineage']) localStorage.removeItem(`pdfbrick.files.${k}`); } },
+  { id: 'yourfiles', ask: () => t('Clear what Your files learned? The files themselves stay where they are.'), done: () => t('What Your files learned is cleared.'), name: 'Your files', what: 'The Shelf, saved searches, your own and starred categories, and what you corrected: categories, senders and which files are versions of one document.', clear: async () => { for (const k of ['shelf', 'saved', 'learned', 'lineage', 'custom', 'starred']) localStorage.removeItem(`pdfbrick.files.${k}`); } },
   { id: 'story', ask: () => t('Clear the story?'), done: () => t('Story cleared.'), name: 'Story', what: 'The story you are making (scenes and their pictures).', clear: () => dropDatabase('pdfbrick-story') },
-  { id: 'workflows', ask: () => t('Clear the saved workflows?'), done: () => t('Saved workflows cleared.'), name: 'Saved workflows', what: 'Your workflows, with the passwords of any Add password step in them.', clear: async () => { for (const k of ['pdfbrick.workflows', 'pdfbrick.workflows.offered']) localStorage.removeItem(k); } },
+  { id: 'workflows', ask: () => t('Clear the saved workflows?'), done: () => t('Saved workflows cleared.'), name: 'Saved workflows', what: 'Your workflows, and the passwords and certificates given to them since PDFBrick started. Those are never kept on disk.', clear: async () => (await import('../workflow/store')).clearFlows() },
   { id: 'watches', ask: () => t('Clear the watched folders?'), done: () => t('Watched folders cleared.'), name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).clearWatches(); localStorage.removeItem('pdfbrick.watch.journal'); } },
   { id: 'runlog', ask: () => t('Clear the workflow run log?'), done: () => t('Workflow run log cleared.'), name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => (await import('../workflow/runlog')).clearRunLog() },
   { id: 'signature', ask: () => t('Clear the saved signature?'), done: () => t('Saved signature cleared.'), name: 'Saved signature', what: 'The signatures you drew or typed, for signing again.', clear: async () => { localStorage.removeItem('pdfbrick.signature'); await (await import('../draw/bricks')).clearSignatures(); } },
@@ -112,6 +124,15 @@ export function mountSettings(el: HTMLElement) {
   root.addEventListener('change', e => {
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-lang]');
     if (sel) void chooseLang(sel.value);
+  });
+  /* arrows move in a group of choices and choose, as in any radio group (the AI choices have their own, ai/settings-ui.ts) */
+  root.addEventListener('keydown', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[role="radio"][data-key], [role="radio"][data-setview]'), group = b?.closest('[role="radiogroup"]');
+    if (!b || !group || e.ctrlKey || e.altKey || e.metaKey) return;
+    const rtl = document.documentElement.dir === 'rtl', step = { ArrowRight: rtl ? -1 : 1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    const all = [...group.querySelectorAll<HTMLElement>('[role="radio"]')], next = all[(all.indexOf(b) + step + all.length) % all.length];
+    e.preventDefault(); next.focus(); next.click();
   });
   renderSettings();
 }
@@ -208,8 +229,9 @@ function draw() {
 
       <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
       <p class="hint packs-hint">${esc(state.prefs.aiMode === 'connected' ? t('No account, no uploads, no tracking. Only text you send to your AI provider leaves this computer, after you see it (Intelligence, below). This is what PDFBrick keeps on it, and each can be cleared.') : t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
-      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned', 'kept', 'yourfiles'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}
+      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned', 'kept', 'yourfiles', 'counter'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}
         <div class="pack"><div><p class="lbl">${esc(t('All settings'))}</p><p class="hint">${esc(t('Every choice on this page back to how PDFBrick starts. Files, Recent and pinned files are kept.'))}</p></div><button class="secondary press" data-resetall>${esc(t('Reset'))}</button></div></div>
+      <p class="hint packs-hint">${esc(t('What Ask remembers is cleared in Ask, under Memory. Workspaces, apps and visual notes are removed where you made them.'))}</p>
 
       ${intelligenceHtml()}
 
@@ -232,6 +254,11 @@ function draw() {
       <p class="hint">${esc(t('Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.'))}</p>
       <div class="about-line">${desktop() && !storeCopy() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="${SOURCE_AT}LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="${SOURCE_AT}THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
+  /* one Tab stop a group: the choice made, or the first when none is */
+  for (const g of root.querySelectorAll('[role="radiogroup"]')) {
+    const all = [...g.querySelectorAll<HTMLElement>('[role="radio"]')], at = all.find(x => x.getAttribute('aria-checked') === 'true') ?? all[0];
+    for (const x of all) x.tabIndex = x === at ? 0 : -1;
+  }
   wireIntelligence(root, renderSettings);
   followScroll(root);
 }

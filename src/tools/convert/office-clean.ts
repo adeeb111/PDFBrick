@@ -30,8 +30,10 @@ const MORE_FETCHES = /\b(FILTERXML|CALL|REGISTER(?:\.ID)?|EXEC)\s*\(/i;
 /** An OpenDocument formula's reference into another file ('file:///C:/b.ods'#$Sheet1.A1, 'http://…'). */
 const ODF_ELSEWHERE = /'(?:[a-z][a-z0-9+.-]*:|\\\\)/i;
 const bare = (f: string) => f.replace(/"(?:[^"]|"")*"/g, '""');
+/** INDIRECT reads the place its text names, so there the text in quotes counts too ("'[Book.xlsx]Sheet1'!A1"). */
+const namesElsewhere = (f: string) => /\bINDIRECT\s*\(/i.test(f) && (ELSEWHERE.test(f) || ODF_ELSEWHERE.test(f) || /[a-z][a-z0-9+.-]*:[\\/]/i.test(f));
 /** A formula that gets something from the web, another program or another file when it is calculated. */
-const fetchingFormula = (f: string) => FETCHES.test(f) || MORE_FETCHES.test(f) || ELSEWHERE.test(bare(f)) || ODF_ELSEWHERE.test(bare(f));
+const fetchingFormula = (f: string) => namesElsewhere(f) || FETCHES.test(f) || MORE_FETCHES.test(f) || ELSEWHERE.test(bare(f)) || ODF_ELSEWHERE.test(bare(f));
 
 /** Word fields that bring in a file, a picture or data from elsewhere when Word updates them. Add names here. */
 const FIELD_FIRST = /^\s*(INCLUDEPICTURE|INCLUDETEXT|INCLUDE|IMPORT|LINK|DDE|DDEAUTO|DATABASE|RD)\b/i;
@@ -44,7 +46,7 @@ const FORMULA_ELEMENTS = new Set(['f', 'formula', 'formula1', 'formula2', 'defin
 /** Attributes that hold a formula (pivot fields, form controls, external names; OpenDocument cells, names, conditions). */
 const FORMULA_ATTRS = /^(formula|expression|condition|value|refersTo|fmla\w*)$/i;
 /* (an equation's fraction is <m:f>, not a formula) */
-const MATH_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+const MATH_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math', SVG_NS = 'http://www.w3.org/2000/svg', XHTML_NS = 'http://www.w3.org/1999/xhtml';
 
 /* tabs, line ends and other control characters inside an address are dropped by address readers */
 const plain = (v: string) => v.replace(/[\u0000-\u001f\u007f]/g, '');
@@ -53,6 +55,17 @@ const plain = (v: string) => v.replace(/[\u0000-\u001f\u007f]/g, '');
 const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)|(^|[\\/])\.\.([\\/]|$)/i.test(plain(v));
 /** A value that is an address outside (any attribute of an OpenDocument part is tested with it). */
 const outside = (v: string) => /^\s*([a-z][a-z0-9+.-]*:\/\/|\\\\|file:|vnd\.sun\.star|ftp:|smb:)/i.test(plain(v));
+
+/** Whether an address stays inside the page or drawing: a picture written in it, or a part of itself. */
+const inPage = (v: string) => /^\s*data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp);/i.test(v) || /^\s*#/.test(v);
+/** A style without what it fetches: url(), and image-set() or any other function given a quoted address (round 3, SAFETY-4) */
+/* (escapes are read first, as a program reading the style does: u\\72l( is url( ; and comments, which can split a word) */
+const css = (raw: string) => raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\([0-9a-f]{1,6})[ \t\r\n\f]?/gi, (_m, h: string) => { const c = parseInt(h, 16); return c && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF) ? String.fromCodePoint(c) : ''; }).replace(/\\([^\r\n0-9a-f])/gi, '$1').replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inPage(u) ? m : 'none'))
+  .replace(/(['"])([^'"]*)\1/g, (m, _q, u: string) => (/^\s*([a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(u) && !inPage(u) ? '""' : m));
+/** Attributes that hold a style, or one value of one (a drawing's fill="url(…)"). */
+const CSS_ATTRS = /^(style|fill|stroke|filter|mask|clip-path|marker|marker-(start|mid|end)|cursor)$/i;
+/* (text put back into a part read as Latin-1: what is not a byte is written as its number) */
+const xmlText = (v: string) => v.replace(/[&<>"']|[^\u0000-\u00ff]/gu, c => `&#${c.codePointAt(0)};`);
 
 /* ---------- one XML part ---------- */
 
@@ -63,7 +76,7 @@ export interface Left { pictures: number; parts?: number }
 const ODF_PICTURE = /^(image|fill-image|background-image)$/, ODF_PART = /^(section-source|object|object-ole|plugin|applet|floating-frame|table-source|cell-range-source|dde-source)$/;
 export interface PartKind { rels?: boolean; odf?: boolean; left?: Left }
 
-interface Frame { local: string; at: number; contentAt: number; formula: boolean; instr: boolean; drop: boolean; cell: boolean; si?: string; text: string }
+interface Frame { local: string; at: number; contentAt: number; formula: boolean; instr: boolean; css: boolean; drop: boolean; cell: boolean; si?: string; text: string }
 interface Field { instr: string; spans: [number, number][]; kids: Field[]; fetch?: boolean }
 
 /** The part (as Latin-1) with everything that fetches taken out; the same string when nothing was. Throws Unreadable. */
@@ -107,7 +120,10 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
         } else if ((l === 'href' || l === 'src' || a.name === 'xml:base') && !inside(a.value)) {
           /* a picture by its address (VML v:imagedata src, v:fill src, SVG image href), not by a relationship */
           edits.push({ at: a.vAt, end: a.vEnd, text: 'removed-link' });
+          continue;
         }
+        /* a style that draws with an address (style="fill:url(http://…)") */
+        if (CSS_ATTRS.test(a.local)) { const now = css(a.value); if (now !== a.value) edits.push({ at: a.vAt, end: a.vEnd, text: xmlText(now) }); }
       }
       if (kind.rels && /^relationship$/i.test(local)) {
         const get = (n: string) => attrs.filter(a => a.local.toLowerCase() === n);
@@ -121,9 +137,11 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
         else if (type === 'end' && fields.length) finish(fields.pop()!);
       }
       const formula = FORMULA_ELEMENTS.has(local) && ns !== MATH_NS, instr = local === 'instrText' || local === 'delInstrText';
-      if (formula || instr) collecting++;
+      /* (a drawing's own style sheet; Word's and OpenDocument's styles are elements of the same name with no text) */
+      const sheet = local === 'style' && (ns === SVG_NS || ns === XHTML_NS || !ns);
+      if (formula || instr || sheet) collecting++;
       stack.push({
-        local, at, contentAt: end, formula, instr, text: '',
+        local, at, contentAt: end, formula, instr, css: sheet, text: '',
         /* mail merge (Word runs its query against the data source on open) and "update every field on open" go */
         drop: local === 'mailMerge' || local === 'updateFields',
         cell: local === 'f' && parent?.local === 'c', si: local === 'f' ? attrs.find(a => a.local === 'si')?.value.trim() : undefined,
@@ -131,11 +149,11 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
     },
     text(v) {
       if (!collecting) return;
-      for (const f of stack) if (f.formula || f.instr) f.text += v;
+      for (const f of stack) if (f.formula || f.instr || f.css) f.text += v;
     },
     end(_local, at, end) {
       const f = stack.pop()!;
-      if (f.formula || f.instr) collecting--;
+      if (f.formula || f.instr || f.css) collecting--;
       if (f.drop) { edits.push({ at: f.at, end, text: '' }); return; }
       if (f.formula) {
         if (fetchingFormula(f.text)) {
@@ -144,6 +162,7 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
           else if (at > f.contentAt) edits.push({ at: f.contentAt, end: at, text: '0' });
         } else if (f.cell && f.si) followers.push({ si: f.si, at: f.at, end });
       }
+      if (f.css) { const now = css(f.text); if (now !== f.text && at > f.contentAt) edits.push({ at: f.contentAt, end: at, text: xmlText(now) }); }
       if (f.instr) {
         const top = fields[fields.length - 1];
         if (top) { top.instr += f.text; if (at > f.contentAt) top.spans.push([f.contentAt, at]); }
@@ -384,17 +403,12 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
   while (comments.nextNode()) gone.push(comments.currentNode);
   gone.forEach(c => c.parentNode?.removeChild(c));
   doc.querySelectorAll('template').forEach(e => e.remove());
-  const inPage = (v: string) => /^\s*data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp);/i.test(v) || /^\s*#/.test(v);
-  /* url(), and image-set() or any other function given a quoted address (round 3, SAFETY-4) */
-  /* (escapes are read first, as a program reading the style does: u\\72l( is url( ; and comments, which can split a word) */
-  const css = (raw: string) => raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\([0-9a-f]{1,6})[ \t\r\n\f]?/gi, (_m, h: string) => { const c = parseInt(h, 16); return c && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF) ? String.fromCodePoint(c) : ''; }).replace(/\\([^\r\n0-9a-f])/gi, '$1').replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inPage(u) ? m : 'none'))
-    .replace(/(['"])([^'"]*)\1/g, (m, _q, u: string) => (/^\s*([a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(u) && !inPage(u) ? '""' : m));
   for (const el of doc.querySelectorAll<HTMLElement>('*')) {
     for (const a of [...el.attributes]) {
       const n = a.name.toLowerCase(), v = a.value;
       if (n.startsWith('on')) { el.removeAttribute(a.name); continue; }
       if (fetchingCell(v)) { el.removeAttribute(a.name); continue; }
-      if (n === 'style') { el.setAttribute('style', css(v)); continue; }
+      if (CSS_ATTRS.test(n)) { el.setAttribute(a.name, css(v)); continue; }
       if (n === 'href' && el.tagName === 'A') { if (!/^\s*(https?:|mailto:|#)/i.test(v)) el.removeAttribute(a.name); continue; }
       // a srcset is a list of pictures: every one must be inside the page, not only the first (a data: picture
       // first and a web address after it would still be fetched). An unusual comma inside a data: picture only
@@ -423,8 +437,10 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
 function offlineCsv(bytes: Uint8Array): Uint8Array {
   const u16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'be' : '';
   const text = u16 ? new TextDecoder(u16 === 'le' ? 'utf-16le' : 'utf-16be', { ignoreBOM: true }).decode(bytes) : strFromU8(bytes, true);
+  /* (the byte-order mark is no part of the first cell: Excel and Calc take it off before they read) */
+  const start = u16 ? 1 : text.startsWith('\u00ef\u00bb\u00bf') ? 3 : 0;
   const drop = new Set<number>();
-  for (const sep of [',', ';', '\t']) for (const blanks of [false, true]) csvCells(text, sep, blanks, drop);
+  for (const sep of [',', ';', '\t']) for (const blanks of [false, true]) csvCells(text, sep, blanks, drop, start);
   if (!drop.size) return bytes;
   const out = bytes.slice();
   for (const k of drop) {
@@ -435,9 +451,9 @@ function offlineCsv(bytes: Uint8Array): Uint8Array {
 }
 
 /** Finds the cells of `text` split by `sep` and adds the places of the leading = + - @ of each fetching one to `drop`. */
-function csvCells(text: string, sep: string, blanks: boolean, drop: Set<number>) {
+function csvCells(text: string, sep: string, blanks: boolean, drop: Set<number>, start: number) {
   const n = text.length, end = (c: string) => c === sep || c === '\n' || c === '\r';
-  let i = 0;
+  let i = start;
   while (i <= n) {
     let k = i;
     if (blanks) while (k < n && (text[k] === ' ' || text[k] === '\t') && text[k] !== sep) k++;

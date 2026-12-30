@@ -13,20 +13,23 @@ export const panelsOpen = (but: Progress | null): boolean => [...going].some(p =
 
 export function progress(label: string, cancellable = true): Progress {
   const ctl = new AbortController();
-  let el: HTMLElement | null = null, frac: number | null = null, text = '', finished = false;
+  let el: HTMLElement | null = null, frac: number | null = null, text = '', finished = false, stopping = false;
   const draw = () => {
     if (!el) return;
-    el.querySelector('.pg-text')!.textContent = text || label;
+    /* (written only when it says something else: a screen reader reads each change; after Cancel it stays Stopping…) */
+    const line = el.querySelector('.pg-text')!, now = stopping ? t('Stopping…') : text || label;
+    if (line.textContent !== now) line.textContent = now;
     const bar = el.querySelector<HTMLElement>('.pg-bar')!;
     bar.classList.toggle('indef', frac === null);
+    if (frac === null) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(Math.max(0, Math.min(1, frac)) * 100)));
     if (frac !== null) bar.querySelector<HTMLElement>('i')!.style.transform = `scaleX(${Math.max(0.02, Math.min(1, frac))})`;
   };
   const timer = window.setTimeout(() => {
     if (finished) return;
     el = document.createElement('div');
-    el.className = 'pgpanel'; el.setAttribute('role', 'status');
-    el.innerHTML = `<div class="pg-row"><span class="pg-text">${esc(label)}</span>${cancellable ? `<button class="lnk pg-cancel" data-cancel>${esc(t('Cancel'))}</button>` : ''}</div><div class="pg-bar"><i></i></div>`;
-    el.querySelector('[data-cancel]')?.addEventListener('click', () => { ctl.abort(); if (el) el.querySelector('.pg-text')!.textContent = t('Stopping…'); });
+    el.className = 'pgpanel'; el.setAttribute('role', 'status'); el.setAttribute('aria-atomic', 'false');
+    el.innerHTML = `<div class="pg-row"><span class="pg-text">${esc(label)}</span>${cancellable ? `<button class="lnk pg-cancel" data-cancel>${esc(t('Cancel'))}</button>` : ''}</div><div class="pg-bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"><i></i></div>`;
+    el.querySelector('[data-cancel]')?.addEventListener('click', e => { stopping = true; (e.currentTarget as HTMLElement).setAttribute('aria-disabled', 'true'); ctl.abort(); draw(); });
     document.body.append(el);
     draw();
     /* Ask's line at the foot, quiet: your words for a running job if you gave some; past two minutes, "Big one…".
@@ -45,7 +48,7 @@ export function progress(label: string, cancellable = true): Progress {
   let asking = 0;
   const it: Progress = {
     signal: ctl.signal,
-    set(f, t) { frac = f; if (t !== undefined) text = t; draw(); },
+    set(f, s) { frac = f; if (s !== undefined) text = s; draw(); },
     done() { finished = true; clearTimeout(timer); clearInterval(asking); el?.remove(); el = null; going.delete(it); },
   };
   going.add(it);

@@ -91,9 +91,11 @@ export function stripJpegMeta(b: Uint8Array): Uint8Array {
     return false;
   };
   const sos = segs[segs.length - 1], eoi = pictureEnd(b, sos.at), end = eoi < 0 ? b.length : eoi;
+  /* (the small copy a JFIF part may hold goes too: it can be of the photo as it was before it was changed) */
+  const small = (s: { marker: number; at: number; end: number }) => s.marker === 0xe0 && s.end - s.at > 18;
   const kept = segs.slice(0, -1).filter(keep);
-  if (segs[0].at === 2 && kept.length === segs.length - 1 && end === b.length) return b;
-  const parts = [b.subarray(0, 2), ...kept.map(s => b.subarray(s.at, s.end)), b.subarray(sos.at, end)];
+  if (segs[0].at === 2 && kept.length === segs.length - 1 && end === b.length && !kept.some(small)) return b;
+  const parts = [b.subarray(0, 2), ...kept.map(s => { if (!small(s)) return b.subarray(s.at, s.end); const p = b.slice(s.at, s.at + 18); p.set([0, 16], 2); p.set([0, 0], 16); return p; }), b.subarray(sos.at, end)];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
@@ -185,16 +187,21 @@ export function stripJp2Meta(b: Uint8Array): { out: Uint8Array; sure: boolean } 
   return { out, sure };
 }
 
+/** The parts of a JPEG's colour profile, in order: which one each says it is, and of how many. */
+const iccParts = (b: Uint8Array) => (segments(b) ?? []).filter(s => s.marker === 0xe2 && startsWith(b, s.at + 4, 'ICC_PROFILE\0')).map(s => ({ seq: b[s.at + 16], of: b[s.at + 17], d: b.subarray(s.at + 18, s.end) })).sort((p, q) => p.seq - q.seq);
+/* (one is there twice, or missing: put together they would be another profile) */
+const torn = (parts: { seq: number; of: number }[]) => parts.some((p, i) => p.seq !== parts[0].seq + i || p.of > parts.length);
+/** Whether a JPEG's colour profile cannot be used, as its parts do not make a whole one. */
+export const iccTorn = (b: Uint8Array) => torn(iccParts(b));
 /** The ICC colour profile a JPEG (APP2 ICC_PROFILE, possibly in several parts) or PNG (iCCP) carries, with the number
  *  of colour channels it is for (1 grey, 3 RGB, 4 CMYK); null when it has none or it cannot be read. */
 export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | null {
   let data: Uint8Array | null = null;
   try {
     if (b[0] === 0xff && b[1] === 0xd8) {
-      const parts: { seq: number; d: Uint8Array }[] = [];
-      for (const s of segments(b) ?? []) if (s.marker === 0xe2 && startsWith(b, s.at + 4, 'ICC_PROFILE\0')) parts.push({ seq: b[s.at + 16], d: b.subarray(s.at + 18, s.end) });
+      const parts = iccParts(b);
       if (parts.length) {
-        parts.sort((p, q) => p.seq - q.seq);
+        if (torn(parts)) return null;
         data = new Uint8Array(parts.reduce((n, p) => n + p.d.length, 0));
         let o = 0; for (const p of parts) { data.set(p.d, o); o += p.d.length; }
       }
@@ -224,6 +231,9 @@ export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | nul
 
 /** Camera details with nothing in them but which way up the picture is. */
 const turnOnly = (turn: number) => Uint8Array.of(0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0);
+/** The parts a PNG is shown by, beside those every reader must know (they begin with a capital): its colours, what can be
+ *  seen through, its size on paper, its frames. Any other may say anything. */
+const SHOWS = new Set(['cHRM', 'cICP', 'gAMA', 'iCCP', 'mDCV', 'cLLI', 'mDCv', 'cLLi', 'sBIT', 'sRGB', 'bKGD', 'hIST', 'tRNS', 'pHYs', 'sPLT', 'sTER', 'acTL', 'fcTL', 'fdAT']);
 /** Any picture for a page that will be passed on, without what it says about the person, place and camera. The picture
  *  itself is not decoded; a photo meant to be shown turned keeps that one fact. */
 export function cleanPicture(b: Uint8Array): Uint8Array {
@@ -236,7 +246,7 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
   }
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), word = (i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
   if (b[0] === 0x89 && b[1] === 0x50) {
-    const turn = turnOf(b), keep = [b.subarray(0, 8)], said = (type: string) => ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type);
+    const turn = turnOf(b), keep = [b.subarray(0, 8)], said = (type: string) => /^[a-z]/.test(type) && !SHOWS.has(type);
     let i = 8;
     for (; i + 12 <= b.length;) {
       const end = i + 12 + v.getUint32(i), type = word(i + 4);
@@ -263,13 +273,15 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
     return out;
   }
   if (b.length > 13 && word(0) === 'GIF8') {
-    /* comments and what other programs keep in it go; how often it is played stays */
+    /* comments, words to be written over it (no browser shows them) and what other programs keep in it go; how often it is played stays */
     const keep: Uint8Array[] = []; let i = 13 + (b[10] & 0x80 ? 3 * (2 << (b[10] & 7)) : 0); keep.push(b.subarray(0, i));
     while (i < b.length && (b[i] === 0x21 || b[i] === 0x2c)) {
       const from = i, ext = b[i] === 0x21, app = ext && b[i + 1] === 0xff ? String.fromCharCode(...b.subarray(i + 3, i + 14)) : '';
       i += ext ? 2 : 11 + (b[i + 9] & 0x80 ? 3 * (2 << (b[i + 9] & 7)) : 0);
       while (i < b.length && b[i]) i += b[i] + 1; i++;
-      if (!ext || b[from + 1] === 0xf9 || b[from + 1] === 0x01 || /^(NETSCAPE2\.0|ANIMEXTS1\.0)$/.test(app)) keep.push(b.subarray(from, i));
+      /* (how such words were to be shown is not how the next picture is) */
+      if (ext && b[from + 1] === 0x01 && keep[keep.length - 1][0] === 0x21 && keep[keep.length - 1][1] === 0xf9) keep.pop();
+      if (!ext || b[from + 1] === 0xf9 || /^(NETSCAPE2\.0|ANIMEXTS1\.0)$/.test(app)) keep.push(b.subarray(from, i));
     }
     /* (its end; what is behind that, or behind damage, is no part of it) */
     if (i < b.length) keep.push(Uint8Array.of(0x3b));

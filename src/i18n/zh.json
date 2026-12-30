@@ -29,7 +29,6 @@
   "The two passwords are different. Type them again.": "两次输入的密码不同。请重新输入。",
   "These characters need a font that is fetched once while online, so the PDF leaves them out for now: {list}": "这些字符需要联网时下载一次的字体，因此 PDF 暂时略去它们：{list}",
   "These pages already have text, so none was read again. To read them anyway, add --no-skip.": "这些页面已有文字，因此未再次识别。如仍要识别，请添加 --no-skip。",
-  "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "这些页面已有文字，因此未重新识别。如仍要识别，请取消勾选“跳过已有任何文字的页面”。",
   "Use a password of at least 6 characters; a shorter one can be guessed in moments.": "请使用至少 6 个字符的密码；更短的密码很快就会被猜到。",
   "Use a permissions password of at least 6 characters too, or leave it empty.": "权限密码也请使用至少 6 个字符，或留空。",
   "What would be written is not a complete PDF, so nothing was saved.": "要写入的内容不是完整的 PDF，因此未保存任何内容。",
@@ -913,7 +912,6 @@
   "Drag over a page to mark it, not the margin around it.": "在页面上拖动以标记，不要拖到周围的页边距。",
   "Drag over anything to remove it. Click a mark to take it back.": "拖过任何内容即可删除。单击标记可撤回。",
   "Drag over the page itself, not the margin around it.": "在页面本身上拖动，不要拖到周围的页边距。",
-  "Drag over the part to keep. Enter keeps all of it; Esc cancels.": "拖过要保留的部分。按 Enter 保留全部；按 Esc 取消。",
   "Drag the four corners onto the page's edges.": "将四个角拖到页面的边缘。",
   "Drag thumbnails to reorder. Ctrl or Shift selects several; then Rotate or Remove in the toolbar.": "拖动缩略图可重新排序。按住 Ctrl 或 Shift 可选择多个，然后使用工具栏中的“旋转”或“删除”。",
   "Drag to change the width": "拖动以更改宽度",
@@ -2214,7 +2212,6 @@
   "PDFBrick on your phone": "手机上的 PDFBrick",
   "PDFBrick opens in its own window, and from the Start menu or Dock.": "PDFBrick 会在独立窗口中打开，也可从“开始”菜单或程序坞打开。",
   "PDFBrick project": "PDFBrick 项目",
-  "PDFBrick puts that first. Everything else stays one click away, and you can change this in Settings.": "PDFBrick 会将它放在首位。其他所有功能仍然一键可达，你也可以在“设置”中更改。",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "PDFBrick 在此处无权读取剪贴板。请按 Ctrl+V 粘贴。",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}（{build}）。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本号。",
   "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}，测试版（{build}），不是正式发布版。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本。",
@@ -3069,7 +3066,6 @@
   "Size: {size}": "大小：{size}",
   "Sizes are in the file's own units (often millimetres).": "尺寸使用文件自身的单位（通常为毫米）。",
   "Skip": "跳过",
-  "Skip pages that already have any text": "跳过已有文字的页面",
   "Skipped, could not be read: {names} and {more} more.": "已跳过，无法读取：{names} 及另外 {more} 个。",
   "Skipped, could not be read: {names}.": "已跳过，无法读取：{names}。",
   "Slide numbers": "幻灯片编号",
@@ -3840,7 +3836,6 @@
   "Your own watermark…": "自定义水印…",
   "Your page is kept per book; read aloud by chapter; study cards and a Research Board.": "每本书会记住你读到的页面；按章节朗读；学习卡片和研究看板。",
   "Your saved signature": "你保存的签名",
-  "Your workflows, with the passwords of any Add password step in them.": "你的工作流，以及其中所有“添加密码”步骤的密码。",
   "Zoom": "缩放",
   "Zoom in": "放大",
   "Zoom in ({key})": "放大（{key}）",
@@ -9353,7 +9348,6 @@
   "Kept copies removed.": "保留的副本已移除。",
   "Remove the kept copies of {name}? The file itself stays as it is. This cannot be undone.": "移除 {name} 的保留副本？文件本身不变。此操作无法撤销。",
   "Remove them": "移除它们",
-  "The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.": "书架、保存的搜索以及你更正过的内容：类别、发件人，以及哪些文件是同一文档的不同版本。",
   "This page could not be read.": "无法读取此页。",
   "What Your files learned is cleared.": "“你的文件”学到的内容已清除。",
   "The line has many points: one value is read above each name under it.": "该线有很多点：在下方每个名称的位置各读取一个值。",
@@ -10631,5 +10625,81 @@
   },
   "{n} picture, book or very large file (by name only)|{n} pictures, books or very large files (by name only)": {
     "other": "{n} 个图片、电子书或特大文件（仅按名称）"
-  }
+  },
+  "Skip pages that already have text": "跳过已有文字的页面",
+  "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have text\".": "这些页面已有文字，因此未重新识别。如仍要识别，请取消勾选“跳过已有文字的页面”。",
+  "A scan with only a few typed words on it, such as a page number, is still read.": "只带少量键入文字（例如页码）的扫描页仍会被识别。",
+  "On {n} page it is smaller, to fit the page.|On {n} pages it is smaller, to fit the page.": {
+    "other": "在 {n} 页上，它已缩小以适合页面。"
+  },
+  "Phone cameras may not read it there: its dots are too fine.": "手机相机可能无法在该处识读：码点过细。",
+  "{n} bookmark starts on the same page as another, so it has no file of its own.|{n} bookmarks start on the same page as another, so they have no file of their own.": {
+    "other": "{n} 个书签与其他书签从同一页开始，因此没有单独的文件。"
+  },
+  "Metadata saved, but the file has a second copy of it (XMP) that cannot be read here, so the old values may still be in it.": "元数据已保存，但文件中还有一份此处无法读取的副本 (XMP)，旧值可能仍在其中。",
+  "{n} attachment could not be unpacked, so it was not saved: {names}.|{n} attachments could not be unpacked, so they were not saved: {names}.": {
+    "other": "{n} 个附件无法解包，因此未保存：{names}。"
+  },
+  "Files attached to comments or pages could not be looked for.": "无法查找附加在批注或页面上的文件。",
+  "Always shown, as the rule for when to show them cannot be read: {names}.": "始终显示，因为决定何时显示它们的规则无法读取：{names}。",
+  "A colour profile in the file cannot be read, which PDF/A does not allow.": "文件中有一个颜色配置文件无法读取，PDF/A 不允许这种情况。",
+  "The language is given as \"{lang}\", which is not a language code such as en or fr-CA, so a screen reader may read it with the wrong voice.": "语言写为“{lang}”，它不是 en 或 fr-CA 这样的语言代码，因此屏幕阅读器可能会用错误的语音朗读。",
+  "The pages have pictures, but none is tagged as a figure, so a screen reader says nothing of them. That is fine for decoration only.": "页面中有图片，但没有一张标记为图形，因此屏幕阅读器不会提到它们。只有装饰性图片才可以这样。",
+  "If a picture says something, add alt text where the file was made, then make the PDF again.": "如果图片表达了内容，请在制作该文件的程序中添加替代文字，然后重新生成 PDF。",
+  "It opens without a password, so anyone with the file can read it. Its limits only ask readers to respect them.": "它无需密码即可打开，因此任何拿到文件的人都能阅读。其限制只是请求阅读器遵守。",
+  "{n} reused part of the pages that could not be read: it may hold hidden text|{n} reused parts of the pages that could not be read: they may hold hidden text": {
+    "other": "页面中有 {n} 个重复使用的部分无法读取：其中可能有隐藏文字"
+  },
+  "What is shown only by a rule about layers that is too deep to follow: it may have been hidden": "仅由某条图层规则控制显示的内容，该规则嵌套过深而无法判断：这些内容原本可能是隐藏的",
+  "The key of {who} is too short to be safe: anyone could work it out and open the document. Ask them for a new certificate": "{who} 的密钥太短，不安全：任何人都可能算出它并打开文档。请向对方索要新证书",
+  "{name}: {n} part of the file was cut short, so some of what it held is missing here. The file may be damaged.|{name}: {n} parts of the file were cut short, so some of what they held is missing here. The file may be damaged.": {
+    "other": "{name}：文件中有 {n} 个部分被截断，因此这里缺少其中的一些内容。文件可能已损坏。"
+  },
+  "IF needs a condition and an answer, as in IF(Total > 100, 5, 0).": "IF 需要一个条件和一个答案，例如 IF(Total > 100, 5, 0)。",
+  "The & signs in this flowchart make more than {n} links: too many to draw.": "此流程图中的 & 符号产生了超过 {n} 条连线，太多而无法绘制。",
+  "{raw} is not an IPv4 address": "{raw} 不是 IPv4 地址",
+  "{raw} is not a hardware address (like 00:11:22:33:44:55)": "{raw} 不是硬件地址（例如 00:11:22:33:44:55）",
+  "The first {n} of {all} are shown. Type more to find fewer.": "共 {all} 个，显示前 {n} 个。多输入几个字可缩小范围。",
+  "At most {n} are kept here. Remove one first.": "这里最多保留 {n} 个。请先移除一个。",
+  "The shop's PC could not get this file ready. Try again, or ask at the counter.": "店里的电脑无法准备此文件。请重试，或到柜台询问。",
+  "Searched {n} of {all} files in {place}, not your other files.": "已在{place}的 {all} 个文件中搜索了 {n} 个，未搜索您的其他文件。",
+  "Searched the {n} file in {place}, not your other files.|Searched all {n} files in {place}, not your other files.": {
+    "other": "已搜索{place}中的全部 {n} 个文件，未搜索您的其他文件。"
+  },
+  "{n} paper could not be added.|{n} papers could not be added.": {
+    "other": "有 {n} 篇论文未能添加。"
+  },
+  "The Shelf, saved searches, your own and starred categories, and what you corrected: categories, senders and which files are versions of one document.": "书架、保存的搜索、你自己的类别和加星标的类别，以及你更正过的内容：类别、发件人，以及哪些文件是同一文档的不同版本。",
+  "Your workflows, and the passwords and certificates given to them since PDFBrick started. Those are never kept on disk.": "你的工作流，以及自 PDFBrick 启动以来提供给它们的密码和证书。这些从不保存到磁盘。",
+  "Clear your notebooks?": "清除你的笔记本？",
+  "Notebooks cleared.": "笔记本已清除。",
+  "Notebooks": "笔记本",
+  "Every notebook in Notes, with its pages, drawings and attached files.": "“笔记”中的所有笔记本，包括其页面、绘图和附加文件。",
+  "Notes is open. Close it, then try again.": "“笔记”正打开着。请关闭后重试。",
+  "Clear your databases?": "清除你的数据库？",
+  "Databases cleared.": "数据库已清除。",
+  "Databases": "数据库",
+  "The databases you made in Database, with their records.": "你在“数据库”中创建的数据库及其记录。",
+  "Clear your books in Publish?": "清除你在“出版”中的图书？",
+  "Books in Publish cleared.": "“出版”中的图书已清除。",
+  "Books in Publish": "“出版”中的图书",
+  "The books you put together in Publish. Files already made from them stay.": "你在“出版”中编排的图书。已由它们生成的文件会保留。",
+  "Clear the dashboard?": "清除仪表板？",
+  "Dashboard cleared.": "仪表板已清除。",
+  "Its charts and numbers, with the data kept in them.": "其中的图表和数字，以及其中保存的数据。",
+  "Clear the print counter? The poster you printed stops working.": "清除打印柜台？你打印的海报将失效。",
+  "Print counter cleared.": "打印柜台已清除。",
+  "The shop and its prices, the code on its poster, the Wi-Fi name and password, and the count of the day.": "店铺及其价格、海报上的代码、Wi-Fi 名称和密码，以及当天的统计。",
+  "The print counter is open. Close it, then try again.": "打印柜台正打开着。请关闭后重试。",
+  "Clear your name?": "清除你的姓名？",
+  "Your name cleared.": "你的姓名已清除。",
+  "Your name": "你的姓名",
+  "The name on your comments and on the versions you add to a workspace.": "显示在你的批注以及你添加到工作区的版本上的姓名。",
+  "What Ask remembers is cleared in Ask, under Memory. Workspaces, apps and visual notes are removed where you made them.": "Ask 记住的内容可在 Ask 的 Memory 中清除。工作区、应用和图文笔记请在创建它们的地方移除。",
+  "PDFBrick puts that first. More tools can be turned on in Settings, under View and packs, and you can change this there.": "PDFBrick 会将它放在首位。更多工具可在“设置”的“视图和工具包”中打开，你也可以在那里更改此选择。",
+  "PDFBrick does not start by itself any more: {why}": "PDFBrick 不再自动启动：{why}",
+  "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "拖过要保留的部分，或用方向键和 Shift + 方向键选择。按 Enter 保留所选部分，未选择时保留全部。按 Esc 取消。",
+  "Screenshot": "截图",
+  "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "使用键盘时，在图片上：Enter 添加标记，方向键移动标记，Shift + 方向键调整大小。",
+  "The regex search took too long and was stopped. Try a narrower pattern.": "正则表达式搜索耗时过长，已停止。请尝试更精确的表达式。"
 }

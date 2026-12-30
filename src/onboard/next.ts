@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n';
 import type { PDFPage } from 'pdf-lib';
 import { visibleBox } from '../core/page-size';
 import { registerSuggestions, openSuggestions, type Suggestion } from './suggest';
-import { may } from '../core/rights';
+import { may, type What } from '../core/rights';
 
 /** A page's size as it is shown, which is the space a drawing is in (draw/pdf.ts): the crop box, turned with the page. */
 export function shownSize(pg: PDFPage) {
@@ -17,7 +17,7 @@ export function shownSize(pg: PDFPage) {
 
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
-interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect' }
+interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect'; /** what the file's rights must allow: editing when not said, nothing ('look') for a step that only looks at the file or takes it along */ needs?: What | 'look' }
 
 /** Whether a file is a scan, for the version of it that was looked at. */
 const scans = new Map<string, { rev: string; scan: boolean }>();
@@ -27,7 +27,7 @@ const tool = (id: string) => async () => (await import('../app/actions')).runToo
 const ws = (w: 'edit' | 'draw' | 'inspect') => () => { state.workspace = w; refresh('chrome', 'workspace', 'doc'); };
 
 /** Send to…: the same menu every view has, for the file as a whole. */
-const sendStep = (): Step => ({ keep: true, label: t('Send to…'), hint: t('Check it, try its numbers, collect its values, present it'), run: async a => { if (state.activeDoc) (await import('../app/sendto')).sendTo(a, { kind: 'file', docId: state.activeDoc }); } });
+const sendStep = (): Step => ({ needs: 'look', keep: true, label: t('Send to…'), hint: t('Check it, try its numbers, collect its values, present it'), run: async a => { if (state.activeDoc) (await import('../app/sendto')).sendTo(a, { kind: 'file', docId: state.activeDoc }); } });
 
 /** The steps, read when the strip is shown so they are in the chosen language. */
 const STEPS = (): Record<Kind, Step[]> => ({
@@ -42,11 +42,11 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: t('Black out text'), hint: t('Redact: text under the marks is removed for real, and checked'), run: tool('redact') },
     { label: t('Make it smaller'), hint: t('Compress the PDF'), run: tool('compress') },
-    { label: t('See what it hides'), hint: t('PDF Detective: scripts, hidden text, signatures'), run: ws('inspect'), to: 'inspect' },
+    { label: t('See what it hides'), hint: t('PDF Detective: scripts, hidden text, signatures'), run: ws('inspect'), to: 'inspect', needs: 'look' },
     sendStep(),
   ],
   drawing: [
-    { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), run: async () => {
+    { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), needs: 'copy', run: async () => {
       const id = state.activeDoc!, { PDFDocument } = await import('pdf-lib');
       const size = shownSize((await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)));
       const { openLooks } = await import('../draw/look-dialog');
@@ -54,8 +54,8 @@ const STEPS = (): Record<Kind, Step[]> => ({
     } },
     { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
-    { label: t('Present it'), hint: t('Full screen, page by page'), run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
-    { label: t('Compare with another version'), hint: t('Compare files: what boxes and links changed'), run: async () => (await import('../workspaces/inspect')).openTab('files') },
+    { label: t('Present it'), hint: t('Full screen, page by page'), needs: 'look', run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
+    { label: t('Compare with another version'), hint: t('Compare files: what boxes and links changed'), needs: 'look', run: async () => (await import('../workspaces/inspect')).openTab('files') },
     sendStep(),
   ],
   write: [
@@ -64,7 +64,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: t('Page colour'), hint: t('A soft colour on every page; Print can leave it out'), keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
     { label: t('Lock with a password'), hint: t('Protect: a password to open it, and whether printing and copying are allowed'), run: tool('protect') },
-    { label: t('Print'), hint: t('Ctrl+P'), keep: true, run: async () => (await import('../app/print')).printActive() },
+    { label: t('Print'), hint: t('Ctrl+P'), needs: 'print', keep: true, run: async () => (await import('../app/print')).printActive() },
     { label: t('Save as Word or PDF'), hint: t('Save as… keeps it editable as a .docx, or makes a PDF'), run: async a => {
       /* a choice of format, never a PDF straight away (OFFICE-3): Write's own Save as menu, else the formats menu */
       const own = [...document.querySelectorAll<HTMLElement>('[data-pop="saveas"]')].find(b => b.offsetParent);
@@ -109,7 +109,7 @@ registerSuggestions(async m => {
   if (m.dot) return [];
   const kind = await kindOf(m.docId);
   /* (a file that may not be edited is looked at and sent, not changed) */
-  const steps = STEPS()[kind].filter(s => may(m.docId!, 'edit') || s.to === 'inspect');
+  const steps = STEPS()[kind].filter(s => s.needs === 'look' || may(m.docId!, s.needs ?? 'edit'));
   return steps.filter(s => s.to !== m.workspace).map((s, i): Suggestion => ({ id: `next:${kind}:${i}`, group: 'file', label: s.label, hint: s.hint, icon: NEXT, run: a => s.run(a) }));
 });
 

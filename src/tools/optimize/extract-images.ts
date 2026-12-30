@@ -5,6 +5,7 @@ import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { t, tn } from '../../i18n/i18n';
 import { filtersOf, pictureSamples } from '../../inspect/stream';
+import { streamText, tokens } from '../../core/content';
 
 /** 100 megapixels: far beyond any real picture in a PDF. */
 const MAX_PIXELS = 100_000_000;
@@ -114,6 +115,22 @@ export async function exportPicture(obj: PDFRawStream, ctx: PDFContext, name: st
   return rgba ? { name: `${name}.png`, bytes: await png(rgba, W, H) } : null;
 }
 
+/** The sizes of the pictures written straight into the drawing (BI … EI) of pages, reused drawings and patterns. */
+export function inlinePictures(doc: PDFDocument): { w: number; h: number }[] {
+  const out: { w: number; h: number }[] = [];
+  const read = (src: string) => {
+    if (!/\bBI\b/.test(src)) return;
+    for (const tk of tokens(src)) {
+      if (tk.t !== 'op' || tk.v !== 'BI' || tk.at === undefined || tk.end === undefined) continue;
+      const head = src.slice(tk.at + 2, tk.end).split(/\sID\s/)[0], num = (re: RegExp) => Number(re.exec(head)?.[1] ?? 0);
+      out.push({ w: num(/\/(?:W|Width)\s+(\d+)/), h: num(/\/(?:H|Height)\s+(\d+)/) });
+    }
+  };
+  for (const p of doc.getPages()) read(streamText(doc, p.node.get(PDFName.of('Contents'))));
+  for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFRawStream && (o.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || o.dict.has(PDFName.of('PatternType')))) read(streamText(doc, o));
+  return out;
+}
+
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
@@ -140,6 +157,8 @@ export async function run(ctx: ToolContext) {
       if (f) { files.push(f); n++; } else skipped++;
     } catch { skipped++; }
   }
+  /* (not saved, so they are said) */
+  for (const { w, h } of inlinePictures(doc)) if (w * h < 64 * 64) tiny++; else skipped++;
   const small = tiny ? ` ${tn(tiny, '{n} very small picture (under 64 × 64 pixels, such as icons) was left out.', '{n} very small pictures (under 64 × 64 pixels, such as icons) were left out.')}` : '';
   if (!files.length) { ctx.toast(skipped ? `${tn(skipped, "Found {n} picture in formats PDFBrick can't export yet. PDF to images saves whole pages instead.", "Found {n} pictures in formats PDFBrick can't export yet. PDF to images saves whole pages instead.")}${small}` : tiny ? t('Only very small pictures here: {n} under 64 × 64 pixels (such as icons), which are not saved.', { n: tiny }) : t('No pictures in this file.')); return; }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);

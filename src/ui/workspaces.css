@@ -1941,6 +1941,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .capdlg .captools .secondary { height: 32px; font-size: 12.5px; }
 .capdlg .capstage { flex: 1; min-height: 0; position: relative; background: var(--canvas); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .capdlg .capstage canvas { position: absolute; inset: 0; cursor: crosshair; }
+.capdlg .capstage canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .capdlg .fl { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-2); }
 .capdlg .ffoot { display: flex; align-items: center; gap: 8px; }
 .capdlg .fhead, .capdlg .ffoot { flex-wrap: wrap; } .capdlg .ffoot button { white-space: nowrap; }

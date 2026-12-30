@@ -181,12 +181,14 @@ function mediaAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
  *  its own). Listed first, so the caller may change them as it goes. */
 export function everyDict(ctx: PDFContext): PDFDict[] {
   const out: PDFDict[] = [], seen = new Set<unknown>();
-  const walk = (o: unknown, depth: number) => {
-    if (depth > 60 || seen.has(o)) return;
-    if (o instanceof PDFDict) { seen.add(o); out.push(o); for (const [, v] of o.entries()) walk(v, depth + 1); }
-    else if (o instanceof PDFArray) { seen.add(o); for (const v of o.asArray()) walk(v, depth + 1); }
-  };
-  for (const [, obj] of ctx.enumerateIndirectObjects()) walk(obj instanceof PDFStream ? obj.dict : obj, 0);
+  /* (however deep one is written in another: what was not looked at would stay in a clean copy, unsaid) */
+  for (const [, obj] of ctx.enumerateIndirectObjects()) for (const todo: unknown[] = [obj instanceof PDFStream ? obj.dict : obj]; todo.length;) {
+    const o = todo.pop();
+    if (!(o instanceof PDFDict || o instanceof PDFArray) || seen.has(o)) continue;
+    seen.add(o);
+    if (o instanceof PDFDict) out.push(o);
+    todo.push(...(o instanceof PDFDict ? o.values() : o.asArray()).filter(v => v instanceof PDFDict || v instanceof PDFArray).reverse());
+  }
   return out;
 }
 
@@ -210,7 +212,7 @@ function riskyAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
 /** The layers hidden in the default view: those in /OFF, or, when /BaseState is /OFF, every layer not in /ON; and
  *  a layer whose own usage says it starts hidden on screen (/Usage /View /ViewState /OFF) when the file has no
  *  default view or that view applies usage on viewing (/AS with the /View event). */
-function hiddenLayers(oc: PDFDict, ctx: PDFContext): Set<string> {
+export function hiddenLayers(oc: PDFDict, ctx: PDFContext): Set<string> {
   const d = oc.lookup(PDFName.of('D'));
   const refs = (k: string, from: PDFDict | undefined) => { const a = from?.lookup(PDFName.of(k)); return a instanceof PDFArray ? a.asArray().filter((r): r is PDFRef => r instanceof PDFRef).map(r => r.toString()) : []; };
   const dd = d instanceof PDFDict ? d : undefined;
@@ -235,18 +237,19 @@ function hiddenLayers(oc: PDFDict, ctx: PDFContext): Set<string> {
 }
 
 /** Whether optional content (a layer, or a membership dictionary that combines layers) is hidden in the default
- *  view. A membership dictionary follows its /VE expression, else its /P rule over its /OCGs (AnyOn by default). */
-function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boolean {
-  if (depth > 20) return false;
+ *  view. A membership dictionary follows its /VE expression, else its /P rule over its /OCGs (AnyOn by default).
+ *  `lost` is called when it is nested too deep to follow: it then counts as shown. */
+function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, lost: () => void, depth = 0): boolean {
+  if (depth > 20) { lost(); return false; }
   const ref = o instanceof PDFRef ? o.toString() : '';
   const d = o instanceof PDFRef ? ctx.lookup(o) : o;
   if (!(d instanceof PDFDict)) return false;
   if (d.get(PDFName.of('Type'))?.toString() !== '/OCMD') return !!ref && off.has(ref);
-  const on = (x: unknown): boolean => !isHidden(x, off, ctx, depth + 1);
+  const on = (x: unknown): boolean => !isHidden(x, off, ctx, lost, depth + 1);
   const ve = d.lookup(PDFName.of('VE'));
   if (ve instanceof PDFArray) {
     const evalVe = (e: unknown, k: number): boolean => {
-      if (k > 20) return true;
+      if (k > 20) { lost(); return true; }
       const v = e instanceof PDFRef ? ctx.lookup(e) : e;
       if (!(v instanceof PDFArray)) return on(e);
       const op = v.get(0)?.toString(), args = v.asArray().slice(1);
@@ -617,8 +620,9 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   const oc = cat.lookup(PDFName.of('OCProperties'));
   if (o.layers && oc instanceof PDFDict) offRefs = hiddenLayers(oc, ctx);
   /* (a membership can hide its part while every layer is on: shown only when another is off, "not A") */
-  const rules = o.layers && oc instanceof PDFDict ? ctx.enumerateIndirectObjects().filter(([r, d]) => d instanceof PDFDict && String(d.get(PDFName.of('Type'))) === '/OCMD' && isHidden(r, offRefs, ctx)).length : 0;
-  const shut = offRefs.size || rules, hidden = (v: unknown) => shut > 0 && isHidden(v, offRefs, ctx);
+  let tooDeep = false; const lost = () => { tooDeep = true; };
+  const rules = o.layers && oc instanceof PDFDict ? ctx.enumerateIndirectObjects().filter(([r, d]) => d instanceof PDFDict && String(d.get(PDFName.of('Type'))) === '/OCMD' && isHidden(r, offRefs, ctx, lost)).length : 0;
+  const shut = offRefs.size || rules, hidden = (v: unknown) => shut > 0 && isHidden(v, offRefs, ctx, lost);
   if (shut) {
     // pictures and reused drawings on a hidden layer (their own /OC entry) are emptied wherever they are drawn, and
     // comments on one are removed: once the layers are gone, a reader would show them
@@ -643,7 +647,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     return names;
   };
   if (shut || o.hiddenText || o.bookmarks) {
-    let changed = 0;
+    let changed = 0, unread = 0;
     // a reused part drawn while text is invisible (3 Tr, then /Fx Do) inherits that mode, so its text is invisible
     // there too. It is drawn instead from a copy without that text; where the same part is drawn visibly it stays.
     const hiddenCopies = new Map<string, PDFRef>();
@@ -699,7 +703,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const pr = props instanceof PDFDict ? props.lookup(PDFName.of('Properties')) : undefined;
       const offNames = offNamesOf(pr);
       let src: string;
-      try { src = latin(decodePDFRawStream(obj).decode()); } catch { continue; }
+      try { src = latin(decodePDFRawStream(obj).decode()); } catch { unread++; continue; }
       /* (a scan's words are often in a reused part) */
       const cleaned = cleanStream(src, offNames, o.hiddenText && !scans?.size, copies.has(ref.toString()) ? undefined : onDoIn(props, 0), !!o.bookmarks, clearIn(props));
       if (cleaned.s === src) continue;
@@ -708,6 +712,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       ctx.assign(ref, ns);
       if (cleaned.text) changed++;
     }
+    if (unread) left.push(tn(unread, '{n} reused part of the pages that could not be read: it may hold hidden text', '{n} reused parts of the pages that could not be read: they may hold hidden text'));
     changed += hiddenCopies.size;
     words ||= changed > 0 || shut > 0;
     /* (a layer's name can say what is on it, and no list shows the names once the layers are gone) */
@@ -715,6 +720,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (shut) { cat.delete(PDFName.of('OCProperties')); removed.push(tn(shut, '{n} hidden layer', '{n} hidden layers')); }
     if (changed && o.hiddenText) removed.push(tn(changed, 'Invisible text in {n} page or reused part (note: this also removes OCR text layers)', 'Invisible text in {n} pages or reused parts (note: this also removes OCR text layers)'));
   }
+  if (tooDeep) left.push(t('What is shown only by a rule about layers that is too deep to follow: it may have been hidden'));
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
   dropUndrawn(doc);
   const gone = collectGarbage(doc);

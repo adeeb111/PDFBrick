@@ -1,6 +1,6 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
-import { visibleBox } from './page-size';
+import { visibleBox, ownCrop } from './page-size';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, type PDFObject, degrees, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, setGraphicsState, type PDFImage } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
@@ -9,7 +9,7 @@ import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
 import { flattenFields, refreshFields } from './form-flatten';
 import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, markLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { jpegOrientation, orientMatrix, stripJpegMeta, turnsSideways } from '../formats/photo-meta';
 import { t } from '../i18n/i18n';
@@ -270,9 +270,10 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
   // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
   // a blank is put into the page-tree branch of the page beside it, and would take that branch's turn on top of the
-  // shown size it was given (a landscape blank beside a portrait page): it is set upright on its own
+  // shown size it was given (a landscape blank beside a portrait page): it is set upright on its own. That branch's
+  // crop is not taken either (ownCrop)
   /* (a page may count in units of several points: its blank does too, or it would come out that much smaller) */
-  const put = (at: number, size: [number, number], like: PDFPage) => { const u = like.node.get(PDFName.of('UserUnit')), p = d.insertPage(at, size); p.setRotation(degrees(0)); if (u) p.node.set(PDFName.of('UserUnit'), u); };
+  const put = (at: number, size: [number, number], like: PDFPage) => { const u = like.node.get(PDFName.of('UserUnit')), p = d.insertPage(at, size); p.setRotation(degrees(0)); ownCrop(p, size); if (u) p.node.set(PDFName.of('UserUnit'), u); };
   if (where === 'start') { put(0, sz(0), d.getPage(0)); labels?.unshift(blank); }
   else if (where === 'end') { put(d.getPageCount(), sz(d.getPageCount() - 1), d.getPage(d.getPageCount() - 1)); labels?.push(blank); }
   else for (let i = d.getPageCount() - 1; i >= 0; i--) { put(i + 1, sz(i), d.getPage(i)); labels?.splice(i + 1, 0, blank); }
@@ -286,6 +287,7 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
   const out = await PDFDocument.create();
   const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
   // each scan's layers are listed as its pages come, so each keeps its own hidden ones
+  markLayers(f); markLayers(b);
   const fp = await out.copyPages(f, f.getPageIndices());
   dropPageScripts(fp);
   carryLayers(f, out);
@@ -316,6 +318,7 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError(t('Columns and rows must be whole numbers from 1, at most 100 pieces a page.'));
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   // all pages are copied in one go, so fonts and pictures they share are copied once, not once per page
+  markLayers(src);
   const all = await out.copyPages(src, src.getPageIndices());
   dropPageScripts(all);
   // a link to another page opens that page's first piece, not a stray copy of the page
@@ -328,12 +331,13 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
     const copies = [first, ...Array.from({ length: cols * rows - 1 }, () => { const leaf = first.node.clone(); return PDFPage.of(leaf, out.context.register(leaf), out); })];
     /* each piece keeps the comments, links and form boxes that fall on it. A mark or a link that reaches over a cut is on
        every piece it reaches (the page's edge cuts the mark; a link is cut to its piece); notes and form boxes, which
-       are one thing, go to the piece their middle is on */
+       are one thing, go to the piece their middle is on. One that falls on no piece (its place is off the page, or not
+       written) stays with the first, so no field or comment is lost */
     const list = first.node.lookup(PDFName.of('Annots')), used = new Set<PDFObject>();
     const marks = (list instanceof PDFArray ? list.asArray() : []).flatMap(r => {
       const a = out.context.lookup(r), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
-      if (!(a instanceof PDFDict) || !(rect instanceof PDFArray) || rect.size() < 4) return [];
-      const n = rect.asArray().map(v => Number((v as { asNumber?: () => number }).asNumber?.() ?? NaN));
+      if (!(a instanceof PDFDict)) return [];
+      const n = (rect instanceof PDFArray ? rect.asArray() : []).map(v => Number((v as { asNumber?: () => number }).asNumber?.() ?? NaN));
       return [{ r, a, sub: a.get(PDFName.of('Subtype'))?.toString() ?? '', x1: Math.min(n[0], n[2]), y1: Math.min(n[1], n[3]), x2: Math.max(n[0], n[2]), y2: Math.max(n[1], n[3]) }];
     });
     const keepOn = (p: typeof copies[number], x: number, y: number, w: number, h: number) => {
@@ -372,6 +376,12 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
       out.addPage(p);
       from.push(i);
     });
+    const left = marks.filter(m => !used.has(m.r));
+    if (left.length) {
+      for (const m of left) if (m.a.has(PDFName.of('P'))) m.a.set(PDFName.of('P'), first.ref);
+      const on = first.node.lookup(PDFName.of('Annots'));
+      first.node.set(PDFName.of('Annots'), out.context.obj([...(on instanceof PDFArray ? on.asArray() : []), ...left.map(m => m.r)]));
+    }
   }
   // the form (with its answers), bookmarks and page labels come too: each to the first piece of its page
   carryAlong(src, out, from, out.getPages());

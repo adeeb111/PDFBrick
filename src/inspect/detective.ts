@@ -7,6 +7,8 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRe
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import { decodeCapped } from './stream';
+import { hasFontFile } from './font-doctor';
+import { everyDict, hiddenLayers } from '../secure/clean';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export type Level = 'ok' | 'note' | 'warn';
@@ -155,7 +157,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const fromReader = await r.withDoc(bytes, async (e, d) => ({
     scripts: js ? [] : await e.getDocumentJavaScriptActions(d).toPromise().catch(() => []),
     attachments: await e.getAttachments(d).toPromise().catch(() => []),
-  })).catch(() => ({ scripts: [], attachments: [] }));
+    opened: true,
+  })).catch(() => ({ scripts: [], attachments: [], opened: false }));
   if (!js) js = fromReader.scripts.length;
   // an XFA form carries its own scripts, in its XML
   let unread = false;
@@ -163,8 +166,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     const x = acro.lookup(PDFName.of('XFA')), parts = x instanceof PDFArray ? x.asArray().map(p => (p instanceof PDFRef ? ctx.lookup(p) : p)) : [x];
     for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodeCapped(p, 32 << 20).bytes).match(/<(?:[\w.-]+:)?script\b/gi) ?? []).length; } catch { unread = true; } }
   }
-  if (unread && !js) act.push({ level: 'warn', title: t('Part of the form could not be read'), detail: t('It may hold scripts. PDFBrick never runs them. Treat this file with care.') });
-  else act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
+  if (unread) act.push({ level: 'warn', title: t('Part of the form could not be read'), detail: t('It may hold scripts. PDFBrick never runs them. Treat this file with care.') });
+  if (js || !unread) act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media || remote || fileLink || submit ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
   if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });
@@ -203,8 +206,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (offPage) hid.push({ level: 'note', title: tn(offPage, '{n} picture outside the page', '{n} pictures outside the page'), detail: t('Drawn where no reader shows them.') });
   const oc = doc.catalog.lookup(PDFName.of('OCProperties'));
   if (oc instanceof PDFDict) {
-    const d = oc.lookup(PDFName.of('D')), off = d instanceof PDFDict ? d.lookup(PDFName.of('OFF')) : undefined;
-    const n = off instanceof PDFArray ? off.size() : 0;
+    /* (as Secure Export finds them: a file can also say that all layers start off but a few) */
+    const n = hiddenLayers(oc, ctx).size;
     hid.push({ level: n ? 'warn' : 'note', title: n ? tn(n, '{n} hidden layer', '{n} hidden layers') : t('Has layers'), detail: n ? t('Some content is switched off and only shows when its layer is turned on.') : t('Content is split into layers; all are on.') });
   }
   if (ART_KEYS.some(k => doc.catalog.get(PDFName.of(k)))) hid.push({ level: 'note', title: t('Edited with PDFBrick'), detail: t('Drawings or replaced text from PDFBrick. Replaced PDF text is still in the file under its cover unless it was redacted.') });
@@ -214,14 +217,15 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
 
   // ---- fonts
   const fontRows: string[][] = [];
-  for (const [, o] of ctx.enumerateIndirectObjects()) {
-    if (!(o instanceof PDFDict) || o.get(PDFName.of('Type'))?.toString() !== '/Font') continue;
+  /* (a font can be written straight into a page's resources, with no object of its own) */
+  for (const o of everyDict(ctx)) {
+    if (o.get(PDFName.of('Type'))?.toString() !== '/Font') continue;
     const sub = o.get(PDFName.of('Subtype'))?.toString().slice(1) ?? '';
     if (sub === 'CIDFontType0' || sub === 'CIDFontType2') continue; /* shown through their Type0 parent */
     let fd = o.lookup(PDFName.of('FontDescriptor'));
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }
-    const emb = fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
+    const emb = hasFontFile(fd);
     const base = o.lookup(PDFName.of('BaseFont')), name = base instanceof PDFName ? nameText(base) : t('(unnamed)');
     fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? t('Embedded (subset)') : t('Embedded')) : sub === 'Type3' ? t('Drawn shapes') : t('Not embedded')]);
   }
@@ -238,7 +242,10 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (enc) {
     const ed = enc instanceof PDFRef ? ctx.lookup(enc) : enc;
     const V = ed instanceof PDFDict ? (ed.get(PDFName.of('V')) as PDFNumber | undefined)?.asNumber() : undefined;
-    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: t('Encrypted ({kind})', { kind: V === 5 ? 'AES-256' : V === 4 ? t('AES-128 or RC4-128') : V ? t('old RC4') : t('kind not stated') }), detail: V && V < 4 ? t('This old encryption is weak and easy to break.') : V ? t('Readers need the password, or respect the permission limits.') : t('The file does not say which encryption it uses, so how strong it is cannot be told.') });
+    /* (kind 4 names its cipher in the filter its streams use) */
+    const cf = ed instanceof PDFDict ? ed.lookup(PDFName.of('CF')) : undefined, stm = ed instanceof PDFDict ? ed.lookup(PDFName.of('StmF')) : undefined, main = cf instanceof PDFDict && stm instanceof PDFName ? cf.lookup(stm) : undefined;
+    const cfm = main instanceof PDFDict ? main.lookup(PDFName.of('CFM'))?.toString() : undefined, old = !!V && (V < 4 || (V === 4 && cfm === '/V2'));
+    sec.push({ level: !V || old ? 'warn' : fromReader.opened ? 'note' : 'ok', title: t('Encrypted ({kind})', { kind: V === 5 ? 'AES-256' : V === 4 ? (cfm === '/V2' ? 'RC4-128' : cfm === '/AESV2' ? 'AES-128' : t('AES-128 or RC4-128')) : V ? t('old RC4') : t('kind not stated') }), detail: old ? t('This old encryption is weak and easy to break.') : !V ? t('The file does not say which encryption it uses, so how strong it is cannot be told.') : fromReader.opened ? t('It opens without a password, so anyone with the file can read it. Its limits only ask readers to respect them.') : t('Readers need the password, or respect the permission limits.') });
   } else sec.push({ level: 'ok', title: t('Not encrypted'), detail: t('Anyone with the file can open it.') });
   out.push({ id: 'security', title: t('Security'), findings: sec });
   return out;

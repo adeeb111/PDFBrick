@@ -5,7 +5,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
-import { t } from '../../i18n/i18n';
+import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
@@ -22,27 +22,33 @@ export async function run(ctx: ToolContext) {
   const n = qr.getModuleCount(), pages = parsePages(String(v.pages), total);
   // the white square leaves the 4-module quiet zone readers need; modules under about 0.3 mm are too small for a
   // phone camera, so a long text makes the code bigger than asked (and says so)
-  const least = Math.ceil((n + 2 * QUIET) * MIN_MODULE), S = Math.min(400, Math.max(Number(v.size), least)), m = S / (n + 2 * QUIET);
+  const least = Math.ceil((n + 2 * QUIET) * MIN_MODULE), S = Math.min(400, Math.max(Number(v.size), least)), under = v.caption ? 12 : 0;
+  /* pages too small for the code at that size: it is made to fit them, and said */
+  let fitted = 0, fine = 0;
   await ctx.controller.apply(id, {
     kind: 'qr', label: t('Added QR code'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       const st = new Stamper(doc);
+      fitted = fine = 0;
       for (const i of pages) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page), pos = String(v.pos);
         // place in displayed space, then draw in PDF space for unrotated pages (rotated pages: same corner after rotation)
-        const x = pos === 'c' ? (w - S) / 2 : pos.endsWith('l') ? 24 : w - S - 24;
-        const yTop = pos === 'c' ? (h - S) / 2 : pos.startsWith('t') ? 24 : h - S - 24 - (v.caption ? 12 : 0);
+        const s = Math.min(S, w, h - under), m = s / (n + 2 * QUIET), edge = Math.min(24, (w - s) / 2), edgeY = Math.min(24, (h - under - s) / 2);
+        if (s < S) { fitted++; if (s < least) fine++; }
+        const x = pos === 'c' ? (w - s) / 2 : pos.endsWith('l') ? edge : w - s - edge;
+        const yTop = pos === 'c' ? Math.min((h - s) / 2, h - under - s) : pos.startsWith('t') ? edgeY : h - s - edgeY - under;
         // drawn in the page's displayed space (top-left origin, y down), so turned pages get it in the right corner
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...shownMatrix(page)));
-        page.drawRectangle({ x, y: yTop, width: S, height: S, color: rgb(1, 1, 1) });
+        page.drawRectangle({ x, y: yTop, width: s, height: s, color: rgb(1, 1, 1) });
         drawQrModules(page, qr, x + QUIET * m, yTop + QUIET * m, m);
         page.pushOperators(popGraphicsState());
-        if (v.caption) await st.draw(page, [{ s: String(v.caption), x: x + S / 2, y: yTop + S + 8, size: 8, color: '#16181D', anchor: 'middle' }]);
+        if (v.caption) await st.draw(page, [{ s: String(v.caption), x: x + s / 2, y: yTop + s + 8, size: 8, color: '#16181D', anchor: 'middle' }]);
       }
       await st.finish();
       return doc.save();
     },
   });
-  ctx.toast(S > Number(v.size) ? t('QR code added, {n} pt wide: smaller, its dots would be too fine for phone cameras to read.', { n: S }) : t('QR code added.'));
+  const note = `${fitted ? ` ${tn(fitted, 'On {n} page it is smaller, to fit the page.', 'On {n} pages it is smaller, to fit the page.')}` : ''}${fine ? ` ${t('Phone cameras may not read it there: its dots are too fine.')}` : ''}`;
+  ctx.toast((S > Number(v.size) && fitted < pages.length ? t('QR code added, {n} pt wide: smaller, its dots would be too fine for phone cameras to read.', { n: S }) : t('QR code added.')) + note, fine ? 'bad' : undefined);
 }

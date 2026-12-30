@@ -17,8 +17,9 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Make searchable (OCR)', [
     ...langFields(),
-    { k: 'check', id: 'skip', label: 'Skip pages that already have any text', value: true },
+    { k: 'check', id: 'skip', label: 'Skip pages that already have text', value: true },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
+    { k: 'note', text: 'A scan with only a few typed words on it, such as a page number, is still read.' },
     { k: 'note', text: 'Runs on this computer; nothing is uploaded. About 2–6 seconds a page.' },
   ], 'Read pages');
   if (!v) return;
@@ -31,7 +32,7 @@ export async function run(ctx: ToolContext) {
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
   // no page read at all: each already had text and was skipped (a scan app's own text layer, as Adobe Scan adds)
-  if (!found.size && v.skip) { ctx.toast(ctx.unattended ? t('These pages already have text, so none was read again. To read them anyway, add --no-skip.') : t('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have any text".')); return; }
+  if (!found.size && v.skip) { ctx.toast(ctx.unattended ? t('These pages already have text, so none was read again. To read them anyway, add --no-skip.') : t('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have text".')); return; }
   /* (a page no direction reads well is said, never passed off as read) */
   const badly = poorly(found); if (badly) ctx.toast(badly);
   if (!n) { if (!badly) ctx.toast(t('No text was found on those pages.')); return; }

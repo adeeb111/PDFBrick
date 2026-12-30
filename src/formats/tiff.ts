@@ -56,6 +56,8 @@ export function readTiff(b: Uint8Array, part: (p: Part) => Promise<Uint8Array>):
   const need = kind === 2 ? 3 : kind === 5 ? 4 : 1; if (packed !== 7 && spp < need) throw new Error('the picture is damaged');
   const tiled = d.has(322), sw = tiled ? one(322, w) : w, sh = Math.min(tiled ? one(323, h) : one(278, h), tiled ? 65536 : h), at = d.get(tiled ? 324 : 273) ?? [], sizes = d.get(tiled ? 325 : 279) ?? [], palette = d.get(320), icc = d.has(34675) ? tagBytes(b, 34675) : undefined, tables = d.get(347);
   if (!sw || !sh || !at.length || sw * sh > 200_000_000) throw new Error('the picture is damaged');
+  /* (how many values a pixel has is only the file's word: a part of more than 1 GB is no picture that is read here) */
+  if (packed !== 7 && (spp > 4096 || Math.ceil(sw * spp * bits / 8) * sh > 1_000_000_000)) throw new Error('the picture is damaged');
   const across = Math.ceil(w / sw), down = Math.ceil(h / sh), max = (1 << Math.min(bits, 8)) - 1, extra = d.get(338)?.[0] ?? 0, seen = packed !== 7 && spp > need && kind !== 3 && (extra === 1 || extra === 2);
   const planes = apart ? spp : 1, each = apart ? 1 : spp, rowBytes = Math.ceil(sw * each * bits / 8);
   const bytesOf = (i: number) => { const o = at[i], n = sizes[i] ?? b.length - o; if (o === undefined || o >= b.length) throw new Error('the picture is cut short'); const raw = b.subarray(o, o + n); return one(266, 1) === 2 ? raw.map(x => { x = ((x & 0xf0) >> 4) | ((x & 15) << 4); x = ((x & 0xcc) >> 2) | ((x & 0x33) << 2); return ((x & 0xaa) >> 1) | ((x & 0x55) << 1); }) : raw; };

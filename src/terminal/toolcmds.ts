@@ -5,7 +5,7 @@
 import { controller } from '../app/state';
 import { insist } from '../core/controller';
 import { FULL, rightsOf, setRights } from '../core/rights';
-import { pdfRights } from '../core/pdf-rights';
+import { pdfRights, refusedOf } from '../core/pdf-rights';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
 import { parseFlags, runUnattended, settingsOf, describe, schemaOf, samplePdf, INTERACTIVE, NEEDS_WITH, type Output } from './unattended';
@@ -196,7 +196,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       // a file that cannot be read or checked fails on its own; the others are still checked
       try {
         const f = w ? await bytesOf(w, sh) : { name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes };
-        const r = await C.checkPdf(f.bytes, want, renderer);
+        /* (whether words are in it is said only of a file whose words may be copied) */
+        let no = w ? await refusedOf(f.bytes, 'copy') : ''; if (!w) try { insist(activeDoc()!, 'copy'); } catch (e) { no = (e as Error).message; }
+        const r = await C.checkPdf(f.bytes, want, renderer, undefined, undefined, no);
         if (r.some(x => !x.ok)) failed++;
         io.out(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) + '\n' : C.report(f.name, r));
       } catch (e) {

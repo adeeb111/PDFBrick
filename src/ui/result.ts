@@ -19,8 +19,11 @@ export function showResult(title: string, bars: Bar[], note = '') {
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
   el.querySelector('button')!.addEventListener('click', close);
   addEventListener('keydown', key);
-  // longer when the pointer is over it, so it can be read
-  let timer = setTimeout(close, 9000);
-  el.addEventListener('pointerenter', () => clearTimeout(timer));
-  el.addEventListener('pointerleave', () => { timer = setTimeout(close, 4000); });
+  // longer while the pointer or the keyboard is on it, so it can be read
+  let timer = setTimeout(close, 9000), over = false;
+  const hold = () => clearTimeout(timer), go = () => { hold(); if (el.isConnected && !over && !el.contains(document.activeElement)) timer = setTimeout(close, 4000); };
+  el.addEventListener('pointerenter', () => { over = true; hold(); });
+  el.addEventListener('pointerleave', () => { over = false; go(); });
+  el.addEventListener('focusin', hold);
+  el.addEventListener('focusout', () => setTimeout(go));
 }

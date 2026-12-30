@@ -27,36 +27,52 @@ async function grab(delay: number): Promise<ImageBitmap | null> {
   } finally { stream.getTracks().forEach(t => t.stop()); }
 }
 
-/** The part of a picture the person drags over (full screen, over the frozen frame). Enter or a click without a drag
- *  keeps all of it; Esc cancels. */
+/** The part of a picture the person drags over, or chooses with the arrow keys (full screen, over the frozen frame). Enter
+ *  with nothing chosen, or a click without a drag, keeps all of it; Esc cancels. */
 function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'capregion'; el.tabIndex = -1;
     /* (a dialog of its own: read out as one, and no key reaches the app behind it while it is open) */
-    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Drag over the part to keep. Enter keeps all of it; Esc cancels.'));
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.'));
     const c = document.createElement('canvas'); el.append(c);
-    el.insertAdjacentHTML('beforeend', `<p class="caphint">${esc(t('Drag over the part to keep. Enter keeps all of it; Esc cancels.'))}</p><div class="capsel" hidden></div>`);
+    el.insertAdjacentHTML('beforeend', `<p class="caphint">${esc(t('Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.'))}</p><div class="capsel" hidden></div>`);
     document.body.append(el); el.focus();
     const k = Math.min(innerWidth / img.width, innerHeight / img.height), ox = (innerWidth - img.width * k) / 2, oy = (innerHeight - img.height * k) / 2;
     c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; c.style.width = `${innerWidth}px`; c.style.height = `${innerHeight}px`;
     const g = c.getContext('2d')!; g.scale(devicePixelRatio, devicePixelRatio); g.drawImage(img, ox, oy, img.width * k, img.height * k);
     const sel = el.querySelector<HTMLElement>('.capsel')!;
-    let from: { x: number; y: number } | null = null;
+    let from: { x: number; y: number } | null = null, keyed: { x: number; y: number; x2: number; y2: number } | null = null;
     const done = (v: ImageBitmap | null) => { el.remove(); resolve(v); };
-    el.addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') done(null); if (e.key === 'Enter') done(img); });
-    el.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); sel.hidden = false; Object.assign(sel.style, { left: `${e.clientX}px`, top: `${e.clientY}px`, width: '0', height: '0' }); });
+    el.addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { done(null); return; }
+      if (e.key === 'Enter') { if (keyed) void keep(keyed.x, keyed.y, keyed.x2, keyed.y2); else done(img); return; }
+      const d = ARROWS[e.key]; if (!d || from) return;
+      /* the first arrow shows a box in the middle; then the arrows move it, and Shift with them sizes it (Ctrl: finely) */
+      const step = e.ctrlKey ? 1 : 16;
+      keyed = keyed ? nudge(keyed, d[0] * step, d[1] * step, e.shiftKey, innerWidth, innerHeight, Math.max(16, 9 * k)) : { x: innerWidth / 4, y: innerHeight / 4, x2: innerWidth * 3 / 4, y2: innerHeight * 3 / 4 };
+      sel.hidden = false; Object.assign(sel.style, { left: `${keyed.x}px`, top: `${keyed.y}px`, width: `${keyed.x2 - keyed.x}px`, height: `${keyed.y2 - keyed.y}px` });
+    });
+    el.addEventListener('pointerdown', e => { keyed = null; from = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); sel.hidden = false; Object.assign(sel.style, { left: `${e.clientX}px`, top: `${e.clientY}px`, width: '0', height: '0' }); });
     el.addEventListener('pointermove', e => { if (!from) return; Object.assign(sel.style, { left: `${Math.min(e.clientX, from.x)}px`, top: `${Math.min(e.clientY, from.y)}px`, width: `${Math.abs(e.clientX - from.x)}px`, height: `${Math.abs(e.clientY - from.y)}px` }); });
-    el.addEventListener('pointerup', async e => {
-      if (!from) return;
-      const x0 = (Math.min(e.clientX, from.x) - ox) / k, y0 = (Math.min(e.clientY, from.y) - oy) / k, w = Math.abs(e.clientX - from.x) / k, h = Math.abs(e.clientY - from.y) / k;
-      from = null;
+    el.addEventListener('pointerup', e => { if (!from) return; const a = from; from = null; void keep(a.x, a.y, e.clientX, e.clientY); });
+    const keep = async (ax: number, ay: number, bx: number, by: number) => {
+      const x0 = (Math.min(bx, ax) - ox) / k, y0 = (Math.min(by, ay) - oy) / k, w = Math.abs(bx - ax) / k, h = Math.abs(by - ay) / k;
       if (w < 8 || h < 8) { done(img); return; }
       const r = within(x0, y0, w, h, img.width, img.height);
       if (!r) { done(img); return; }
       done(await createImageBitmap(img, r.x, r.y, r.w, r.h));
-    });
+    };
   });
+}
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+/** A box moved by dx, dy inside W x H, or with `size` its far corner moved, never closer than `least` to the first (0: anywhere, so an arrow can turn round). */
+export function nudge(b: { x: number; y: number; x2: number; y2: number }, dx: number, dy: number, size: boolean, W: number, H: number, least: number) {
+  const clamp = (v: number, a: number, z: number) => Math.max(a, Math.min(z, v));
+  if (size) return { ...b, x2: clamp(b.x2 + dx, least ? Math.min(W, b.x + least) : 0, W), y2: clamp(b.y2 + dy, least ? Math.min(H, b.y + least) : 0, H) };
+  const mx = clamp(dx, -Math.min(b.x, b.x2), W - Math.max(b.x, b.x2)), my = clamp(dy, -Math.min(b.y, b.y2), H - Math.max(b.y, b.y2));
+  return { x: b.x + mx, y: b.y + my, x2: b.x2 + mx, y2: b.y2 + my };
 }
 
 /** The part of a W x H picture inside a dragged box (picture pixels; it may start or end outside the picture, in the
@@ -103,7 +119,8 @@ export async function openScreenshotStudio() {
     <p class="hint">${esc((onLinux() ? t('Take a screenshot with your desktop’s own tool and press Ctrl+V here.') : t('Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.')))}</p>
     <div class="capbody"><nav class="captray" aria-label="${esc(t('Screenshots'))}"></nav>
       <div class="capmain"><div class="captools" role="radiogroup" aria-label="${esc(t('Mark up'))}">${([['box', t('Box')], ['arrow', t('Arrow')], ['num', t('Step number')], ['black', t('Black out')]] as [Tool, string][]).map(([v, l]) => `<label><input type="radio" name="captool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}<button class="secondary press" data-undo>${esc(t('Undo mark'))}</button><button class="secondary press" data-ocr>${esc(t('Copy its text'))}</button><button class="secondary press" data-del>${esc(t('Remove'))}</button></div>
-        <div class="capstage"><canvas></canvas><p class="hint capempty">${esc(t('No screenshots yet.'))}</p></div>
+        <div class="capstage"><canvas tabindex="0" role="application" aria-label="${esc(t('Screenshot'))}" aria-describedby="capkeys"></canvas><p class="hint capempty">${esc(t('No screenshots yet.'))}</p></div>
+        <p class="hint" id="capkeys" hidden>${esc(t('With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.'))}</p>
         <label class="fl">${esc(t('Caption'))}<input data-caption placeholder="${esc(t('What this step shows, for the how-to document'))}" autocomplete="off"></label></div></div>
     <div class="row ffoot"><span class="grow"></span><button class="secondary press" data-png>${esc(t('Save as pictures'))}</button><button class="secondary press" data-draw>${esc(t('Open in Draw'))}</button><button class="secondary press" data-x>${esc(t('Close'))}</button><button class="primary press" data-doc>${esc(t('Make a how-to document'))}</button></div>
   </div>`;
@@ -114,7 +131,7 @@ export async function openScreenshotStudio() {
   const add = (img: ImageBitmap) => { shots.push({ id: Math.random().toString(36).slice(2), img, caption: '', marks: [] }); cur = shots.length - 1; draw(); $<HTMLInputElement>('[data-caption]').focus(); };
   const draw = () => {
     $('.captray').innerHTML = shots.map((s, i) => `<button class="${i === cur ? 'on' : ''}" data-i="${i}" aria-label="${esc(t('Screenshot {n}', { n: i + 1 }))}"><b>${i + 1}</b><span>${esc(s.caption || `${s.img.width} × ${s.img.height}`)}</span></button>`).join('');
-    $('.capempty').hidden = shots.length > 0; canvas.hidden = !shots.length;
+    $('.capempty').hidden = shots.length > 0; canvas.hidden = !shots.length; $('#capkeys').hidden = !shots.length;
     $<HTMLInputElement>('[data-caption]').value = shots[cur]?.caption ?? '';
     /* what needs a screenshot, or a mark on it, is off without one; the keyboard goes to the main button instead */
     const s = shots[cur], off: [string, boolean][] = [['[data-undo]', !s?.marks.length], ['[data-ocr]', !s], ['[data-del]', !s]];
@@ -144,6 +161,21 @@ export async function openScreenshotStudio() {
   });
   canvas.addEventListener('pointermove', e => { const s = shots[cur]; if (!start || !s) return; const m = s.marks[s.marks.length - 1] as { x2: number; y2: number }, p = at(e); m.x2 = p.x; m.y2 = p.y; soon(); });
   canvas.addEventListener('pointerup', () => { const s = shots[cur]; if (start && s) { const m = s.marks[s.marks.length - 1] as { x: number; y: number; x2: number; y2: number }; if (Math.hypot(m.x2 - m.x, m.y2 - m.y) < 4) s.marks.pop(); draw(); } start = null; });
+  /* the same marks from the keyboard: Enter puts one in the middle, the arrows move the last one, Shift with them sizes it */
+  canvas.addEventListener('keydown', e => {
+    const s = shots[cur]; if (!s || start || e.ctrlKey || e.altKey || e.metaKey) return;
+    const W = s.img.width, H = s.img.height, d = ARROWS[e.key], m = s.marks[s.marks.length - 1];
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      s.marks.push(tool === 'num' ? { k: 'num', x: W / 2, y: H / 2, n: s.marks.filter(m => m.k === 'num').length + 1 } : { k: tool, x: W * 3 / 8, y: H * 3 / 8, x2: W * 5 / 8, y2: H * 5 / 8 });
+      draw(); return;
+    }
+    if (!d || !m) return;
+    e.preventDefault();
+    const step = Math.max(1, Math.round(Math.min(W, H) / 100)), num = m.k === 'num', b = nudge(num ? { x: m.x, y: m.y, x2: m.x, y2: m.y } : m, d[0] * step, d[1] * step, e.shiftKey && !num, W, H, 0);
+    Object.assign(m, num ? { x: b.x, y: b.y } : { x: b.x, y: b.y, x2: b.x2, y2: b.y2 });
+    soon();
+  });
   wrap.querySelector('.captools')!.addEventListener('change', e => { tool = (e.target as HTMLInputElement).value as Tool; });
   $<HTMLSelectElement>('[data-delay]').addEventListener('change', e => { delay = Number((e.target as HTMLSelectElement).value); });
   $<HTMLInputElement>('[data-caption]').addEventListener('input', e => { const s = shots[cur]; if (s) { s.caption = (e.target as HTMLInputElement).value; wrap.querySelector(`.captray [data-i="${cur}"] span`)!.textContent = s.caption || `${s.img.width} × ${s.img.height}`; } });

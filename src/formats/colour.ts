@@ -47,14 +47,16 @@ export function fromIcc(p: Uint8Array): Colours | null | 'unread' {
       if (word(at) !== 'para') return null;
       const kind = v.getUint16(at + 8), [g, a, b, c, d, e, f] = Array.from({ length: [1, 3, 4, 5, 7][kind] ?? 0 }, (_, i) => fixed(at + 12 + 4 * i)); if (g === undefined) return null;
       if (kind === 0) return curve(x => x ** g);
-      if (kind === 1) return curve(x => (x >= -b / a ? (a * x + b) ** g : 0));
-      if (kind === 2) return curve(x => (x >= -b / a ? (a * x + b) ** g + c : c));
-      return curve(x => (x >= d ? (a * x + b) ** g + (kind === 4 ? e : 0) : c * x + (kind === 4 ? f : 0)));
+      if (kind === 1) return curve(x => (x >= -b / a ? Math.max(0, a * x + b) ** g : 0));
+      if (kind === 2) return curve(x => (x >= -b / a ? Math.max(0, a * x + b) ** g + c : c));
+      return curve(x => (x >= d ? Math.max(0, a * x + b) ** g + (kind === 4 ? e : 0) : c * x + (kind === 4 ? f : 0)));
     };
-    if (word(16) === 'GRAY') { const k = trc('kTRC'); return k ? made([k, k, k], [1, 0, 0, 0, 1, 0, 0, 0, 1]) : 'unread'; }
+    /* (a curve with numbers that are none, or the same light all along, would turn the picture black) */
+    const works = (c: Float64Array | null) => !!c && c.every(Number.isFinite) && c[0] !== c[255];
+    if (word(16) === 'GRAY') { const k = trc('kTRC'); return k && works(k) ? made([k, k, k], [1, 0, 0, 0, 1, 0, 0, 0, 1]) : 'unread'; }
     if (word(16) !== 'RGB ' || word(20) !== 'XYZ ') return 'unread';
     const curves = ['rTRC', 'gTRC', 'bTRC'].map(trc), xyz = ['rXYZ', 'gXYZ', 'bXYZ'].map(t => { const at = tags.get(t); return at === undefined ? null : [fixed(at + 8), fixed(at + 12), fixed(at + 16)]; });
-    if (curves.some(c => !c) || xyz.some(c => !c)) return 'unread';
+    if (!curves.every(works) || xyz.some(c => !c)) return 'unread';
     const m = Array.from({ length: 9 }, (_, i) => { const r = Math.floor(i / 3) * 3, c = xyz[i % 3]!; return D50[r] * c[0] + D50[r + 1] * c[1] + D50[r + 2] * c[2]; });
     /* white stays exactly white, whatever the profile's rounding */
     for (let r = 0; r < 9; r += 3) { const s = m[r] + m[r + 1] + m[r + 2]; if (!(s > 0.5 && s < 2)) return 'unread'; for (let k = 0; k < 3; k++) m[r + k] /= s; }

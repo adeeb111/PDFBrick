@@ -7,7 +7,7 @@ import { t, wordsOf } from '../i18n/i18n';
 import { LEFT_SAYS } from './left';
 
 /** What the app's own Mermaid reader can say, in the app's language for the kit's worker (the kit's other notes stay in English). */
-export const SAYS = ['This is a Mermaid "{kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) and sequence diagrams into drawings.', 'Start with "graph TD" or "flowchart LR".', 'This line could not be read: {line}', 'A link has nothing at its end: {line}', 'The flowchart has no boxes.',
+export const SAYS = ['This is a Mermaid "{kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) and sequence diagrams into drawings.', 'Start with "graph TD" or "flowchart LR".', 'This line could not be read: {line}', 'A link has nothing at its end: {line}', 'The & signs in this flowchart make more than {n} links: too many to draw.', 'The flowchart has no boxes.',
   'This is not a Mermaid sequence diagram.', 'Not understood: {line}', 'This sequence diagram has nobody in it.', 'Diagram', ...LEFT_SAYS] as const;
 
 /** The picture, or the reason there is none; nothing for no text, or when it was stopped for a newer one. */

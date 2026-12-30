@@ -9,11 +9,11 @@ import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
 import { may, refused, rightsOf, type What } from '../core/rights';
-import { runSearch, gotoHit, closeSearch } from '../search/search';
+import { runSearch, gotoHit, closeSearch, hitCount, MOST_HITS } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
 import { turnedLink } from '../reader/links';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { keyMenu, closeMenu, type KeyMenu } from '../app/menu';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
@@ -519,12 +519,12 @@ function renderPanel() {
     : !s.hits.length ? `<p class="hint" style="padding:8px">${s.scope ? t('No matches in this file.') : tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>${s.bare ? `<p class="hint" style="padding:8px">${tn(s.bare, '{n} page here is a picture or empty: it has no text to search.', '{n} pages here are pictures or empty: they have no text to search.')}</p><button class="secondary press" style="margin:0 8px" data-ocr>${t('Make searchable (OCR)')}</button>` : ''}`
     : [...groups].map(([docId, ks]) => {
         const d = controller.list().find(x => x.id === docId);
-        return `<div class="group">${esc(d?.name ?? '')} <span>· ${tn(ks.length, '{n} hit', '{n} hits')}</span></div>` +
+        return `<div class="group">${esc(d?.name ?? '')} <span>· ${tn(ks.length, '{n} hit', '{n} hits', { n: hitCount(ks.length, s.more && docId === s.hits.at(-1)?.docId) })}</span></div>` +
           ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">${h.drawing ? t('p. {n} · drawing', { n: h.page + 1 }) : t('p. {n}', { n: h.page + 1 })} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
       }).join('');
   panel.innerHTML = `<header><h2>${t('Search results')}</h2><button class="iconbtn" data-close aria-label="${t('Close search results')}">${icons.close}</button></header>
     <div class="chips">${chip('matchCase', t('Match case'), s.matchCase)}${chip('wholeWord', t('Whole word'), s.wholeWord)}${chip('regex', t('Regex'), s.regex)}</div>
-    <div class="results">${s.hits.length >= 2000 && !s.running ? `<p class="hint" style="padding:8px">${t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: (2000).toLocaleString(currentLang()) })}</p>` : ''}${body}</div>
+    <div class="results">${s.more && !s.running ? `<p class="hint" style="padding:8px">${t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: hitCount(MOST_HITS, false) })}</p>` : ''}${body}</div>
     <footer>${t('{next} next hit · {previous} previous · {close} close', { next: 'Enter', previous: 'Shift+Enter', close: 'Esc' })}</footer>`;
   drawHighlights();
 }
@@ -1021,7 +1021,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
     }
     if (it === 'find') {
       const f = root?.querySelector<HTMLInputElement>('.rsearch input');
-      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; state.search.scope = state.activeDoc; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(tn(state.search.hits.length, '{n} place in this file.', '{n} places in this file.')); }
+      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; state.search.scope = state.activeDoc; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(tn(state.search.hits.length, '{n} place in this file.', '{n} places in this file.', { n: hitCount(state.search.hits.length) })); }
     }
   });
 }

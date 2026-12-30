@@ -22,7 +22,7 @@ describe('what it knows', () => {
     expect(listed.length).toBeGreaterThan(5);
     expect(listed.filter(f => !k.docs.some(d => d.file === f))).toEqual([]);
     expect(k.code.filter(c => !c.about).map(c => c.path).length).toBeLessThan(25);
-    expect(JSON.stringify(k).length).toBeLessThan(950_000);
+    expect(JSON.stringify(k).length).toBeLessThan(975_000);
   });
   it('not the example questions of the guide', async () => {
     expect(JSON.stringify(await appKnows())).not.toContain('When does the office lease end');

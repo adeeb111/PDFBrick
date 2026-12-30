@@ -3,6 +3,7 @@
 // code 1, so a script or a workflow can stop there. Used by the Terminal (check) and by pdfbrick.exe check.
 import { partOf } from '../app/hidden-part';
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature } from 'pdf-lib';
+import { hasFontFile, STANDARD, bare } from '../inspect/font-doctor';
 import type { Renderer } from '../engine/pdfium';
 
 export interface CheckResult { check: string; ok: boolean; detail: string }
@@ -11,14 +12,15 @@ export const CHECKS = ['--pages N', '--min-pages N', '--max-pages N', '--contain
 /** The conditions as typed: --contains may come more than once, the others once. Throws on a mistake: a check given
  *  twice, or one that needs a value with none (the next flag is never taken as the value: --contains=--x is). */
 export function readConditions(args: string[]): { files: string[]; want: Map<string, string[]>; json: boolean } {
-  const want = new Map<string, string[]>(), files: string[] = [], valued = ['pages', 'min-pages', 'max-pages', 'contains', 'max-size'], bare = ['fonts-embedded', 'no-metadata', 'no-javascript', 'signed', 'fields-filled'];
+  const want = new Map<string, string[]>(), files: string[] = [], valued = ['pages', 'min-pages', 'max-pages', 'contains', 'max-size'], alone = ['fonts-embedded', 'no-metadata', 'no-javascript', 'signed', 'fields-filled'];
   let json = false;
   for (let i = 0; i < args.length; i++) {
     const m = /^--([a-z-]+)(?:=(.*))?$/.exec(args[i]);
     if (!m) { files.push(args[i]); continue; }
     const [, k, inline] = m;
+    if ((k === 'json' || alone.includes(k)) && inline !== undefined && inline !== 'true') throw new Error(`--${k} takes no value: leave it out when it is not wanted`);
     if (k === 'json') { json = true; continue; }
-    if (bare.includes(k)) { want.set(k, []); continue; }
+    if (alone.includes(k)) { want.set(k, []); continue; }
     if (!valued.includes(k)) throw new Error(`--${k} is not a check (the checks: ${CHECKS.join(', ')})`);
     if (inline === undefined && (args[i + 1] === undefined || /^--[a-z]/.test(args[i + 1]))) throw new Error(`--${k} needs a value`);
     const v = inline ?? args[++i];
@@ -38,7 +40,7 @@ function bytesOf(v: string) {
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 /** Checks one PDF against the conditions. */
-export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer, /** the file without its locks, to read (its size is the file's own) */ plain = bytes, /** words the AI app that asks does not see: a part of one is not found */ hidden: string[] = []): Promise<CheckResult[]> {
+export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer, /** the file without its locks, to read (its size is the file's own) */ plain = bytes, /** words the AI app that asks does not see: a part of one is not found */ hidden: string[] = [], /** why its words may not be given out, when its author does not allow it: whether some are in it is not said either */ noWords = ''): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const add = (check: string, ok: boolean, detail: string) => out.push({ check, ok, detail });
   /* What stands in a locked file (its fonts, scripts, properties, fields) is encrypted, and much of it cannot even be
@@ -52,7 +54,8 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
   if (want.has('min-pages')) { const n = num('min-pages', want.get('min-pages')![0]); add(`at least ${pg(n)}`, pages >= n, pg(pages)); }
   if (want.has('max-pages')) { const n = num('max-pages', want.get('max-pages')![0]); add(`at most ${pg(n)}`, pages <= n, pg(pages)); }
   if (want.has('max-size')) { const n = bytesOf(want.get('max-size')![0]); add(`no larger than ${size(n)}`, bytes.length <= n, size(bytes.length)); }
-  if (want.has('contains')) {
+  if (want.has('contains') && noWords) for (const w of want.get('contains')!) add(`contains "${w}"`, false, `could not be looked at: ${noWords}`);
+  else if (want.has('contains')) {
     /* the runs, and the page's text as the engine joins it: letters placed one by one (kerned) are a run each, so a word
        on the page came out as "S E C O N D" and was said to be missing (\0 keeps a match from spanning the two) */
     let unread = '';
@@ -96,7 +99,7 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       const dr = acro.lookup(PDFName.of('DR')), fonts = dr instanceof PDFDict ? dr.lookup(PDFName.of('Font')) : undefined, redraw = String(acro.lookup(PDFName.of('NeedAppearances'))) === 'true';
       try {
         if (fonts instanceof PDFDict) for (const f of doc.getForm().getFields()) {
-          if (!(f instanceof PDFTextField || f instanceof PDFDropdown) || !(redraw || f.acroField.getWidgets().some(w => !w.dict.get(PDFName.of('AP'))))) continue;
+          if (!(f instanceof PDFTextField || f instanceof PDFDropdown || f instanceof PDFOptionList) || !(redraw || f.acroField.getWidgets().some(w => !w.dict.get(PDFName.of('AP'))))) continue;
           const name = /\/(\S+)\s+[\d.]+\s+Tf/.exec(f.acroField.getDefaultAppearance() ?? '')?.[1];
           if (name && fonts.get(PDFName.of(name))) todo.push(fonts.get(PDFName.of(name)));
         }
@@ -108,7 +111,9 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       if (o instanceof PDFStream) o = o.dict;
       if (o instanceof PDFDict) {
         if (seen.has(o)) continue; seen.add(o);
-        if (o.get(PDFName.of('Type')) === PDFName.of('FontDescriptor') && !['FontFile', 'FontFile2', 'FontFile3'].some(k => o.get(PDFName.of(k)))) missing.add(String(o.get(PDFName.of('FontName')) ?? '?').replace(/^\//, '').replace(/^[A-Z]{6}\+/, ''));
+        if (o.get(PDFName.of('Type')) === PDFName.of('FontDescriptor') && !hasFontFile(o)) missing.add(String(o.get(PDFName.of('FontName')) ?? '?').replace(/^\//, '').replace(/^[A-Z]{6}\+/, ''));
+        /* (a font that describes no file at all: only the 14 every reader has can do without) */
+        if (o.get(PDFName.of('Type')) === PDFName.of('Font') && /^\/(Type1|MMType1|TrueType|CIDFontType[02])$/.test(String(o.get(PDFName.of('Subtype')))) ) { const f = bare(String(o.lookup(PDFName.of('BaseFont')) ?? '')), fd = o.lookup(PDFName.of('FontDescriptor')); if (fd instanceof PDFDict ? !fd.has(PDFName.of('Type')) && !hasFontFile(fd) : !STANDARD.test(f)) missing.add(f); }
         for (const [, v] of o.entries()) todo.push(v);
       } else if (o instanceof PDFArray) todo.push(...o.asArray());
     }

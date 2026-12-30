@@ -6,8 +6,8 @@ import { t, tn } from '../../i18n/i18n';
 /** Form fields become part of the page: the answers stay and can no longer be changed. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
-  const { formFields } = await import('../../core/pages-tools');
-  const count = (await formFields(ctx.controller.current(id).bytes)).length;
+  const { fieldCount } = await import('../../core/pages-tools');
+  const count = await fieldCount(ctx.controller.current(id).bytes);
   if (!count) { ctx.toast(t('This file has no form fields.')); return; }
   if (!await ask(tn(count, 'Flatten {n} form field? The answers become part of the page and can no longer be changed (Ctrl+Z undoes it until you close the file).', 'Flatten {n} form fields? The answers become part of the page and can no longer be changed (Ctrl+Z undoes it until you close the file).'))) return;
   const { flattenForms } = await import('../../core/pages-more');

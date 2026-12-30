@@ -66,14 +66,15 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   }
   box.append(el);
   const shown = box.querySelectorAll<HTMLElement & { leave?: () => void }>('.toast:not(.leaving)');
-  for (let i = 0; i < shown.length - MAX_TOASTS; i++) shown[i].leave?.();
-  // one timer, paused while the window is hidden or the pointer holds the toast, so a message is never missed; a long
+  /* (never the one the keyboard is in: its Undo would go from under the person's hands) */
+  [...shown].filter(x => x !== el && !x.contains(document.activeElement)).slice(0, Math.max(0, shown.length - MAX_TOASTS)).forEach(x => x.leave?.());
+  // one timer, paused while the window is hidden, or the pointer or the keyboard is on the toast, so a message is never missed; a long
   // message stays longer (about a second for every 15 words past the first dozen)
   const words = message.split(/\s+/).length;
   const full = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0) + Math.max(0, Math.round((words - 12) / 15 * 1000));
   let left = full, timer = 0, start = 0, hold = false;
   const leave = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); document.removeEventListener('visibilitychange', vis); };
-  const run = () => { if (timer || document.hidden || hold) return; start = Date.now(); timer = window.setTimeout(leave, Math.max(0, left)); };
+  const run = () => { if (timer || document.hidden || hold || el.contains(document.activeElement)) return; start = Date.now(); timer = window.setTimeout(leave, Math.max(0, left)); };
   const pause = () => { if (!timer) return; clearTimeout(timer); timer = 0; left -= Date.now() - start; };
   const vis = () => document.hidden ? pause() : run();
   el.leave = () => { clearTimeout(timer); leave(); };
@@ -81,6 +82,9 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   document.addEventListener('visibilitychange', vis);
   el.onpointerenter = () => { hold = true; pause(); };
   el.onpointerleave = () => { hold = false; run(); };
+  el.addEventListener('focusin', pause);
+  /* (once the focus has arrived at its next place) */
+  el.addEventListener('focusout', () => setTimeout(() => { if (!el.classList.contains('leaving')) run(); }));
   run();
 }
 

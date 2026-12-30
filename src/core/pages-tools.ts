@@ -53,6 +53,9 @@ function fieldsOf(doc: PDFDocument): FieldInfo[] {
   });
 }
 
+/** How many fields the form has, of every kind (signatures and buttons too, which formFields leaves out). */
+export async function fieldCount(bytes: Uint8Array): Promise<number> { return (await load(bytes)).getForm().getFields().length; }
+
 /** How many signature fields the form has: they are signed, not filled in, so formFields leaves them out. */
 export async function signatureFields(bytes: Uint8Array): Promise<number> {
   try { return (await load(bytes)).getForm().getFields().filter(f => f instanceof PDFSignature).length; } catch { return 0; }
@@ -551,9 +554,10 @@ export async function samePage(a: (scale: number) => Promise<Px>, b: (scale: num
 export function repeats(pages: { text: string; print: number[] }[], tolerance?: number): [number, number][];
 export function repeats(pages: { text: string; print: number[] }[], tolerance: number, same: (i: number, j: number) => Promise<boolean>): Promise<[number, number][]>;
 export function repeats(pages: { text: string; print: number[] }[], tolerance = 6, same?: (i: number, j: number) => Promise<boolean>): [number, number][] | Promise<[number, number][]> {
+  const texts = pages.map(p => p.text.replace(/\s+/g, ' ').trim());
   const near = (i: number, j: number) => {
     const p = pages[i], q = pages[j];
-    if (p.text.replace(/\s+/g, ' ').trim() !== q.text.replace(/\s+/g, ' ').trim()) return false;
+    if (texts[i] !== texts[j]) return false;
     // close on average and in every part: a different chart in one corner is a different page, even when the
     // rest matches (one cell far off is enough)
     const diffs = p.print.map((v, k) => Math.abs(v - q.print[k]));

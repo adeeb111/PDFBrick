@@ -77,13 +77,13 @@ export function compareText(from: Unit[], to: Unit[], pages: number): Check[] {
     out.push({ id: 'words', ok, every: found === all, text: ok ? t('{share} of the words are in the PDF.', { share: pct(share) }) : t('{share} of the words are in the PDF; {n} are not.', { share: pct(share), n: all - found }), detail: ok ? undefined : gone.slice(0, MOST_SHOWN).map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)) });
   }
   const na = numberCounts(a), nb = numberCounts(b), lost: string[] = [], added: string[] = [];
-  let nums = 0;
-  for (const [v, n] of na) { nums += n; const got = nb.get(v) ?? 0; if (got < n) lost.push(n - got > 1 ? `${v} ×${n - got}` : v); }
+  let nums = 0, less = 0, more = 0;
+  for (const [v, n] of na) { nums += n; const got = nb.get(v) ?? 0; if (got < n) { less += n - got; lost.push(n - got > 1 ? `${v} ×${n - got}` : v); } }
   /* (a PDF numbers its pages: page numbers the original does not have are not counted as added. A header, a footer or a
      table's first row comes again on every page: as many times as there are pages is not added either) */
-  for (const [v, n] of nb) { const had = na.get(v) ?? 0; if (n > had * Math.max(1, pages) && !(/^\d+$/.test(v) && Number(v) <= pages)) added.push(n - had > 1 ? `${v} ×${n - had}` : v); }
-  if (nums) out.push({ id: 'numbers', ok: !lost.length, text: lost.length ? tn(lost.length, '{n} number from the original is not in the PDF.', '{n} numbers from the original are not in the PDF.') : tn(nums, 'The {n} number in the original is in the PDF.', 'All {n} numbers in the original are in the PDF.'), detail: lost.length ? lost.slice(0, MOST_SHOWN) : undefined });
-  if (added.length) out.push({ id: 'added', ok: false, text: tn(added.length, '{n} number in the PDF is not in the original.', '{n} numbers in the PDF are not in the original.'), detail: added.slice(0, MOST_SHOWN) });
+  for (const [v, n] of nb) { const over = n - (na.get(v) ?? 0) * Math.max(1, pages); if (over > 0 && !(/^\d+$/.test(v) && Number(v) <= pages)) { more += over; added.push(over > 1 ? `${v} ×${over}` : v); } }
+  if (nums) out.push({ id: 'numbers', ok: !lost.length, text: lost.length ? tn(less, '{n} number from the original is not in the PDF.', '{n} numbers from the original are not in the PDF.') : tn(nums, 'The {n} number in the original is in the PDF.', 'All {n} numbers in the original are in the PDF.'), detail: lost.length ? lost.slice(0, MOST_SHOWN) : undefined });
+  if (added.length) out.push({ id: 'added', ok: false, text: tn(more, '{n} number in the PDF is not in the original.', '{n} numbers in the PDF are not in the original.'), detail: added.slice(0, MOST_SHOWN) });
   const worded = new Set(to.filter(u => u.text.trim() && u.page).map(u => u.page!));
   const bare = Array.from({ length: pages }, (_, i) => i + 1).filter(p => !worded.has(p));
   out.push({ id: 'pages', ok: !bare.length || !all, text: bare.length ? tn(bare.length, '{n} of {pages} pages has no words (blank, or only a picture).', '{n} of {pages} pages have no words (blank, or only pictures).', { pages }) : tn(pages, '{n} page, each with words.', '{n} pages, each with words.'), detail: bare.length ? bare.slice(0, MOST_SHOWN).map(p => t('Page {n}', { n: p })) : undefined });

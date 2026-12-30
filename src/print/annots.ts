@@ -22,8 +22,9 @@ export function flattenForPrint(doc: PDFDocument, pages: number[], markups: bool
   if (!keepFields) dropWidgets(doc, boxes);
 }
 
-function nums(a: unknown): number[] | null {
-  if (!(a instanceof PDFArray)) return null;
+/** An array of `n` numbers; null when it is shorter or holds anything else. */
+function nums(a: unknown, n: number): number[] | null {
+  if (!(a instanceof PDFArray) || a.size() < n) return null;
   const out = a.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : NaN));
   return out.some(Number.isNaN) ? null : out;
 }
@@ -54,9 +55,10 @@ function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFiel
     }
     const ref = (a.lookup(PDFName.of('AP')) as PDFDict | undefined)?.get(PDFName.of('N'));
     if (!(n instanceof PDFStream)) continue;
-    const rect = nums(a.lookup(PDFName.of('Rect'))), bbox = nums(n.dict.lookup(PDFName.of('BBox'))) ?? [0, 0, 1, 1];
-    if (!rect) continue;
-    const m = nums(n.dict.lookup(PDFName.of('Matrix'))) ?? [1, 0, 0, 1, 0, 0];
+    /* (a rectangle cut short cannot be placed: left out, or it would write a broken move into the page) */
+    const rect = nums(a.lookup(PDFName.of('Rect')), 4), box = n.dict.lookup(PDFName.of('BBox')), bbox = box instanceof PDFArray && box.size() < 4 ? null : nums(box, 4) ?? [0, 0, 1, 1];
+    if (!rect || !bbox) continue;
+    const m = nums(n.dict.lookup(PDFName.of('Matrix')), 6) ?? [1, 0, 0, 1, 0, 0];
     // the appearance's box after its own matrix, mapped onto the markup's rectangle (PDF 2.0, 12.5.5)
     const pts = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
     const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));

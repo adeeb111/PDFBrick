@@ -217,9 +217,9 @@ function colourProblems(spaces: Set<PDFArray>, ctx: PDFContext): string[] {
     } else if (kind === '/ICCBased') {
       const s = a.lookup(1);
       if (!(s instanceof PDFRawStream)) continue;
-      let b: Uint8Array;
-      try { b = decodePDFRawStream(s).decode(); } catch { continue; }
-      if (b.length < 20) continue;
+      let b: Uint8Array | null = null;
+      try { b = decodePDFRawStream(s).decode(); } catch { /* said below */ }
+      if (!b || b.length < 20) { out.push(t('A colour profile in the file cannot be read, which PDF/A does not allow.')); continue; }
       const tag = (at: number) => String.fromCharCode(...b.subarray(at, at + 4));
       if (!ICC_CLASSES.has(tag(12)) || !ICC_SPACES.has(tag(16)) || b[8] >= 5) out.push(t('A colour profile in the file is of a kind or version PDF/A does not allow.'));
     }
@@ -397,6 +397,8 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   /* LZW (inline pictures too) made Flate, metadata that is not XMP taken out, pop-ups' F put right (R5B-06) */
   const limits = await import('./pdfa-limits');
   limits.fixLimits(doc);
+  // deleted pages and objects left over from earlier saves are not carried into the archive copy, so they are not checked
+  collectGarbage(doc);
   const problems = [...pdfaProblems(doc), ...limits.limitProblems(doc)];
   // the rules that need the embedded font programs themselves (glyphs, widths, cmaps, CharSet and CIDSet)
   problems.push(...await (await import('./pdfa-fonts')).fontProgramProblems(doc));
@@ -405,7 +407,5 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
     const { drawnOf } = await import('../../inspect/preflight'), cmyk = [...(await drawnOf(doc)).cmyk];
     if (cmyk.length) problems.push(t('Pages {pages} use CMYK colour, but the copy has only an sRGB colour profile.', { pages: cmyk.slice(0, 8).join(', ') }));
   } catch { /* content that cannot be read: the other checks stand */ }
-  // deleted pages and objects left over from earlier saves are not carried into the archive copy
-  collectGarbage(doc);
   return { out: await doc.save({ useObjectStreams: false }), problems, printed };
 }

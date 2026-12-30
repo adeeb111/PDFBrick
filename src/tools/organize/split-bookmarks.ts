@@ -14,7 +14,9 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form('Split by bookmarks', [{ k: 'select', id: 'level', label: 'Split at', value: '0', options: Array.from({ length: maxLevel + 1 }, (_, i) => [String(i), i ? t('Level {n} bookmarks', { n: i + 1 }) : t('Top-level bookmarks')] as [string, string]) }], 'Split');
   if (!v) return;
   const level = Number(v.level);
-  const cuts = marks.filter(m => m.level <= level).sort((a, b) => a.page - b.page).filter((m, i, a) => !i || m.page !== a[i - 1].page);
+  const chosen = marks.filter(m => m.level <= level).sort((a, b) => a.page - b.page), cuts = chosen.filter((m, i, a) => !i || m.page !== a[i - 1].page);
+  /* a page can start one file only: the other bookmarks on it stay inside that file, and are said */
+  const shared = chosen.length - cuts.length;
   if (cuts[0].page > 0) cuts.unshift({ title: 'Start', page: 0, level: 0 });
   const src = await PDFDocument.load(rev.bytes, { updateMetadata: false });
   const files = [];
@@ -30,5 +32,5 @@ export async function run(ctx: ToolContext) {
     files.push({ name: `${String(i + 1).padStart(2, '0')} ${safe}.pdf`, bytes });
   }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-by-bookmarks.zip`);
-  ctx.toast(`${tn(files.length, 'Split into {n} file, each with its own bookmarks.', 'Split into {n} files, each with its own bookmarks.')}${noPage ? ` ${tn(noPage, '{n} bookmark that opens a link or action rather than a page was not used.', '{n} bookmarks that open a link or action rather than a page were not used.')}` : ''}`);
+  ctx.toast(`${tn(files.length, 'Split into {n} file, each with its own bookmarks.', 'Split into {n} files, each with its own bookmarks.')}${noPage ? ` ${tn(noPage, '{n} bookmark that opens a link or action rather than a page was not used.', '{n} bookmarks that open a link or action rather than a page were not used.')}` : ''}${shared ? ` ${tn(shared, '{n} bookmark starts on the same page as another, so it has no file of its own.', '{n} bookmarks start on the same page as another, so they have no file of their own.')}` : ''}`);
 }

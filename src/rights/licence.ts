@@ -9,6 +9,9 @@ export interface Signed { licence: string; signature: string }
 export interface Kept extends Signed { key: string; skew: number; seen: number }
 
 const WHAT: What[] = ['print', 'copy', 'edit', 'annotate', 'fill', 'assemble', 'ai'], SLACK = 5 * 60_000;
+/** The longest (seconds) between two questions to the server, whatever a licence says (servers say five minutes): what was
+ *  taken away counts for people who are online, and a document does not stay open for years on one answer. */
+const LONGEST = 3600;
 const time = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
 
 const signerOf = (key: string) => crypto.subtle.importKey('spki', unb64(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
@@ -21,8 +24,8 @@ export async function verified(s: Signed, header: Header, device: string): Promi
     const key = await signerOf(header.signKey);
     if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(s.signature), new TextEncoder().encode(s.licence))) return null;
     const l = JSON.parse(s.licence) as Licence;
-    if (l.v !== 1 || l.doc !== header.doc || l.device !== device || !Array.isArray(l.rights) || !time(l.issued) || !(l.until === null || time(l.until)) || !(l.offlineUntil === null || time(l.offlineUntil)) || !time(l.recheck)) return null;
-    return l;
+    if (l.v !== 1 || l.doc !== header.doc || l.device !== device || typeof l.user !== 'string' || typeof l.name !== 'string' || !Array.isArray(l.rights) || !time(l.issued) || !(l.until === null || time(l.until)) || !(l.offlineUntil === null || time(l.offlineUntil)) || !time(l.recheck)) return null;
+    return { ...l, recheck: Math.min(l.recheck, LONGEST) };
   } catch { return null; }
 }
 

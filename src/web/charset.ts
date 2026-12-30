@@ -4,6 +4,8 @@ import { readText } from '../formats/registry';
 
 const isPage = (name: string) => /\.x?html?$/i.test(name), isSheet = (name: string) => /\.css$/i.test(name);
 const XML = /^(\s*<\?xml\b[^>]*?\bencoding\s*=\s*["'])([\w.-]+)/i, SHEET = /^@charset\s+["']([^"']*)["'];?/i;
+/* an @charset anywhere in a sheet; its comments and quoted words, which may hold the word, are passed over */
+const NAMED = /\/\*[\s\S]*?(?:\*\/|$)|@charset\s+["'][^"']*["'];?\r?\n?|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/gi;
 /* a letter of UTF-8 longer than one byte, or a byte that is part of none */
 const LETTER = /(?:[\xc2-\xdf]|\xe0(?=[\xa0-\xbf])[\x80-\xbf]|[\xe1-\xec\xee\xef][\x80-\xbf]|\xed(?=[\x80-\x9f])[\x80-\xbf]|\xf0(?=[\x90-\xbf])[\x80-\xbf]{2}|[\xf1-\xf3][\x80-\xbf]{2}|\xf4(?=[\x80-\x8f])[\x80-\xbf]{2})[\x80-\xbf]|[\x80-\xff]/g;
 const latin = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return s; };
@@ -52,7 +54,7 @@ export function agrees(text: string, name: string): string {
   /* (in XML, no name is UTF-8) */
   if (!/[^\x00-\x7f]/.test(text) || namesUtf8(text) || (!isPage(name) && !isSheet(name))) return text;
   if (/\.xhtml?$/i.test(name) && named(text.slice(0, 4096)) === undefined) return text;
-  return saysUtf8(isSheet(name) ? text.replace(/@charset\s+["'][^"']*["'];?\r?\n?/i, '') : text, name);
+  return saysUtf8(isSheet(name) ? text.replace(NAMED, x => (x[0] === '@' ? '' : x)) : text, name);
 }
 /** A site's file as text, as it will be once saved. */
 export const asUtf8 = (b: Uint8Array, name: string): string => { const { text, enc } = read(b); return enc === 'utf-8' ? text : saysUtf8(text, name); };

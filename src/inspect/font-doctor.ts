@@ -2,7 +2,7 @@
 // file's letter table (ToUnicode) missing or wrong, shapes it names as another alphabet's, letters stored in the
 // order they are drawn, a font not in the file. What PDFBrick does about each is said too: the letters read from the
 // font itself, or the line read by eye.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFStream } from 'pdf-lib';
 import type { Char, FontRef, PageChars } from '../engine/text-read';
 import { drawnOrder } from '../text/repair';
 
@@ -18,7 +18,7 @@ export const NAMELESS = '?';
 export const bare = (n: string) => n.replace(/^\/?([A-Z]{6}\+)?/, '').replace(/-(Identity|Uni[\w]*?|[\w]+-UCS2)-[HV]$/, '').trim() || NAMELESS;
 /* the 14 fonts every reader has: not in the file, and no stand-in needed (Arial and Times New Roman are not among
    them: a PC without them shows a stand-in) */
-const STANDARD = /^(Helvetica|Times|Courier|Symbol|ZapfDingbats)(,|-|$)/i;
+export const STANDARD = /^(Helvetica|Times|Courier|Symbol|ZapfDingbats)(,|-|$)/i;
 /* fonts with no visible letters: PDFBrick's and Tesseract's text layers over a scan */
 const INVISIBLE = /^(PDFBrickUnicode|GlyphLessFont)$/;
 
@@ -29,6 +29,9 @@ const JOINS = /[֐-෿฀-໿က-႟ក-៿]/;
 const ODD = /[À-ɏɐ-˿Ͱ-ϿЀ-ӿ⦀-⧿-]/;
 /* never text: C1 controls, the replacement sign */
 const NEVER = /[\u0080-\u009F�]/;
+
+/** Whether a font's descriptor has the font's file: an entry that is null, or names nothing in the file, is none. */
+export const hasFontFile = (fd: unknown): boolean => fd instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(k => fd.lookup(PDFName.of(k)) instanceof PDFStream);
 
 /** The fonts of a file, from its objects and from each page's resources (a font may be written inline). */
 export async function fontsOf(bytes: Uint8Array): Promise<Map<string, FontInfo>> {
@@ -41,7 +44,7 @@ export async function fontsOf(bytes: Uint8Array): Promise<Map<string, FontInfo>>
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) { fd ??= c.lookup(PDFName.of('FontDescriptor')); named = c.get(PDFName.of('BaseFont')) ?? named; } }
     const raw = named instanceof PDFName ? named.decodeText() : '', name = bare(raw);
-    const embedded = kind === 'Type3' || (fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))));
+    const embedded = kind === 'Type3' || hasFontFile(fd);
     /* (two fonts of one name are one row, which says the worse of each: one not in the file does not hide behind one
        that is) */
     const same = out.get(name), table = !!o.get(PDFName.of('ToUnicode'));

@@ -6,6 +6,7 @@ import { esc, toast } from '../app/dom';
 import { sendTo, sendButton } from '../app/sendto';
 import { state, controller } from '../app/state';
 import { t, tn, dateTime } from '../i18n/i18n';
+import { may, refused, rightsOf } from '../core/rights';
 import type { CheckPage } from '../inspect/consistency';
 import { emptyDrop } from '../ui/drop';
 
@@ -110,6 +111,8 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
   body.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-sm]')?.dataset.sm;
     if (a === 'reset') { edits.clear(); last = draw(); return; }
+    /* each of these takes the table out of the document */
+    if ((a === 'send' || a === 'doc' || a === 'sheet') && !may(id, 'copy')) { toast(refused('copy', rightsOf(id)), 'bad'); return; }
     if (a === 'send') { sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-sm="send"]')!, { kind: 'table', rows: last.sim.rows, name: `${docName.replace(/\.[^.]+$/, '')} (${t('simulation')})` }); return; }
     const base = d.name.replace(/\.[^.]+$/, '');
     if (a === 'doc') {

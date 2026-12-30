@@ -51,11 +51,17 @@ export function shownSizeSafe(page: PDFPage): { w: number; h: number; guessed: b
 // displayMatrix in draw/pdf.ts) as its crop box. On a cropped page the two differ, so a size read or set with them
 // is the hidden media area's: the helpers here are what to use instead (tests/page-shown-box.test.ts keeps it so).
 
+/** A new page is put into the page-tree branch beside it, and would be cut to a crop box written there: it gets its own,
+ *  the whole of the size it was made with. */
+export function ownCrop(page: PDFPage, [w, h]: [number, number]) { if (page.node.getInheritableAttribute(PDFName.of('CropBox'))) page.setCropBox(0, 0, w, h); }
+
 /** A blank page put in at `at`, the size `like` shows at (its crop box, turned, times its user unit), so it shows as
  *  big as the page beside it and not as big as that page's hidden media area. */
 export function insertPageLike(doc: PDFDocument, at: number, like: PDFPage): PDFPage {
   const { w, h } = shownSize(like);
-  return doc.insertPage(at, [w, h]);
+  const page = doc.insertPage(at, [w, h]);
+  ownCrop(page, [w, h]);
+  return page;
 }
 
 /** Makes a page show at w x h (its own units, unturned): its media box and crop box both that size from the crop

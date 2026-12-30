@@ -100,7 +100,7 @@ async function companySession(server: string, asks: Asks): Promise<Session | nul
 export async function signIn(server: string, asks: Asks, why = ''): Promise<boolean> {
   if (sessions.has(server)) return true;
   const begin = (s: Session) => { sessions.set(server, { token: s.token, name: s.name, role: s.role }); setOut(server, false); return true; };
-  if (!trusted().includes(server)) { if (!await asks.trust(server)) return false; localStorage.setItem(TRUSTED, JSON.stringify([...trusted(), server])); }
+  if (!trusted().includes(server)) { if (!await asks.trust(server)) return false; try { localStorage.setItem(TRUSTED, JSON.stringify([...trusted(), server])); } catch { /* it is asked again next time */ } }
   const company = asks.how && asks.compare ? (await call<{ sso?: string | null }>(server, 'GET', 'about').catch(() => null))?.sso : null;
   if (company) {
     const how = await asks.how!(server, company); if (!how) return false;
@@ -164,6 +164,9 @@ async function keptFor(doc: string): Promise<Kept | null> {
   } catch { return null; }
 }
 
+/** The document's key in an answer; anything else there is a problem of the server's, not of the file's. */
+function keyIn(said: unknown): Uint8Array<ArrayBuffer> { try { const k = unb64(said as string); if (typeof said === 'string' && k.length === 32) return k; } catch { /* no key */ } throw refusal('server'); }
+
 async function checked(s: Signed, header: Header): Promise<Licence> {
   const l = await verified(s, header, (await device()).id);
   if (!l) throw refusal('not-the-server');
@@ -216,7 +219,7 @@ export async function openSealed(s: Sealed, asks: Asks, now = () => Date.now()):
   for (;;) {
     if (!await signIn(header.server, asks, why)) return null;
     try {
-      const at = now(), r = await call<Signed & { key: string }>(header.server, 'POST', `docs/${header.doc}/open`, { device: await device() }), l = await checked(r, header), key = unb64(r.key), skew = l.issued - Math.round((at + now()) / 2);
+      const at = now(), r = await call<Signed & { key: string }>(header.server, 'POST', `docs/${header.doc}/open`, { device: await device() }), l = await checked(r, header), key = keyIn(r.key), skew = l.issued - Math.round((at + now()) / 2);
       const bytes = await clear(key);
       const kept = l.offlineUntil !== null ? await keep(header.doc, { licence: r.licence, signature: r.signature, key: r.key, skew, seen: l.issued }) : (await drop(header, l.name), true);
       return { signed: { licence: r.licence, signature: r.signature }, bytes, header, key, licence: l, rights: rightsOfLicence(l, skew), skew, offline: false, ...(kept ? {} : { unkept: true }) };

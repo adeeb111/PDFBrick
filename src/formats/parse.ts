@@ -93,6 +93,15 @@ export function icsDate(p: Prop | undefined): string {
   if (!m[4]) return day;
   return `${day} ${m[4]}:${m[5]}${m[6] && m[6] !== '00' ? `:${m[6]}` : ''}${m[7] ? ' UTC' : p.params.TZID ? ` ${p.params.TZID}` : ''}`;
 }
+/** How far a named zone's clock is from UTC at a moment, in ms; null for a zone this computer does not know. */
+function zoneOff(zone: string): ((t: number) => number) | null {
+  try {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: zone.replace(/^\//, ''), hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return t => { const x = Object.fromEntries(f.formatToParts(new Date(t)).map(q => [q.type, q.value])); return Date.UTC(+x.year, +x.month - 1, +x.day, +x.hour, +x.minute, +x.second) - t; };
+  } catch { return null; }
+}
+/** The moment a zone's clock shows a wall time: the offset at a UTC guess is taken off (twice, for a change of offset). */
+const inZone = (wall: number, off: (t: number) => number) => wall - off(wall - off(wall));
 /** DTSTART plus DURATION (P1D, PT1H30M, P1W): the end an event without DTEND has. */
 function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
   const m = start && /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(start.value.trim());
@@ -107,7 +116,15 @@ function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
     const l = new Date(+m[1], +m[2] - 1, +m[3] + days, +m[4], +(m[5] ?? 0), +(m[6] ?? 0)), e = new Date(l.getTime() + exact);
     return icsDate({ ...start!, value: `${e.getFullYear()}${p2(e.getMonth() + 1)}${p2(e.getDate())}T${p2(e.getHours())}${p2(e.getMinutes())}${p2(e.getSeconds())}` });
   }
-  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) + ms);
+  let end = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) + ms;
+  // the same in a named zone, by that zone's clock (one this computer does not know has no changes)
+  const off = m[4] && !m[7] ? zoneOff(start!.params.TZID) : null;
+  if (off) {
+    const exact = (Number(d[4] ?? 0) * 3600 + Number(d[5] ?? 0) * 60 + Number(d[6] ?? 0)) * 1000 * (d[1] === '-' ? -1 : 1), wall = end - exact;
+    /* (a date past what a calendar has stays as counted) */
+    if (exact) try { const at = inZone(wall, off) + exact; end = at + off(at); } catch { /* as counted */ }
+  }
+  const t = new Date(end);
   const v = `${t.getUTCFullYear()}${p2(t.getUTCMonth() + 1)}${p2(t.getUTCDate())}${m[4] ? `T${p2(t.getUTCHours())}${p2(t.getUTCMinutes())}${p2(t.getUTCSeconds())}${m[7] ?? ''}` : ''}`;
   return icsDate({ ...start!, value: v });
 }
@@ -120,13 +137,8 @@ export function icsMoment(p: Prop | undefined): number {
   const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
   const zone = m[4] && !m[7] ? p!.params.TZID : undefined;
   if (!zone) return wall;
-  try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: zone.replace(/^\//, ''), hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    // the zone's offset at that moment: the wall time it shows for a UTC guess, less the guess (twice, for a change of offset)
-    const off = (t: number) => { const x = Object.fromEntries(f.formatToParts(new Date(t)).map(q => [q.type, q.value])); return Date.UTC(+x.year, +x.month - 1, +x.day, +x.hour, +x.minute, +x.second) - t; };
-    let t = wall - off(wall); t = wall - off(t);
-    return t;
-  } catch { return wall; }
+  const off = zoneOff(zone); if (!off) return wall;
+  try { return inZone(wall, off); } catch { return wall; }
 }
 /** An all-day event's DTEND (a date) is the day after it ends (RFC 5545 3.6.1): the last day is shown. */
 function lastDay(end: string, start: string): string {

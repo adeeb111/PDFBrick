@@ -29,7 +29,9 @@ export function tidyAvif(b: Uint8Array): Uint8Array | null {
     const said = b[(props[its.find(x => props[x.i]?.type === 'av1C')?.i ?? -1] ?? depths)?.body! + 2], bits = said & 0x40 ? (said & 0x20 ? 12 : 10) : 8, n = said & 0x10 ? 1 : 3;
     if (said === undefined) continue; kept.push(box('pixi', Uint8Array.of(0, 0, 0, 0, n, ...Array<number>(n).fill(bits)))); its.push({ i: kept.length - 1, must: false });
   }
-  const ids = [...items].filter(([, its]) => its.length).sort((x, y) => x[0] - y[0]), list: number[] = [1, 0, 0, 1, 0, 0, ids.length >> 8, ids.length & 255];
+  const ids = [...items].filter(([, its]) => its.length).sort((x, y) => x[0] - y[0]), list: number[] = [1, 0, 0, 1, ids.length >>> 24, (ids.length >> 16) & 255, (ids.length >> 8) & 255, ids.length & 255];
+  /* (more than the list can count) */
+  if (kept.length > 0x7fff || ids.some(([, its]) => its.length > 255)) return null;
   for (const [id, its] of ids) { list.push(id >>> 24, (id >> 16) & 255, (id >> 8) & 255, id & 255, its.length); for (const x of its) list.push((x.must ? 128 : 0) | ((x.i + 1) >> 8), (x.i + 1) & 255); }
   const made = box('iprp', box('ipco', ...kept), box('ipma', Uint8Array.from(list)));
   const now = box('meta', b.subarray(meta.body, meta.body + 4), ...inside.map(x => (x === iprp ? made : box(x.type, b.subarray(x.body, x.end)))));

@@ -43,11 +43,13 @@ export function readGif(b: Uint8Array): Pixels & { frames: boolean } {
   const got = n, rowsAt = how & 0x40 ? [[0, 8], [4, 8], [2, 4], [1, 2]].flatMap(([f, by]) => { const r = []; for (let y = f; y < fh; y += by) r.push(y); return r; }) : null, order = new Uint32Array(fh); for (let i = 0; i < fh; i++) order[rowsAt ? rowsAt[i] : i] = i;
   while (at < b.length && b[at]) at += b[at] + 1;
   let frames = false; for (at++; b[at] === 0x21;) { at += 2; skip(); } if (b[at] === 0x2c) frames = true;
-  return { w, h, frames, hurt: got < px.length, alpha: clear >= 0 || x0 > 0 || y0 > 0 || fw < w || fh < h || got < px.length, rows(give) {
+  /* (a colour its list does not have is see-through, as in browsers, and told) */
+  const colours = Math.floor(own.length / 3), odd = colours < 256 && px.subarray(0, got).some(c => c >= colours && c !== clear);
+  return { w, h, frames, hurt: got < px.length || odd, alpha: odd || clear >= 0 || x0 > 0 || y0 > 0 || fw < w || fh < h || got < px.length, rows(give) {
     const out = new Uint8Array(w * 4);
     for (let y = 0; y < h; y++) {
       out.fill(0);
-      if (y >= y0 && y < y0 + fh) for (let x = 0, i = order[y - y0] * fw; x < fw && x0 + x < w; x++, i++) { const c = px[i]; if (c === clear || i >= got) continue; const o = (x0 + x) * 4; out[o] = own[c * 3]; out[o + 1] = own[c * 3 + 1]; out[o + 2] = own[c * 3 + 2]; out[o + 3] = 255; }
+      if (y >= y0 && y < y0 + fh) for (let x = 0, i = order[y - y0] * fw; x < fw && x0 + x < w; x++, i++) { const c = px[i]; if (c === clear || i >= got || c >= colours) continue; const o = (x0 + x) * 4; out[o] = own[c * 3]; out[o + 1] = own[c * 3 + 1]; out[o + 2] = own[c * 3 + 2]; out[o + 3] = 255; }
       give(y, out);
     }
   } };

@@ -144,7 +144,9 @@ export async function runCli(job: CliJob) {
         // a file that cannot be read or checked fails on its own; the others are still checked
         try {
           const f = await read('in', i, job.inputs[i]), said: string[] = [], plain = await opened(f, s => said.push(s));
-          const r = await C.checkPdf(f.bytes, want, renderer, plain.bytes, hidden).catch(async e => { throw plain === f && await (await import('./unlock')).withoutLocks(f.bytes) === null ? new Error('it is locked with a password PDFBrick could not use.') : e; });
+          /* (whether words are in it is said only of a file whose words may be read here) */
+          const no = want.has('contains') && isPdf(f.bytes) ? await refusedOf(f.bytes, ...reads) : '';
+          const r = await C.checkPdf(f.bytes, want, renderer, plain.bytes, hidden, no).catch(async e => { throw plain === f && await (await import('./unlock')).withoutLocks(f.bytes) === null ? new Error('it is locked with a password PDFBrick could not use.') : e; });
           if (r.some(x => !x.ok)) fail();
           say(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r, ...(said.length ? { warnings: said } : {}) }) : C.report(f.name, r).trimEnd());
           if (!json) said.forEach(warn);

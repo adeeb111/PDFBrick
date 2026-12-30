@@ -44,17 +44,19 @@ export async function run(ctx: ToolContext) {
   ], 'Save metadata');
   if (!v) return;
   const was: Record<string, string> = { title: d.getTitle() ?? '', author: d.getAuthor() ?? '', subject: d.getSubject() ?? '', keywords: d.getKeywords() ?? '', creator: d.getCreator() ?? '', producer: d.getProducer() ?? '' };
+  let unread = false;
   await ctx.controller.apply(id, {
     kind: 'metadata', label: t('Changed metadata'),
-    run: bytes => withProperties(bytes, Object.fromEntries(Object.keys(was).map(k => [k, String(v[k])])), was),
+    run: bytes => withProperties(bytes, Object.fromEntries(Object.keys(was).map(k => [k, String(v[k])])), was, () => { unread = true; }),
   });
-  ctx.toast(t('Metadata saved.'));
+  if (unread) ctx.toast(t('Metadata saved, but the file has a second copy of it (XMP) that cannot be read here, so the old values may still be in it.'), 'bad');
+  else ctx.toast(t('Metadata saved.'));
 }
 
 /** The file with its document properties set, and the same properties changed in its XMP metadata, which keeps its
  *  own copy of them: a name cleared from the properties would otherwise stay in the file (and show in readers that
- *  read the XMP). */
-export async function withProperties(bytes: Uint8Array, v: Record<string, string>, was: Record<string, string>): Promise<Uint8Array> {
+ *  read the XMP). `unread` is told when that copy could not be read, and so was left as it is. */
+export async function withProperties(bytes: Uint8Array, v: Record<string, string>, was: Record<string, string>, unread?: () => void): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   doc.setTitle(v.title); doc.setAuthor(v.author); doc.setSubject(v.subject);
   /* (as one text: a list is written with spaces between, and "tax return, 2025" lost its commas) */
@@ -64,7 +66,8 @@ export async function withProperties(bytes: Uint8Array, v: Record<string, string
   const ref = doc.catalog.get(PDFName.of('Metadata')), xmp = ref ? doc.context.lookup(ref) : undefined;
   if (Object.keys(changed).length && xmp instanceof PDFRawStream) {
     let xml: string | null = null;
-    try { xml = new TextDecoder().decode(decodePDFRawStream(xmp).decode()); } catch { /* not readable: left as it is */ }
+    try { xml = new TextDecoder().decode(decodePDFRawStream(xmp).decode()); } catch { /* not readable: left as it is, and said */ }
+    if (xml === null || !/xmpmeta|RDF/.test(xml)) unread?.();
     const next = xml === null ? null : xmpWith(xml, changed);
     if (next !== null && next !== xml) {
       /* (written unfiltered, as PDF/A asks of metadata) */

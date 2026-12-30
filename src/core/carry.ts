@@ -2,7 +2,7 @@
 // pages, the form the fields on them belong to, and their page labels. pdf-lib's copyPages copies a page and what it
 // draws, nothing that hangs off the document, so split, extract, merge and the new layouts used to drop all three.
 import { uriString } from './info-date';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString, PDFNull, PDFObjectCopier, type PDFObject, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString, PDFNull, PDFBool, PDFObjectCopier, type PDFObject, type PDFPage } from 'pdf-lib';
 import { ART_KEYS, collectGarbage } from './gc';
 import { tagsCarrier } from './tags-carry';
 
@@ -171,7 +171,7 @@ export function writeLabels(doc: PDFDocument, own: { style: string; prefix: stri
 
 /** Where a destination of `doc` goes, written in any of its forms (a page, a page number, a name, a dictionary):
  *  the page's index in `doc` and the view after it. null: it names no page of the file, so it opens nothing.
- *  undefined: it cannot be read here (a name the file does not list), so it is left as it is. */
+ *  undefined: it cannot be read here (a name the file does not list). */
 function destOf(doc: PDFDocument, d: unknown, pageOf: Map<string, number>): { page: number; view: PDFObject[] } | null | undefined {
   if (d === undefined) return undefined;
   let v = named(doc, d);
@@ -193,24 +193,29 @@ export function destPage(doc: PDFDocument, d: unknown): { page: number; view: PD
  *  GoTo /A, or in a GoTo of its /AA). pdf-lib copies each page pointed at as a second, unused copy of the whole page,
  *  so each destination is read from the source annotation (page reference, page number, name or dictionary) and
  *  written again as the page it went to in `out` (`to`, by the source page's index). A link to a page that was not
- *  carried is removed, as it would open nothing; an extra action of that kind is dropped from the annotation. Pages
+ *  carried is removed, as it would open nothing; an extra action of that kind is dropped from the annotation. A name the
+ *  source does not list opened nothing there, but could open a page of `out` that has that name: it goes too. Pages
  *  `pages` were copied from `src` pages `from`, one to one. The unused copies then go with the garbage. */
 export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], to: (srcIndex: number) => PDFRef | undefined) {
   const ctx = out.context, pageOf = new Map(src.getPages().map((p, i) => [p.ref.toString(), i]));
   const goTo = (act: unknown) => act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo';
   /* the new destination: true to leave it, false when it opens nothing here */
+  let unlisted = false;
   const remap = (srcDest: unknown, set: (d: PDFArray) => void): boolean => {
     const where = destOf(src, srcDest, pageOf);
+    unlisted = where === undefined && src !== out && (srcDest instanceof PDFName || srcDest instanceof PDFString || srcDest instanceof PDFHexString);
+    if (unlisted) return false;
     if (where === undefined) return true;
     const ref = where ? to(where.page) : undefined;
     if (!ref || !where) return false;
     set(ctx.obj([ref, ...where.view]) as PDFArray);
     return true;
   };
-  /* pages of this same file: a link that opens nothing now but has a frame round it (as LaTeX draws them, and any link
-     that does not say) keeps the frame, so the page looks as it did; without one it goes */
+  /* pages of this same file, or a link that opened nothing before: one that opens nothing now but has a frame round it
+     (as LaTeX draws them, and any link that does not say) keeps the frame, so the page looks as it did; without one it
+     goes */
   const framed = (a: PDFDict): boolean => {
-    if (src !== out || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') return false;
+    if ((src !== out && !unlisted) || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') return false;
     const bs = a.lookup(PDFName.of('BS')), b = a.lookup(PDFName.of('Border')), wide = bs instanceof PDFDict ? bs.lookup(PDFName.of('W')) : b instanceof PDFArray ? b.lookup(2) : undefined;
     if (!a.has(PDFName.of('AP')) && wide instanceof PDFNumber && wide.asNumber() <= 0) return false;
     for (const k of ['Dest', 'A', 'AA', 'PA']) a.delete(PDFName.of(k));
@@ -467,16 +472,11 @@ export function carryDests(src: PDFDocument, out: PDFDocument, to: (srcIndex: nu
   (names as PDFDict).set(PDFName.of('Dests'), ctx.register(ctx.obj({ Names: have.flatMap(e => [e.key ?? PDFHexString.fromText(e.name), e.value]) })));
 }
 
-/** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
- *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
- *  copied layer not yet listed in `out` is listed, hidden when a source layer of that name is hidden. */
-/** (`paper`: the copy is for printing, so a layer that says whether it prints goes by that, and the printout shows the
- *  same on any reader.) */
-export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
+/** The layers of a file that do not show (`paper`: that do not print). */
+function hiddenLayers(src: PDFDocument, paper: boolean): Set<PDFObject | undefined> {
   const so = src.catalog.lookup(PDFName.of('OCProperties'));
-  if (!(so instanceof PDFDict)) return;
+  if (!(so instanceof PDFDict)) return new Set();
   const sd = so.lookup(PDFName.of('D')), all = so.lookup(PDFName.of('OCGs'));
-  const nameOf = (d: unknown) => (d instanceof PDFDict ? text(d.lookup(PDFName.of('Name'))) : '');
   const listed = (a: unknown) => (a instanceof PDFArray ? a.asArray().map(r => src.context.lookup(r)) : []);
   const baseOff = sd instanceof PDFDict && sd.get(PDFName.of('BaseState'))?.toString() === '/OFF';
   const on = new Set(listed(sd instanceof PDFDict ? sd.lookup(PDFName.of('ON')) : undefined));
@@ -486,7 +486,30 @@ export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
     const state = pr instanceof PDFDict ? pr.get(PDFName.of('PrintState'))?.toString() : undefined;
     if (state === '/OFF') off.add(g); else if (state === '/ON') off.delete(g);
   }
-  const hidden = new Set([...off].map(nameOf));
+  return off;
+}
+
+const HIDDEN_HERE = PDFName.of('PDFBrickHidden'), markedLayers = new WeakSet<PDFDocument>();
+/** Called before pages of `src` are copied, with carryLayers (or carryAlong) after: its hidden layers carry a sign that is
+ *  copied with them, so a layer is known by itself and not by its name (two may have one name, one shown and one not;
+ *  and the other file may have a layer of that name). carryLayers takes the sign out of both files. */
+export function markLayers(src: PDFDocument, paper = false) {
+  for (const g of hiddenLayers(src, paper)) if (g instanceof PDFDict) g.set(HIDDEN_HERE, PDFBool.True);
+  markedLayers.add(src);
+}
+
+/** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
+ *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
+ *  copied layer not yet listed in `out` is listed, hidden when it was hidden in the source (markLayers; without it, when
+ *  a source layer of that name is hidden). */
+/** (`paper`: the copy is for printing, so a layer that says whether it prints goes by that, and the printout shows the
+ *  same on any reader.) */
+export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
+  const signed = markedLayers.delete(src);
+  if (!(src.catalog.lookup(PDFName.of('OCProperties')) instanceof PDFDict)) return;
+  const nameOf = (d: unknown) => (d instanceof PDFDict ? text(d.lookup(PDFName.of('Name'))) : '');
+  const off = hiddenLayers(src, paper), hidden = new Set([...off].map(nameOf));
+  if (signed) for (const g of off) if (g instanceof PDFDict) g.delete(HIDDEN_HERE);
   const ctx = out.context;
   let oc = out.catalog.lookup(PDFName.of('OCProperties'));
   const have = new Set<string>();
@@ -496,7 +519,8 @@ export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
     if (!(obj instanceof PDFDict) || obj.get(PDFName.of('Type'))?.toString() !== '/OCG' || have.has(ref.toString())) continue;
     add.push(ref);
     if (paper) obj.delete(PDFName.of('Usage'));
-    if (hidden.has(nameOf(obj))) hide.push(ref);
+    if (signed ? obj.has(HIDDEN_HERE) : hidden.has(nameOf(obj))) hide.push(ref);
+    obj.delete(HIDDEN_HERE);
   }
   if (!add.length) return;
   if (!(oc instanceof PDFDict)) { oc = ctx.obj({ OCGs: [], D: { Order: [], OFF: [] } }); out.catalog.set(PDFName.of('OCProperties'), oc as PDFDict); }
@@ -522,8 +546,9 @@ export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
  *  fields, page labels, named destinations and tagged structure go with them, and nothing that only the left-out pages used stays in the file. `at` is
  *  where the copied pages start in `out` (after its own pages when merging). `part`: `out` is a new file made of a
  *  part of `src` (split, extract), so the files attached to `src` as a whole stay behind; one page shared must not
- *  send them along. Files attached by a comment on a copied page belong to that page and come with it either way. */
-export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0, part = false) {
+ *  send them along. Files attached by a comment on a copied page belong to that page and come with it either way.
+ *  `tidy` false: what nothing uses stays for now, for a caller that adds many files and clears it out once at the end. */
+export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0, part = false, tidy = true) {
   const where = new Map<number, number>();
   from.forEach((s, k) => { if (!where.has(s)) where.set(s, at + k); });
   const first = new Map<number, PDFRef>();
@@ -544,5 +569,5 @@ export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], p
     writeLabels(out, [...own.slice(0, at), ...added].slice(0, n));
   }
   tags();
-  collectGarbage(out);
+  if (tidy) collectGarbage(out);
 }

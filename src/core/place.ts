@@ -6,7 +6,7 @@ import { visibleBox } from './page-size';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
 import { refreshFields } from './form-flatten';
-import { carryLayers, named } from './carry';
+import { carryLayers, markLayers, named } from './carry';
 import { userUnit } from './page-size';
 
 /** An embedded page: its turn, its size as shown in points (/UserUnit counted) and its user unit `u` (how many
@@ -96,6 +96,7 @@ export function appearance(doc: PDFDocument, a: PDFDict) {
  *  shows that many times its boxes' numbers). */
 export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Shown[]> {
   const boxes = pages.map(p => { const b = visibleBox(p); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
+  if (pages.length) markLayers(pages[0].doc);
   const emb = await out.embedPages(pages, boxes);
   // a layer hidden in the file stays hidden
   if (pages.length) carryLayers(pages[0].doc, out);

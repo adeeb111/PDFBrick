@@ -114,7 +114,8 @@ const ip4 = (s: string) => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,
 const num = (s: string) => (/^0x[0-9a-f]+$/i.test(s) ? parseInt(s, 16) : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null);
 /** An IPv6 address written out in full (2001:db8::1 and 2001:0db8:0:0:0:0:0:1 are the same address). */
 const v6 = (s: string) => {
-  const t = s.toLowerCase().replace(/%.*$/, ''), [a, b] = t.split('::'), hs = (x: string | undefined) => (x ? x.split(':') : []);
+  /* (its last part may be written as IPv4: ::ffff:192.0.2.1) */
+  const t = s.toLowerCase().replace(/%.*$/, '').replace(/:(\d{1,3}(?:\.\d{1,3}){3})$/, (all, x: string) => { const n = ip4(x); return n === null ? all : `:${Math.floor(n / 65536).toString(16)}:${(n % 65536).toString(16)}`; }), [a, b] = t.split('::'), hs = (x: string | undefined) => (x ? x.split(':') : []);
   const head = hs(a), tail = b === undefined ? [] : hs(b), mid = b === undefined ? [] : Array(Math.max(0, 8 - head.length - tail.length)).fill('0');
   return [...head, ...mid, ...tail].map(x => x.replace(/^0+(?=.)/, '')).join(':');
 };
@@ -145,6 +146,12 @@ function matcher(field: string, op: string, raw: string, isString: boolean): (v:
     const shift = BigInt(128 - bits), want = base >> shift;
     return v => { const x = v6n(String(v)); return x !== null && x >> shift === want; };
   }
+  /* an address that is none (999.1.1.1, 1:2:3, 1::2::3) is said, not taken for "no such packets" */
+  if (o === '==' || o === '!=') {
+    if (/^ip\.(src|dst|addr)$/.test(field) && ip4(raw) === null) throw new Error(t('{raw} is not an IPv4 address', { raw }));
+    if (/^ipv6\.(src|dst|addr)$/.test(field) && (raw.split('::').length > 2 || v6n(v6(raw)) === null)) throw new Error(t('{raw} is not an IPv6 address', { raw }));
+    if (field.startsWith('eth.') && !/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(raw)) throw new Error(t('{raw} is not a hardware address (like 00:11:22:33:44:55)', { raw }));
+  }
   if (!isString && num(raw) !== null) {
     const n = num(raw)!;
     const cmp = ({ '==': (a: number) => a === n, '!=': (a: number) => a === n, '>': (a: number) => a > n, '<': (a: number) => a < n, '>=': (a: number) => a >= n, '<=': (a: number) => a <= n } as Record<string, (a: number) => boolean>)[o];
@@ -152,8 +159,6 @@ function matcher(field: string, op: string, raw: string, isString: boolean): (v:
     return v => (typeof v === 'number' ? cmp(v) : num(String(v)) !== null && cmp(num(String(v))!));
   }
   if (!['==', '!='].includes(o)) throw new Error(t('{op} needs a number', { op }));
-  // 1::2::3 is not an address (:: may stand once): said, not read as 1::2
-  if (field.startsWith('ipv6') && raw.split('::').length > 2) throw new Error(t('{raw} is not an IPv6 address', { raw }));
   const want = field.startsWith('ipv6') ? v6(raw) : raw.toLowerCase();
   return v => (field.startsWith('ipv6') ? v6(String(v)) : String(v).toLowerCase()) === want;
 }

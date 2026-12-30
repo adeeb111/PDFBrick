@@ -223,7 +223,8 @@ export function mountStart(el: HTMLElement) {
     const rows = [...el.querySelectorAll('.strow:not([hidden])')].map(r => [...r.querySelectorAll<HTMLElement>('.stile')]);
     const r = rows.findIndex(x => x.includes(tiles[i])), c = rows[r].indexOf(tiles[i]);
     const at = (rr: number) => rows[rr] ? tiles.indexOf(rows[rr][Math.min(c, rows[rr].length - 1)]) : i;
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: at(r + 1), ArrowUp: at(r - 1), Home: 0, End: tiles.length - 1 }[k];
+    const on = document.documentElement.dir === 'rtl' ? -1 : 1;
+    const next = { ArrowRight: i + on, ArrowLeft: i - on, ArrowDown: at(r + 1), ArrowUp: at(r - 1), Home: 0, End: tiles.length - 1 }[k];
     if (next == null) return;
     e.preventDefault();
     tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();

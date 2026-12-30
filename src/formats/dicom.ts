@@ -5,7 +5,8 @@ import { t } from '../i18n/i18n';
 
 export interface DicomTag { tag: string; name: string; vr: string; value: string; patient: boolean }
 export interface DicomImage { w: number; h: number; frames: number; spp: number; bits: number; signed: boolean; data: Uint8Array | Int16Array | Uint16Array;
-  slope: number; intercept: number; center: number; width: number; mono1: boolean; planar: boolean }
+  slope: number; intercept: number; center: number; width: number; mono1: boolean; planar: boolean;
+  /** its colours are written as brightness and two differences (YBR) */ ybr?: boolean; /** its values name colours of this list: red, green and blue of each, the first for the value `first` */ palette?: { first: number; rgb: Uint8Array } }
 export interface Dicom { tags: DicomTag[]; image: DicomImage | null; why: string; /** set when the file ends part-way: what is missing */ cut?: string }
 
 // the fields people look for; anything else is listed by its number
@@ -109,6 +110,20 @@ export function readDicom(b: Uint8Array): Dicom {
   }
   const get = (k: string) => tags.find(t => t.tag === `(${k.slice(0, 4)},${k.slice(4)})`)?.value ?? '';
   const n = (k: string, d = 0) => { const v = parseFloat(get(k).split('\\')[0]); return Number.isFinite(v) ? v : d; };
+  /** The list of colours of a PALETTE COLOR picture: for each of the three how many, for which value the first is, and
+   *  how many bits; the brighter byte of each is used. */
+  function colours(): DicomImage['palette'] {
+    const lists = ['1', '2', '3'].map(c => {
+      const d = raw.get(`0028110${c}`), l = raw.get(`0028120${c}`); if (!d || !l || d.len < 6) return null;
+      const count = dv.getUint16(d.off, d.le) || 65536, first = n('00280103') === 1 ? dv.getInt16(d.off + 2, d.le) : dv.getUint16(d.off + 2, d.le), bits = dv.getUint16(d.off + 4, d.le);
+      /* (8 bits: one byte each, or, as many write it, each in two) */
+      const two = l.len >= count * 2; if (!two && (bits !== 8 || l.len < count)) return null;
+      return { first, of: Uint8Array.from({ length: count }, (_, i) => (two ? dv.getUint16(l.off + i * 2, l.le) >> (bits === 8 ? 0 : 8) : b[l.off + i])) };
+    });
+    const [r, g, c] = lists; if (!r || !g || !c || r.of.length !== g.of.length || r.of.length !== c.of.length) return undefined;
+    const rgb = new Uint8Array(r.of.length * 3); for (let i = 0; i < r.of.length; i++) rgb.set([r.of[i], g.of[i], c.of[i]], i * 3);
+    return { first: r.first, rgb };
+  }
   const syn = tags.find(t => t.tag === '(0002,0010)'); if (syn) syn.value = `${SYNTAX[syn.value] ?? syn.value}`;
   const px = raw.get('7FE00010');
   let image: DicomImage | null = null, why = '';
@@ -117,7 +132,10 @@ export function readDicom(b: Uint8Array): Dicom {
   else {
     const w = n('00280011'), h = n('00280010'), bits = n('00280100', 16), spp = n('00280002', 1), frames = Math.max(1, n('00280008', 1));
     const need = w * h * spp * (bits / 8);
-    if (!w || !h || ![8, 16].includes(bits) || px.len < need) why = t('The picture is in a form this does not read.');
+    /* (colours in another order or fewer of them than pixels, and a list of colours that is not there, would show as wrong ones) */
+    const kind = get('00280004').trim(), palette = kind === 'PALETTE COLOR' ? colours() : undefined;
+    const known = spp === 1 ? kind !== 'PALETTE COLOR' || !!palette : spp === 3 && (!kind || kind === 'RGB' || (kind === 'YBR_FULL' && bits === 8));
+    if (!w || !h || ![8, 16].includes(bits) || px.len < need || !known) why = t('The picture is in a form this does not read.');
     else {
       const signed = n('00280103') === 1, slice = b.slice(px.off, px.off + Math.min(px.len, need * frames));
       let data: Uint8Array | Int16Array | Uint16Array = slice;
@@ -140,7 +158,7 @@ export function readDicom(b: Uint8Array): Dicom {
         center = (lo + hi) / 2; width = Math.max(1, hi - lo);
       }
       image = { w, h, frames: Math.max(1, Math.min(frames, Math.floor(data.length / (w * h * spp)))), spp, bits, signed, data, slope, intercept, center, width,
-        mono1: get('00280004').trim() === 'MONOCHROME1', planar: n('00280006') === 1 };
+        mono1: get('00280004').trim() === 'MONOCHROME1', planar: n('00280006') === 1, ...(kind === 'YBR_FULL' && spp === 3 ? { ybr: true } : {}), ...(palette ? { palette } : {}) };
     }
   }
   return { tags, image, why, cut };
@@ -155,6 +173,11 @@ export function dicomPixels(im: DicomImage, frame = 0, center = im.center, width
       // 8-bit colour is shown as it is; deeper colour goes through the scale and window as grey does (instead of
       // turning white)
       for (let c = 0; c < 3; c++) { const raw = im.data[base + (im.planar ? c * w * h + i : i * spp + c)]; out[i * 4 + c] = im.bits <= 8 ? raw : (raw * im.slope + im.intercept - lo) * k; }
+      if (im.ybr) { const j = im.planar ? [0, 1, 2].map(c => im.data[base + c * w * h + i]) : [0, 1, 2].map(c => im.data[base + i * spp + c]), [y, cb, cr] = [j[0], j[1] - 128, j[2] - 128]; out[i * 4] = y + 1.402 * cr; out[i * 4 + 1] = y - 0.344136 * cb - 0.714136 * cr; out[i * 4 + 2] = y + 1.772 * cb; }
+    } else if (im.palette) {
+      /* (a value before the first colour or after the last has that one) */
+      const { first, rgb } = im.palette, at = 3 * Math.max(0, Math.min(rgb.length / 3 - 1, im.data[base + i] - first));
+      out[i * 4] = rgb[at]; out[i * 4 + 1] = rgb[at + 1]; out[i * 4 + 2] = rgb[at + 2];
     } else {
       let v = (im.data[base + i] * im.slope + im.intercept - lo) * k;
       if (im.mono1) v = 255 - v;

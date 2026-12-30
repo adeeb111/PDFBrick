@@ -7,7 +7,9 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const { findBlanks, addFields } = await import('../../core/pages-tools');
-  const blanks = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
+  // (a line on a hidden layer is no blank to fill in: nobody sees it)
+  const { withoutHiddenLayers } = await import('../../secure/clean');
+  const blanks = await ctx.renderer.withDoc(await withoutHiddenLayers(rev.bytes), async (e, doc) => {
     const out: Awaited<ReturnType<typeof findBlanks>> = [];
     for (let i = 0; i < doc.pages.length; i++) {
       const runs = (await e.getPageTextRuns(doc, doc.pages[i]).toPromise()).runs;

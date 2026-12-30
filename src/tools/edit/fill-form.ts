@@ -32,10 +32,12 @@ export async function run(ctx: ToolContext) {
   for (const f of fields) if (f.required && !rules[f.name]?.required) rules[f.name] = { ...rules[f.name], required: true };
   const formulas = Object.fromEntries(Object.entries(rules).filter(([, r]) => r.calc).map(([n, r]) => [n, r.calc!]));
   let answers: Record<string, string> = Object.fromEntries(fields.map(f => [f.name, f.value]));
+  /* (a rule that cannot be read hides nothing: the field is asked, and said at the end) */
+  const unreadable = new Set<string>();
   const shows = (name: string, vals: Record<string, string>) => {
     const s = rules[name]?.showIf; if (!s) return true;
     /* a ticked box ("yes") counts as true here, as in formulas */
-    try { return E.truthy(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
+    try { return E.truthy(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { unreadable.add(name); return true; }
   };
   let unanswered: string[] = [];
   // a form shows at most 150 fields at once: answers to correct come first, then fields not yet asked, so every field is reached
@@ -94,7 +96,8 @@ export async function run(ctx: ToolContext) {
     /* (a pattern from the file that cannot be read, or too big to check: the answer is kept, not refused) */
     const loose = fields.filter(f => M.unchecked(rules[f.name], answers[f.name] ?? '')).map(f => f.name);
     const notChecked = loose.length ? ` ${t('Not checked against their pattern: {names}.', { names: loose.slice(0, 5).join(', ') })}` : '';
-    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + xfa + left + blank + stale + notChecked, skipped.length || blank || notChecked ? 'bad' : undefined);
+    const noRule = unreadable.size ? ` ${t('Always shown, as the rule for when to show them cannot be read: {names}.', { names: [...unreadable].slice(0, 5).join(', ') })}` : '';
+    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + xfa + left + blank + stale + notChecked + noRule, skipped.length || blank || notChecked || noRule ? 'bad' : undefined);
     return;
   }
   // after six tries: say why, in the words that fit (answers still missing, or fields that keep changing)

@@ -2,7 +2,7 @@
    content is followed (where each picture is placed and at what size, the colours drawn, line widths, transparency)
    and the file's own parts are looked at (fonts, metadata, colour profile, page boxes, scripts, attachments).
    Read only: nothing is changed. */
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumber, PDFStream, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumber, PDFStream, type PDFObject, type PDFPage } from 'pdf-lib';
 import { fontsOf, bare } from './font-doctor';
 import { decodeCapped } from './stream';
 import { xfaParts } from '../forms/xfa';
@@ -286,7 +286,9 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     if (profile === 'screen' && drawn.highRes.length) add('highres', 'info', drawn.highRes.map(r => r.page), { n: drawn.highRes.length });
   }
   /* colour */
-  const intent = !!cat.lookup(PDFName.of('OutputIntents'));
+  const intents = cat.lookup(PDFName.of('OutputIntents'));
+  /* (an empty list, or an entry that names neither a profile nor a printing condition, says nothing of the colours) */
+  const intent = intents instanceof PDFArray && intents.asArray().map(o => ctx.lookup(o)).some(o => o instanceof PDFDict && (o.lookup(PDFName.of('DestOutputProfile')) instanceof PDFStream || !!o.lookup(PDFName.of('OutputConditionIdentifier'))));
   if (profile === 'print') {
     if (drawn) {
       add('rgb', drawn.rgb.size ? 'warn' : 'ok', [...drawn.rgb]);
@@ -294,10 +296,12 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
       add('thin', drawn.thin.size ? 'warn' : 'ok', [...drawn.thin]);
       if (drawn.transparent.size) add('transparency', 'info', [...drawn.transparent]);
     }
-    const pages = doc.getPages(), noTrim = pages.map((p, i) => (p.node.get(PDFName.of('TrimBox')) ? 0 : i + 1)).filter(Boolean);
+    /* (a box of no size, or one that is not four numbers, is none) */
+    const trimmed = (p: PDFPage) => { const b = p.node.lookup(PDFName.of('TrimBox')), v = b instanceof PDFArray && b.size() === 4 ? b.asArray().map(o => { const x = ctx.lookup(o); return x instanceof PDFNumber ? x.asNumber() : NaN; }) : []; return Math.abs(v[2] - v[0]) > 0 && Math.abs(v[3] - v[1]) > 0; };
+    const pages = doc.getPages(), noTrim = pages.map((p, i) => (trimmed(p) ? 0 : i + 1)).filter(Boolean);
     add('trim', noTrim.length ? 'info' : 'ok', noTrim.length === n ? [] : noTrim);
     /* cut to size, with nothing past the cut: colour up to the edge can leave a white line */
-    const noBleed = pages.map((p, i) => (p.node.get(PDFName.of('TrimBox')) && !p.node.get(PDFName.of('BleedBox')) ? i + 1 : 0)).filter(Boolean);
+    const noBleed = pages.map((p, i) => (trimmed(p) && !p.node.get(PDFName.of('BleedBox')) ? i + 1 : 0)).filter(Boolean);
     if (noBleed.length) add('bleed', 'info', noBleed.length === n ? [] : noBleed);
     /* sizes: a landscape page of the same paper is the same size; the pages unlike most are named */
     /* (the size a page shows and prints at is its crop box, in its user units) */
@@ -310,7 +314,7 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
   if (profile === 'archive') {
     const device = !drawn || drawn.rgb.size || drawn.cmyk.size || drawn.gray.size || drawn.spot.size;
     add('intent', intent ? 'ok' : device ? 'fail' : 'warn');
-    add('pdfaid', /pdfaid:part/.test(xmp) ? 'ok' : 'warn');
+    add('pdfaid', /pdfaid:part\s*(?:=\s*["']|>)\s*[1-4]\s*["'<]/.test(xmp.replace(/<!--[\s\S]*?-->/g, '')) ? 'ok' : 'warn');
     add('lzw', lzw ? 'fail' : 'ok');
     if (xfa) add('xfa', 'fail');
     if (files || dict(cat, 'Names', 'EmbeddedFiles')) add('attachments', 'warn');

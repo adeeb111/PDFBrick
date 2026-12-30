@@ -116,8 +116,10 @@ const MINLEN: Record<number, number> = { 1: 8, 2: 20, 3: 4, 5: 12, 6: 20 };
 const BLOCK_NAME: Record<number, string> = { 1: 'interface description', 2: 'packet block', 3: 'simple packet block', 5: 'statistics block', 6: 'packet block' };
 interface Iface { sec: number; ifn: number; link: number; snap: number; name: string; desc: string; k10: number | null; k2: number | null; off: bigint; fcs: number }
 
+/** Interfaces of all sections together: more than any capture has, and few enough to keep. */
+const MAX_IFACES = 100_000;
 function* pcapng(f: Src, first: Uint8Array): Generator<Rec> {
-  let sec = -1, le = true, ifaces: Iface[] = [], n = 0, comments = 0;
+  let described = 0, sec = -1, le = true, ifaces: Iface[] = [], n = 0, comments = 0;
   const skipped = new Map<number, number>();
   let buf: Uint8Array = first;
   yield { k: 'format', kind: 'pcapng' };
@@ -155,6 +157,7 @@ function* pcapng(f: Src, first: Uint8Array): Generator<Rec> {
     }
     if (sec < 0) { yield { k: 'damaged', why: 'the file does not start with a section header' }; break; }
     if (bt === 1) {
+      if (++described > MAX_IFACES) { yield { k: 'damaged', why: `it describes more than ${MAX_IFACES} interfaces - reading stopped after packet ${n}` }; break; }
       const link = bv.getUint16(0, le), snap = bv.getUint32(4, le);
       const info: Iface = { sec, ifn: ifaces.length, link, snap: snap || (1 << 30), name: '', desc: '', k10: 6, k2: null, off: 0n, fcs: 0 };
       let [ops, note] = opts(body, 8, le, `interface ${ifaces.length}`);

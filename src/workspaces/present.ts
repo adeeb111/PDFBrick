@@ -248,6 +248,10 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     /* (F5 during the show, the key that started it, does nothing: the reload guard never sees a key the show keeps,
        so it would reload the app at once) */
     if (e.key === 'F5') { e.preventDefault(); return; }
+    /* in presenter view Space presses the button the keyboard is on, and up and down move through notes longer than their box */
+    const on = pv ? e.target as HTMLElement : null, box = on?.closest?.<HTMLElement>('.pv-notes');
+    if (e.key === ' ' && on?.closest?.('[data-pv]')) return;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && box && box.scrollHeight > box.clientHeight) return;
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(1); }
     if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
     /* (in presenter view Tab moves between its buttons: the notes never go to the audience) */
@@ -267,6 +271,8 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pv]');
     if (b) {
       const k = b.dataset.pv;
+      /* (after the mouse the keys turn the slides again; a button pressed from the keyboard keeps it) */
+      if (e.detail) el.focus({ preventScroll: true });
       if (k === 'next') go(1); else if (k === 'prev') go(-1); else if (k === 'end') end(); else if (k === 'black') toggleBlack(); else if (k === 'audience') void openAudience();
       else if (k === 'small' || k === 'big') { const box = el.querySelector<HTMLElement>('.pv-notes')!, now = parseFloat(box.style.fontSize) || 18; box.style.fontSize = `${Math.max(12, Math.min(48, now + (k === 'big' ? 2 : -2)))}px`; }
       else if (k === 'pause') { if (pausedAt) { const gap = Date.now() - pausedAt; paused += gap; slideStart += gap; pausedAt = 0; b.textContent = t('Pause'); } else { pausedAt = Date.now(); b.textContent = t('Go on'); } tick(); }

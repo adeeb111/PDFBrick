@@ -6,7 +6,7 @@ import { photoHead, photoKind, PHOTO_LABELS, webpParts, type PhotoHead, type Pho
 import { MAX_PIXELS, show, type Pixels } from '../../src/formats/pixels';
 import { adobeRgb, fromIcc, fromNclx, type Colours } from '../../src/formats/colour';
 import { readPhotoExif, type Exif } from '../../src/formats/exif';
-import { mendJpeg, turnsSideways } from '../../src/formats/photo-meta';
+import { iccTorn, mendJpeg, turnsSideways } from '../../src/formats/photo-meta';
 import { Refused, type Ops } from './types';
 
 const KINDS = 'JPEG, PNG, WebP, GIF, HEIC, AVIF, TIFF, Photoshop and camera RAW';
@@ -98,7 +98,7 @@ export async function openPhoto({ bytes, maxWidth: width, as = 'png', ownColours
       case 'avif': return done(await avif(bytes, head.heif?.crop));
       case 'raw': notes.push('It is the preview the camera kept in the RAW photo.'); return (await import('./photo-jpeg')).withJpeg(small?.jpeg ?? head.jpeg!, done, '', stored);
       case 'jpeg': {
-        const J = await import('./photo-jpeg'), mended = mendJpeg(bytes); if (mended && !cut) say(HURT);
+        const J = await import('./photo-jpeg'), mended = mendJpeg(bytes); if (mended && !cut) say(HURT); if (iccTorn(bytes)) say(UNREAD);
         return J.withJpeg(mended ?? bytes, (p, icc) => done(lit(p, bytes.length), icc), '', stored);
       }
       case 'webp': return done(await webp(bytes));
@@ -143,5 +143,7 @@ async function webp(b: Uint8Array): Promise<Pixels> {
   const own = new Uint8Array(30 + inner.length), v = new DataView(own.buffer), put = (at: number, s: string) => { for (let i = 0; i < s.length; i++) own[at + i] = s.charCodeAt(i); };
   put(0, 'RIFF'); v.setUint32(4, own.length - 8, true); put(8, 'WEBPVP8X'); v.setUint32(16, 10, true); own[20] = webpParts(b, a + 16, a + first.n).some(p => p.type === 'ALPH' || p.type === 'VP8L') ? 16 : 0; own.set(size, 24); own.set(inner, 30);
   const p = await decodeWeb('webp', own), w = 1 + u24(x!.at + 4), h = 1 + u24(x!.at + 7), out = new Uint8Array(w * 4);
-  return { w, h, alpha: true, rows: give => { for (let y = 0; y < h; y++) { out.fill(0); if (y >= y0 && y < y0 + p.height) out.set(p.data.subarray((y - y0) * p.width * 4, ((y - y0) * p.width + Math.min(p.width, w - x0)) * 4), x0 * 4); give(y, out); } } };
+  /* (one that lies wholly outside: nothing of it shows) */
+  const off = x0 >= w || y0 >= h;
+  return { w, h, alpha: true, hurt: off, rows: give => { for (let y = 0; y < h; y++) { out.fill(0); if (!off && y >= y0 && y < y0 + p.height) out.set(p.data.subarray((y - y0) * p.width * 4, ((y - y0) * p.width + Math.min(p.width, w - x0)) * 4), x0 * 4); give(y, out); } } };
 }

@@ -12,7 +12,7 @@ export function mountAudience() {
   document.body.className = 'audience-page';
   document.body.innerHTML = `<div class="aud"><div class="stage" hidden><img alt=""><div class="aud-svg"></div></div><p class="aud-wait">${t('Waiting for the presentation… Double-click for full screen.')}</p></div>`;
   const stage = document.querySelector<HTMLElement>('.stage')!, img = stage.querySelector('img')!, art = stage.querySelector<HTMLElement>('.aud-svg')!, wait = document.querySelector<HTMLElement>('.aud-wait')!;
-  let w = 0, h = 0;
+  let w = 0, h = 0, closing = 0;
   const fit = () => { if (!w || !h) return; const k = Math.min(innerWidth / w, innerHeight / h); Object.assign(stage.style, { width: `${w * k}px`, height: `${h * k}px` }); };
   const ch = new BroadcastChannel(CHANNEL);
   const media = new MediaLayer(stage, {});
@@ -28,8 +28,10 @@ export function mountAudience() {
       return;
     }
     const m = e.data as { type?: string; img?: string; svg?: string; black?: boolean; w?: number; h?: number };
-    if (m?.type === 'end') { media.end(); stage.hidden = true; wait.hidden = false; wait.textContent = t('The presentation has ended.'); setTimeout(() => window.close(), 1500); return; }
+    if (m?.type === 'end') { media.end(); stage.hidden = true; wait.hidden = false; wait.textContent = t('The presentation has ended.'); clearTimeout(closing); closing = window.setTimeout(() => window.close(), 1500); return; }
     if (m?.type !== 'frame') return;
+    /* a new show in this window: it stays open */
+    clearTimeout(closing);
     w = Number(m.w) || 0; h = Number(m.h) || 0; fit();
     /* only a picture of the page and its drawing (made by PDFBrick's own window) are shown */
     if (typeof m.img === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(m.img)) img.src = m.img; else if (m.img === '') img.removeAttribute('src');
