@@ -36,7 +36,7 @@ describe('seo:check follows the links on the hand-made pages too (H6-5)', () => 
   });
   it('seo.ts runs the check over both hand-made pages', () => {
     const seo = readFileSync('scripts/seo.ts', 'utf8');
-    expect(seo).toMatch(/HAND_MADE = \['site\/get\.html', 'site\/privacy\.html'\]/);
+    expect(seo).toMatch(/HAND_MADE = \['site\/get\.html', 'site\/privacy\.html'[,\]]/);
     expect(seo).toMatch(/for \(const path of HAND_MADE\) problems\.push\(\.\.\.linkProblems\(/);
   });
 });

@@ -44,7 +44,7 @@ describe('round 3 small fixes', () => {
     expect(src('src/workspaces/home.ts')).toContain("page.value = String(state.currentPage + 1); page.select(); toast(t('This file has pages 1 to {n}.'");
   });
   it('the status bar says Searching while a search runs', () => {
-    expect(src('src/app/shell.ts')).toContain("state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>`");
+    expect(src('src/app/shell.ts')).toContain("state.search.open && state.search.running ? t('Searching…')");
     expect(src('src/search/search.ts')).toContain("s.running = true; refresh('search', 'status');");
   });
   it('an Office file keeps its own name on the tab and in messages', () => {
