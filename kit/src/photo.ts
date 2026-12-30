@@ -32,7 +32,7 @@ export async function photoInfo({ bytes }: Ops['photoInfo']['in']): Promise<Ops[
   else if (head.w * head.h > MAX_PIXELS) warnings.push(tooBig(head));
   if (kind === 'tiff' && head.w * head.h <= MAX_PIXELS) try { const p = (await import('../../src/formats/tiff')).readTiff(bytes, async () => new Uint8Array()); if (typeof p === 'string') warnings.push(p); else if (p.pages > 1) warnings.push(manyPages(p.pages)); } catch { warnings.push(HURT); }
   if (await animated(kind, bytes, head)) warnings.push(FIRST);
-  if ((await import('./look')).ended(kind, bytes) === false) { if (!warnings.includes(CUT)) warnings.push(CUT); } else if (await hurt(kind, bytes)) warnings.push(HURT);
+  if ((await import('./look')).ended(kind, bytes) === false) { if (!warnings.includes(CUT)) warnings.push(CUT); } else if (head.w * head.h <= MAX_PIXELS && await hurt(kind, bytes)) warnings.push(HURT);
   const make = exif['Camera make'] ?? '', model = exif['Camera model'] ?? '', camera = model.toLowerCase().startsWith(make.toLowerCase().split(' ')[0]) ? model : `${make} ${model}`.trim();
   return {
     kind, label: PHOTO_LABELS[kind], others: head.heif?.others ?? 0, width: side ? head.h : head.w, height: side ? head.w : head.h, orientation: o, size: bytes.length, details, warnings, ...(head.heif?.gain ? { gain: true as const } : {}),
@@ -63,7 +63,8 @@ export async function openPhoto({ bytes, maxWidth: width, as = 'png', ownColours
   if (as !== 'png' && as !== 'rgba') throw new Refused('bad-input', 'The picture can be given as png or rgba.');
   const { kind, head, exif } = look(bytes), notes: string[] = [];
   if (kind === 'raw' && !head.jpeg) throw new Refused('unsupported', 'There is no preview picture in this RAW photo.');
-  if (head.w * head.h > MAX_PIXELS) throw new Refused('too-large', tooBig(head));
+  /* (a small one can be made of the small copy in it, however large the photo is) */
+  if (head.w * head.h > MAX_PIXELS && !(maxWidth > 0 && kind === 'heic' && head.heif?.smaller.some(s => s.w >= maxWidth))) throw new Refused('too-large', tooBig(head));
   if ((!head.w || !head.h) && !head.heif && kind !== 'tiff') throw new Refused('damaged', 'The picture is damaged: its size cannot be read.');
   /* (libheif turns the picture itself) */
   const o = kind === 'heic' ? 1 : kind === 'avif' ? head.heif?.turn ?? 1 : turn(kind, head, exif);

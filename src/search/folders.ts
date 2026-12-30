@@ -14,13 +14,12 @@ import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
 import { Renderer } from '../engine/pdfium';
 import { terms } from './terms';
-import { pdfMarks, marksOld, MARKS_V, DRM, LOCKED, NOCOPY } from './marks';
+import { pdfMarks, marksOld, MARKS_V, DRM, LOCKED, NOCOPY, byNameOnly, NAMED_ONLY, READ_MAX } from './marks';
 
 type Entry = store.Entry;
 type Listed = store.Listed;
 /** A file a folder has (index.rs list_search_files). `cloud`: only in the cloud, so listed by its name, never read. */
 /** A larger file is listed by its name alone (index.rs reads none above it). */
-const READ_MAX = 100 * 1024 * 1024;
 interface Found { path: string; size: number; modified: number; cloud?: boolean }
 /** The most files listed in one folder (MAX_FILES, src-tauri/src/index.rs). */
 const MOST = 20_000;
@@ -195,7 +194,6 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
 /** A PDF's words with its first two pages as read from their pictures: the words of its later pages are kept
  *  (a near-empty cover page is no reason to lose the rest of the file; round 3, H9-4). */
 export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2) || u.where.includes(','))];
-const NAMED_ONLY = /\.(png|jpe?g|webp|hei[cf]|hif|epub)$/i;
 let changeListeners: ((reading: boolean) => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
  *  update goes on: Your files draws again. */
@@ -483,7 +481,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       const mustGo = (o: store.Listed, cloud?: boolean) => { const m = o.sum?.marks; return !!m && !!o.words && !!(Number(m.x) & NOCOPY || (!cloud && Number(m.x) & LOCKED && marksOld(m))); };
       const same = (f: Found) => { const o = have.get(f.path); return !!o && !o.unread && !mustGo(o, f.cloud) && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-      const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || f.size > READ_MAX || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
+      const isNamed = (f: Found) => (f.cloud ? NAMED_ONLY.test(f.path) || f.size > READ_MAX || !fromCloud(f) : byNameOnly(f.path, f.size));
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
          only, so one huge file never holds the window */
       /* (small files first, newest first among them, then the large ones: on a slow PC one 1,000-page book took minutes
@@ -535,7 +533,9 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           /* (held while it was being read: what was read is not kept, here or in put) */
           if (isHeld(f.path)) continue;
           const pages = (units as { pages?: number }).pages;
-          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud && named ? { cloud: true } : {}) }, no);
+          /* (what was left out of it is not "searched": said where a search says what it covered) */
+          const partly = units.some(u => u.where === 'Note' && PARTLY.test(u.text)) || (ocr && (pages ?? 0) > 2 && !units.some(u => (u.page ?? 0) > 2));
+          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(partly ? { partly } : {}), ...(f.cloud && named ? { cloud: true } : {}) }, no);
           await keepMarks();
           read++;
         } catch (e) {

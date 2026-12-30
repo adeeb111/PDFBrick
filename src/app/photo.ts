@@ -73,9 +73,10 @@ export async function forPage(f: Blob, maxWidth?: number, say?: Say): Promise<Bl
  *  The file it came from is only read. */
 export async function toKeep(f: Blob, maxWidth?: number, say?: Say): Promise<Blob> {
   const given = await forPage(f, maxWidth, say), b = new Uint8Array(await given.arrayBuffer()), kind = photoKind(b); if (!kind) return given;
-  const type = kind === 'jpeg' ? 'image/jpeg' : 'image/png', e = readPhotoExif(b);
-  if ((kind !== 'jpeg' && kind !== 'png') || !needsRedraw(e, iccProfile(b))) return new Blob([cleanPicture(b) as BlobPart], { type: `image/${kind}` });
-  return new Blob([await fileOf((await photoCanvas(b, 4000)).canvas, type) as BlobPart], { type });
+  const e = readPhotoExif(b);
+  if (!(kind === 'webp' ? Number(e.Orientation ?? 1) > 1 : (kind === 'jpeg' || kind === 'png') && needsRedraw(e, iccProfile(b)))) return new Blob([cleanPicture(b) as BlobPart], { type: `image/${kind}` });
+  const { canvas } = await photoCanvas(b, 4000), type = kind === 'jpeg' || (kind === 'webp' && !seenThrough(canvas)) ? 'image/jpeg' : 'image/png';
+  return new Blob([await fileOf(canvas, type) as BlobPart], { type });
 }
 /** A picture for a PDF's page, which takes PNG and JPEG: any other photo made one of them. */
 export async function pngOrJpeg(b: Uint8Array): Promise<Uint8Array> {

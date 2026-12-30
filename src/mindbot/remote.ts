@@ -23,7 +23,7 @@ export async function around(given: Doc[], question: string, files = 8): Promise
 
 /** Whether a question is about the file on screen alone ("the total of this invoice"): not one that sets it beside others. */
 export const aboutFront = (text: string) => /\b(this|the (open|current)) (pdf|file|document|doc|page|invoice|bill|receipt|statement|quote|estimate|contract|lease|agreement|letter|report|form)\b/i.test(text)
-  && !/\b(and|with|than|others?|same|compared?|all|every|each|versus|vs|like|between|differ\w*|files|invoices|bills|receipts|statements)\b/i.test(text);
+  && !/\b(and|plus|also|besides|along|alongside|together|including|another|with|than|others?|same|compared?|all|every|each|versus|vs|like|between|differ\w*|files|invoices|bills|receipts|statements)\b/i.test(text);
 
 /** How many letters of words a question about every file may hand MindBot (about 48 MB in the worker as text). */
 const ALL_BUDGET = 24_000_000;

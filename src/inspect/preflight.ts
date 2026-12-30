@@ -255,17 +255,19 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
 
   /* what the objects hold, read as the file's own objects (packed in object streams too), not its raw bytes */
   let js = false, lzw = false, files = false;
+  /* (a link's action is mostly written inside the link: dictionaries in others are looked at too) */
+  const scripted = (o: unknown, depth = 0): boolean => depth < 60 && (o instanceof PDFDict ? o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.has(PDFName.of('JS')) || o.values().some(v => scripted(v, depth + 1)) : o instanceof PDFArray && o.asArray().some(v => scripted(v, depth + 1)));
   for (const [, o] of ctx.enumerateIndirectObjects()) {
+    js ||= scripted(o instanceof PDFStream ? o.dict : o);
     const d = o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : null;
     if (!d) continue;
-    if (d.get(PDFName.of('S'))?.toString() === '/JavaScript' || d.get(PDFName.of('JS'))) js = true;
     if (d.lookup(PDFName.of('EF')) instanceof PDFDict || d.get(PDFName.of('Subtype'))?.toString() === '/FileAttachment') files = true;
     const f = d.lookup(PDFName.of('Filter')); if (f && /LZWDecode/.test(f.toString())) lzw = true;
   }
   if (dict(cat, 'Names', 'JavaScript')) js = true;
   /* an XFA form's scripts are in its XML */
   const xfa = !!dict(cat, 'AcroForm', 'XFA');
-  if (xfa && !js && !doc.isEncrypted) { try { js = [...xfaParts(doc).values()].some(x => /<(?:[\w.-]+:)?script\b/.test(x)); } catch { /* not readable */ } }
+  if (xfa && !js && !doc.isEncrypted) { try { js = [...xfaParts(doc).values()].some(x => /<(?:[\w.-]+:)?script\b/i.test(x)); } catch { /* (one that cannot be read may hold scripts: not passed as having none) */ js = true; } }
   const meta = cat.lookup(PDFName.of('Metadata'));
   let xmp = '';
   if (meta instanceof PDFRawStream) { try { xmp = new TextDecoder().decode(decodeCapped(meta, 32 << 20).bytes); } catch { /* not readable */ } }

@@ -114,7 +114,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     if (!tg) return;
     if (!input.value.trim()) { toast(t('Paste the key first.'), 'bad'); input.focus(); return; }
     try { const kept = await saveKey(tg.provider, input.value); input.value = ''; toast(kept === 'first' ? t('Key saved. This account had no password store, so your desktop made one: other apps can keep passwords in it too.') : kept ? t('Key saved in the system keychain.') : t('No password store is open on this computer, so the key is kept only until you close PDFBrick.')); void keyState(); }
-    catch (e) { toast(String(e), 'bad'); }
+    catch (e) { toast(fromDesktop(e), 'bad'); }
   });
   root.querySelector('[data-dropkey]')?.addEventListener('click', async () => {
     const tg = target(); if (!tg) return;
@@ -128,7 +128,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     el.innerHTML = list.length ? `<p class="lbl">${esc(t('Addresses you allowed'))}</p>${list.map((a, i) => `<div class="aikeyrow"><span dir="ltr">${esc(a.replace(/( · key [0-9a-f]{8})[0-9a-f]+$/, '$1'))}</span><button class="secondary press" data-forget="${i}">${esc(t('Remove'))}</button></div>`).join('')}` : '';
     el.querySelectorAll<HTMLElement>('[data-forget]').forEach(b => b.addEventListener('click', async () => {
       try { await forgetAddress(list[Number(b.dataset.forget)]); toast(t('Removed. PDFBrick asks again before it sends text there.')); void allowed(); }
-      catch (e) { toast(String(e), 'bad'); }
+      catch (e) { toast(fromDesktop(e), 'bad'); }
     }));
   };
   void allowed();
@@ -141,7 +141,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
       status(ids.length ? t('{n} models found: pick one in the Model box.', { n: ids.length }) : t('No models found.'), !ids.length);
       root.querySelector<HTMLInputElement>('[data-aiset="aiModel"], [data-aiset="aiLocalModel"]')?.focus();
       void allowed();
-    } catch (e) { status(String((e as Error).message ?? e), true); }
+    } catch (e) { status(fromDesktop(e), true); }
   });
   root.querySelector('[data-aitest]')?.addEventListener('click', async () => {
     const tg = target(); if (!tg) return;
@@ -149,15 +149,15 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     status(t('Testing…'));
     /* (a test has nothing of the person's in it, so it is not shown first; stopped: nothing to say) */
     try { const a = await complete('Reply with the single word OK.', 'Test', undefined, undefined, undefined, { lane: 'test', chat: true }); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
-    catch (e) { status(String((e as Error).message ?? e), true); }
+    catch (e) { status(fromDesktop(e), true); }
   });
   const box = root.querySelector<HTMLTextAreaElement>('[data-aihide]'), keep = root.querySelector<HTMLButtonElement>('[data-aihidesave]');
   if (box && keep) void (async () => {
     const { invoke } = await import('@tauri-apps/api/core'), say = (s: string, bad = false) => { const e = root.querySelector<HTMLElement>('[data-aihidden]'); if (e) { e.textContent = s; e.classList.toggle('bad', bad); } };
-    try { box.value = (await invoke<string[]>('ai_hidden_get')).join('\n'); } catch (e) { say(String(e), true); }
+    try { box.value = (await invoke<string[]>('ai_hidden_get')).join('\n'); } catch (e) { say(fromDesktop(e), true); }
     box.disabled = keep.disabled = false;
     /* (what was left out, one letter alone or the same twice, is seen to be gone) */
-    keep.addEventListener('click', () => void invoke<string[]>('ai_hidden_set', { words: box.value.split('\n') }).then(l => { box.value = l.join('\n'); say(l.length ? tn(l.length, '{n} hidden from AI.', '{n} hidden from AI.') : t('Nothing is hidden.')); }, e => say(String(e), true)));
+    keep.addEventListener('click', () => void invoke<string[]>('ai_hidden_set', { words: box.value.split('\n') }).then(l => { box.value = l.join('\n'); say(l.length ? tn(l.length, '{n} hidden from AI.', '{n} hidden from AI.') : t('Nothing is hidden.')); }, e => say(fromDesktop(e), true)));
   })();
   /* the skill file: Add, Update when it is an older one, Remove */
   root.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => void (async () => {

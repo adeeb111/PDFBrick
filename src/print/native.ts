@@ -68,7 +68,7 @@ export function fitPaper(sizes: { width: number; height: number }[], printer?: P
   const fits = (s: [number, number]) => s[0] >= big[0] - near && s[1] >= big[1] - near, usual = printer?.usual && { name: printer.usual.name, s: up(printer.usual.w, printer.usual.h) };
   const nearest = papers.filter(p => fits(p.s)).sort((a, b) => off(a.s) - off(b.s))[0], holds = nearest && off(nearest.s) > 20 && usual && fits(usual.s) ? usual : nearest;
   if (holds) return { sheet: holds.s, other: off(holds.s) > 20 ? holds.name : '', smaller: [] };
-  const paper = papers.reduce((a, b) => (b.s[0] * b.s[1] > a.s[0] * a.s[1] ? b : a)), edge = 2 * (printer?.margin ?? 64);
+  const paper = papers.reduce((a, b) => (b.s[0] * b.s[1] > a.s[0] * a.s[1] ? b : a)), edge = Math.min(2 * (printer?.margin ?? 64), paper.s[0] / 2);
   const smaller = all.flatMap((s, i) => (s[0] <= paper.s[0] + near && s[1] <= paper.s[1] + near ? [] : [{ i, k: Math.min((paper.s[0] - edge) / s[0], (paper.s[1] - edge) / s[1]) }]));
   return { sheet: paper.s, other: paper.name, smaller };
 }

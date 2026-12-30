@@ -365,8 +365,12 @@ fn ext_of(path: &str) -> String {
 /// programs by what a file is, not by its ending, so every file is taken there and one that does not open is said.)
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let args: Vec<String> = args.into_iter().collect();
-    let md = args.iter().any(|a| a == "--markdown");
-    args.into_iter()
+    let mut md = args.iter().any(|a| a == "--markdown");
+    /* (the Store's copy can be made the app that opens such a file: a double-click on it says no more than its name) */
+    let only_md = |a: &String| !a.starts_with('-') && !opens(&ext_of(a)) && MARKDOWNS.contains(&ext_of(a).as_str());
+    let mut first = None;
+    if !cfg!(target_os = "linux") && !args.iter().any(|a| a.starts_with("--") || opens(&ext_of(a))) && args.iter().any(only_md) { md = true; first = Some("--markdown".to_string()); }
+    first.into_iter().chain(args)
         .filter(|a| matches!(a.as_str(), "--combine" | "--convert" | "--markdown" | "--studio") || (!a.starts_with('-') && (cfg!(target_os = "linux") && !a.is_empty() || opens(&ext_of(a)) || md && MARKDOWNS.contains(&ext_of(a).as_str()))))
         .collect()
 }
@@ -1025,6 +1029,11 @@ mod tests {
     fn edit_in_web_studio_is_offered_for_web_pages_and_passed_on() {
         let args = ["--studio", "C:\\site\\index.html"].map(String::from);
         assert_eq!(file_args(args), vec!["--studio", "C:\\site\\index.html"]);
+        /* (a double-click on a kind only Markdown reads, where PDFBrick was made its app; never one that no part of it reads) */
+        let one = |a: &str| file_args([a.to_string()]);
+        #[cfg(not(target_os = "linux"))]
+        { assert_eq!(one("C:\\a\\old.zip"), vec!["--markdown", "C:\\a\\old.zip"]); assert!(one("C:\\a\\run.exe").is_empty()); }
+        assert_eq!(one("C:\\a\\b.pdf"), vec!["C:\\a\\b.pdf"]);
         assert!(STUDIO.iter().all(|e| OPENS.contains(e)), "a page Web Studio edits is one PDFBrick opens");
     }
 

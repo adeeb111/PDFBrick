@@ -6,6 +6,12 @@ import { limitsInBytes, lockInBytes } from '../core/lock-kind';
 
 export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8, /** by its publisher (DRM): no password opens it here */ DRM = 16, /** its author does not allow copying: its words are not kept */ NOCOPY = 32;
 /* (bit 5 of /P is copying, as in core/rights.ts, which has the app's languages with it: the kit reads marks too) */
+/** The largest file whose words are read, and the largest that is not a PDF. */
+export const READ_MAX = 100 * 1024 * 1024, OTHER_MAX = 25 * 1024 * 1024;
+/** Pictures and eBooks are listed by name; their contents are not read for words. */
+export const NAMED_ONLY = /\.(png|jpe?g|webp|hei[cf]|hif|epub)$/i;
+/** Whether a file is listed by its name only, by what it is and its size. */
+export const byNameOnly = (path: string, size: number) => NAMED_ONLY.test(path) || size > READ_MAX || (!/\.pdf$/i.test(path) && size > OTHER_MAX);
 /** How the marks were made: a file with another `v` is looked at again. */
 export const MARKS_V = 'm2';
 /** Whether a PDF is to be looked at again: without marks, or locked and marked before NOCOPY was (the others are the same). */

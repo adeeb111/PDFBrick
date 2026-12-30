@@ -10,6 +10,8 @@ export const isTiff = (b: Uint8Array) => (b[0] === 0x49 && b[1] === 0x49 && b[3]
 /** Its directories: the pages, and with `deep` also those inside them (RAW files keep the sensor's picture there). */
 export function dirs(b: Uint8Array, deep = false): Dir[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), le = b[0] === 0x49, out: Dir[] = [], seen = new Set<number>(), size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+  /* (many tags may point at one long list: this many values are read in all) */
+  let left = 4_000_000;
   const read = (at: number, chain: boolean) => {
     while (at > 0 && at + 2 <= b.length && !seen.has(at) && out.length < 500) {
       seen.add(at); const n = v.getUint16(at, le), d: Dir = new Map(); if (at + 2 + n * 12 > b.length) return;
@@ -18,7 +20,7 @@ export function dirs(b: Uint8Array, deep = false): Dir[] {
         const e = at + 2 + 12 * k, type = v.getUint16(e + 2, le), count = v.getUint32(e + 4, le), s = size[type]; if (!s) continue;
         const from = s * count > 4 ? v.getUint32(e + 8, le) : e + 8; if (from + s * count > b.length) continue;
         /* (long lists only for what the pixels need: where the parts are, the palette, the shared JPEG tables) */
-        const tag = v.getUint16(e, le), vals: number[] = []; for (let i = 0; i < Math.min(count, 200_000); i++) { const o = from + i * s; vals.push(type === 3 ? v.getUint16(o, le) : type === 4 || type === 13 ? v.getUint32(o, le) : type === 5 ? v.getUint32(o, le) / (v.getUint32(o + 4, le) || 1) : b[o]); }
+        const tag = v.getUint16(e, le), vals: number[] = []; const most = Math.min(count, 200_000, left); left -= most; for (let i = 0; i < most; i++) { const o = from + i * s; vals.push(type === 3 ? v.getUint16(o, le) : type === 4 || type === 13 ? v.getUint32(o, le) : type === 5 ? v.getUint32(o, le) / (v.getUint32(o + 4, le) || 1) : b[o]); }
         d.set(tag, vals);
       }
       if (deep) for (const sub of d.get(330) ?? []) read(sub, false);

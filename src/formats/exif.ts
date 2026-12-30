@@ -52,8 +52,11 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
     }
     return r;
   };
+  /* (each list is read once: one that points back at itself would be read for hours) */
+  const read = new Set<number>();
   const ifd = (o: number, into: (tag: number, val: number[] | string) => void, depth = 0) => {
-    if (o + 2 > t.length || depth > 3) return;
+    if (o + 2 > t.length || depth > 3 || read.has(o) || read.size > 50) return;
+    read.add(o);
     const n = u16(o);
     for (let k = 0; k < Math.min(n, 200); k++) {
       const e = o + 2 + 12 * k;

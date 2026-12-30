@@ -5568,7 +5568,6 @@
   "Not saved.": "সংরক্ষণ করা হয়নি।",
   "The file open here is unchanged.": "এখানে খোলা ফাইলটি বদলায়নি।",
   "The Detective found nothing else to report in the copy.": "ডিটেকটিভ কপিতে জানানোর মতো আর কিছু পায়নি।",
-  "The points marked \"Still in the copy\" were not part of what you chose to remove.": "\"এখনও কপিতে\" চিহ্নিত বিষয়গুলো আপনি যা সরাতে বেছে নিয়েছিলেন তার অংশ ছিল না।",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।",
   "{what} (not shown here, kept when saved)": "{what} (এখানে দেখানো হয় না, সংরক্ষণের সময় রাখা হয়)",
   "PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed": "PDFBrick নিজে এই ধরনের ফাইল সাজাতে পারে না; Microsoft Office বা LibreOffice দরকার",
@@ -11285,5 +11284,60 @@
   "{n} picture could not be put in the Visio file.|{n} pictures could not be put in the Visio file.": {
     "one": "{n}টি ছবি Visio ফাইলে রাখা যায়নি।",
     "other": "{n}টি ছবি Visio ফাইলে রাখা যায়নি।"
+  },
+  "Details about who made it, when or with what": "কে, কখন বা কী দিয়ে এটি বানিয়েছেন তার বিবরণ",
+  "How often it was saved is not known": "কতবার সংরক্ষণ করা হয়েছে তা জানা যায়নি",
+  "Issuer: {issuer} (its certificate is not in the file); not checked against trusted authorities": "ইস্যুকারী: {issuer} (তার সার্টিফিকেট ফাইলে নেই); বিশ্বস্ত কর্তৃপক্ষের সঙ্গে যাচাই করা হয়নি",
+  "Keep the key of “{title}” on {server}? Only you can open the copy then.": "“{title}”-এর চাবি {server}-এ রাখবেন? তখন কেবল আপনিই কপিটি খুলতে পারবেন।",
+  "The certificate in this file is not made for signing, so it cannot sign": "এই ফাইলের সার্টিফিকেট স্বাক্ষরের জন্য তৈরি নয়, তাই এটি দিয়ে স্বাক্ষর করা যাবে না",
+  "The file could not be read through, so there may be earlier versions in it.": "ফাইলটি পুরো পড়া যায়নি, তাই এতে আগের সংস্করণ থাকতে পারে।",
+  "The points marked \"Still in the copy\" were not chosen, or PDFBrick does not remove them.": "\"এখনও কপিতে আছে\" চিহ্নিত বিষয়গুলো বেছে নেওয়া হয়নি, অথবা PDFBrick সেগুলো সরায় না।",
+  "The signer’s details in {n} signature, which does not count in a changed copy|The signers’ details in {n} signatures, which do not count in a changed copy": {
+    "one": "{n}টি স্বাক্ষরে স্বাক্ষরকারীর বিবরণ, বদলানো কপিতে যা আর গণ্য হয় না",
+    "other": "{n}টি স্বাক্ষরে স্বাক্ষরকারীদের বিবরণ, বদলানো কপিতে যা আর গণ্য হয় না"
+  },
+  "There may be hidden text or pictures there. Pages: {pages}.": "সেখানে লুকানো লেখা বা ছবি থাকতে পারে। পৃষ্ঠা: {pages}।",
+  "Use of the certificate: it is not made for signing": "সার্টিফিকেটের ব্যবহার: এটি স্বাক্ষরের জন্য তৈরি নয়",
+  "{n} page could not be looked through|{n} pages could not be looked through": {
+    "one": "{n}টি পৃষ্ঠা দেখা যায়নি",
+    "other": "{n}টি পৃষ্ঠা দেখা যায়নি"
+  },
+  "No key is saved for this provider. Add it in Settings ▸ Intelligence.": "এই প্রদানকারীর জন্য কোনো কী সংরক্ষিত নেই। সেটিংস ▸ ইন্টেলিজেন্স-এ যোগ করুন।",
+  "PDFBrick is switched off in Windows Settings > Apps > Startup. Switch it on there.": "Windows সেটিংস > অ্যাপস > স্টার্টআপ-এ PDFBrick বন্ধ আছে। সেখানে চালু করুন।",
+  "That file was not opened in PDFBrick, so it is not written to. Use Save as.": "ফাইলটি PDFBrick-এ খোলা হয়নি, তাই এতে লেখা হয় না। \"এই নামে সংরক্ষণ\" ব্যবহার করুন।",
+  "That folder is no longer there.": "ফোল্ডারটি আর সেখানে নেই।",
+  "That folder is not one of your workspaces.": "ফোল্ডারটি আপনার কোনো ওয়ার্কস্পেস নয়।",
+  "That name cannot be used.": "এই নাম ব্যবহার করা যাবে না।",
+  "That place was already used or has expired. Use Save as again.": "জায়গাটি আগেই ব্যবহৃত হয়েছে বা মেয়াদ শেষ। আবার \"এই নামে সংরক্ষণ\" ব্যবহার করুন।",
+  "That printer is not available. Check it is on and connected.": "প্রিন্টারটি পাওয়া যাচ্ছে না। এটি চালু ও সংযুক্ত আছে কি না দেখুন।",
+  "The copy of the last version could not be kept beside the file, so nothing was saved.": "শেষ সংস্করণের কপি ফাইলের পাশে রাখা যায়নি, তাই কিছুই সংরক্ষণ করা হয়নি।",
+  "The copy of the last version kept beside the file is read-only, so nothing was saved.": "ফাইলের পাশে রাখা শেষ সংস্করণের কপিটি শুধু পড়া যায়, তাই কিছুই সংরক্ষণ করা হয়নি।",
+  "The file is larger than 512 MB.": "ফাইলটি ৫১২ MB-এর চেয়ে বড়।",
+  "The file is read-only. Use Save as to keep your changes in a new file.": "ফাইলটি শুধু পড়া যায়। পরিবর্তনগুলো নতুন ফাইলে রাখতে \"এই নামে সংরক্ষণ\" ব্যবহার করুন।",
+  "The folder is not answering.": "ফোল্ডারটি সাড়া দিচ্ছে না।",
+  "The folder of versions could not be made.": "সংস্করণের ফোল্ডার তৈরি করা যায়নি।",
+  "The folder was not found.": "ফোল্ডারটি পাওয়া যায়নি।",
+  "The kept version is no longer there.": "রাখা সংস্করণটি আর সেখানে নেই।",
+  "The list of models took too long to come. Try again.": "মডেলের তালিকা আসতে খুব বেশি সময় লেগেছে। আবার চেষ্টা করুন।",
+  "The password store does not answer.": "পাসওয়ার্ড ভান্ডার সাড়া দিচ্ছে না।",
+  "The print file could not be opened for printing.": "প্রিন্টের ফাইলটি প্রিন্ট করার জন্য খোলা যায়নি।",
+  "The print job stopped unexpectedly.": "প্রিন্টের কাজ হঠাৎ থেমে গেছে।",
+  "The printer took too long to accept the job.": "প্রিন্টার কাজটি নিতে খুব বেশি সময় নিয়েছে।",
+  "The printers are not answering. Try again in a moment.": "প্রিন্টারগুলো সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করুন।",
+  "The saved copy did not read back the same, so the file was not replaced.": "সংরক্ষিত কপিটি পড়ে একই পাওয়া যায়নি, তাই ফাইলটি বদলানো হয়নি।",
+  "This workspace has more records of versions than PDFBrick reads, so none is shown. Its files are all in the folder.": "এই ওয়ার্কস্পেসে PDFBrick যত পড়ে তার চেয়ে বেশি সংস্করণের রেকর্ড আছে, তাই কোনোটি দেখানো হচ্ছে না। এর সব ফাইল ফোল্ডারে আছে।",
+  "Windows did not let this job be cancelled. It may belong to someone else; the printer's manager can cancel it.": "Windows এই কাজটি বাতিল করতে দেয়নি। এটি অন্য কারও হতে পারে; প্রিন্টারের ব্যবস্থাপক এটি বাতিল করতে পারেন।",
+  "Windows did not switch on Start with Windows.": "Windows \"Windows-এর সঙ্গে শুরু\" চালু করেনি।",
+  "Your organisation does not let apps start with Windows on this PC.": "আপনার প্রতিষ্ঠান এই পিসিতে Windows-এর সঙ্গে অ্যাপ শুরু হতে দেয় না।",
+  "Your password store stayed locked, so the key could not be read. Nothing was sent.": "আপনার পাসওয়ার্ড ভান্ডার লক থাকায় কী পড়া যায়নি। কিছুই পাঠানো হয়নি।",
+  "it holds two parts with one name": "এতে একই নামের দুটি অংশ আছে",
+  "its blocks place more than {n} million shapes": "এর ব্লকগুলো {n} মিলিয়নের বেশি আকৃতি বসায়",
+  "Only a part of {n} long file was read.|Only a part of {n} long files was read.": {
+    "one": "{n}টি দীর্ঘ ফাইলের শুধু একটি অংশ পড়া হয়েছে।",
+    "other": "{n}টি দীর্ঘ ফাইলের শুধু একটি অংশ পড়া হয়েছে।"
+  },
+  "{n} picture, book or very large file (by name only)|{n} pictures, books or very large files (by name only)": {
+    "one": "{n}টি ছবি, বই বা খুব বড় ফাইল (শুধু নাম দিয়ে)",
+    "other": "{n}টি ছবি, বই বা খুব বড় ফাইল (শুধু নাম দিয়ে)"
   }
 }

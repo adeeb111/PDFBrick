@@ -81,6 +81,12 @@ export function fillIn(s: Source, r: Ref): Source {
   delete next.check; return next;
 }
 
+/** Whether two author lists begin with the same family name; one that is not given does not say otherwise. */
+export const sameAuthor = (a = '', b = ''): boolean => {
+  const first = (s: string) => { const x = s.split(/\s+and\s+|;/i)[0].trim(); return (x.includes(',') ? x.split(',')[0] : x.split(/\s+/).pop() ?? '').normalize('NFD').toLowerCase().replace(/[^\p{L}]+/gu, ''); };
+  return !first(a) || !first(b) || first(a) === first(b);
+};
+
 /** References from a file's or a paste's text. A paste that is not a reference file but holds DOIs gives one source to
  *  complete per DOI. Returns the sources added (a work already there, by its DOI or title and year, is not added
  *  twice). */
@@ -94,11 +100,15 @@ export async function addText(text: string, topic?: string): Promise<{ added: So
     refs = findDois(text).map(doi => { const r: Ref = { tag: '', author: '', title: `DOI ${doi}`, year: '', doi, kind: 'article' }; r.tag = refTag({ author: '', title: 'Doi', year: '' }, used); used.add(r.tag); return r; });
   }
   const key = (r: Ref) => (r.doi ? `doi:${r.doi.toLowerCase()}` : `t:${r.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '')}|${r.year}`);
-  const have = new Set(list.map(key)), added: Source[] = [];
+  /* (two works may have one title in one year, "Introduction": then their first authors tell them apart; and one may come
+     with its DOI and be there without) */
+  const by = new Map<string, Ref[]>(), added: Source[] = [], put = (r: Ref) => { const k = key({ ...r, doi: '' }); by.set(k, [...(by.get(k) ?? []), r]); };
+  const dois = new Set(list.flatMap(r => (r.doi ? [r.doi.toLowerCase()] : []))); list.forEach(put);
+  const there = (r: Ref) => (r.doi && dois.has(r.doi.toLowerCase())) || !!by.get(key({ ...r, doi: '' }))?.some(x => !(r.doi && x.doi) && sameAuthor(r.author, x.author));
   let same = 0;
   for (const r of refs) {
-    if (have.has(key(r))) { same++; continue; }
-    have.add(key(r));
+    if (there(r)) { same++; continue; }
+    if (r.doi) dois.add(r.doi.toLowerCase()); put(r);
     const s: Source = { ...r, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(r.title.startsWith('DOI ') ? { check: ['title', 'author', 'year'] } : {}) };
     await keepSource(s); added.push(s);
   }

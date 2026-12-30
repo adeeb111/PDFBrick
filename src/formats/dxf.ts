@@ -4,6 +4,10 @@
 import { uid, emptyPage, type DPage } from '../draw/model';
 import { t } from '../i18n/i18n';
 
+/** The most shapes a drawing and the blocks it places may come to. */
+const MAX_PLACED = 2_000_000;
+const tooMany = () => new Error(t('its blocks place more than {n} million shapes', { n: MAX_PLACED / 1e6 }));
+
 type Pair = [number, string];
 const [BS, LB, RB] = [1, 2, 3].map(c => String.fromCharCode(c));
 /** A TEXT or MTEXT value as plain text: \P new lines, \U+00E9 letters, \S1/2; fractions, \{ \} \\ the marks
@@ -79,7 +83,7 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
   // every shape as polylines (and texts) in drawing units, y up
   type Shape = { pts: [number, number][]; col: string; closed?: boolean; dot?: boolean } | { text: string; x: number; y: number; h: number; col: string };
   const shapes: Shape[] = [], counts: Record<string, number> = {}, layers = new Set<string>();
-  let skipped = 0, turned = 0, damaged = 0;
+  let skipped = 0, turned = 0, damaged = 0, placed = 0;
   // a true colour (group 420, 0xRRGGBB) wins over the colour number
   const colOf = (e: Ent, inherit?: string) => { const tc = parseInt(str(e, 420), 10); if (Number.isInteger(tc) && tc >= 0 && tc <= 0xffffff) return `#${tc.toString(16).padStart(6, '0').toUpperCase()}`;
     const c = Math.abs(num(e, 62, 256)); const L = str(e, 8);
@@ -99,6 +103,8 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
     for (let k = 0; k <= n; k++) { const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
   const emit = (list: Ent[], T: (x: number, y: number) => [number, number], s: number, depth: number, inherit?: string) => {
     for (const e of list) {
+      /* (blocks that place each other a hundred times each are more than any drawing) */
+      if (++placed > MAX_PLACED) throw tooMany();
       // counted as the file has them: a block placed ten times is ten INSERTs, not ten copies of each line inside it
       const col = colOf(e, inherit); if (!depth) counts[e.type] = (counts[e.type] ?? 0) + 1;
       const had = shapes.length;

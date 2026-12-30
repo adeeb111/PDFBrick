@@ -10,12 +10,13 @@ const MAX_NAME = 255;
 
 /** What is wrong with a project file, or null: names, counts and the declared unpacked sizes, before unpacking. */
 export function checkArchive(bytes: Uint8Array): string | null {
-  let total = 0, count = 0, bad: string | null = null;
+  let total = 0, count = 0, bad: string | null = null; const names = new Set<string>();
   try {
     unzipSync(bytes, { filter: f => {
       /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
       if (++count * 46 > bytes.length) throw new Error('not a zip');
       total += f.originalSize;
+      if (names.has(f.name)) bad = t('it holds two parts with one name'); names.add(f.name);
       if (count > MAX_DOCS + MAX_BOOKS + 8) bad = t('it holds too many parts');
       else if (f.originalSize > MAX_ENTRY) bad = t('one of its parts is larger than 256 MB');
       else if (total > MAX_TOTAL) bad = t('it unpacks to more than 1 GB');
@@ -105,7 +106,7 @@ function partCrcs(z: Uint8Array): Map<string, number> {
  *  does not unpack, or unpacks to something else than was saved, is listed in `damaged` and the others still open.
  *  Throws only when the file is not a zip at all. */
 export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<string, Uint8Array>; damaged: Set<string> } {
-  const names: string[] = [], tooBig = new Set<string>();
+  const names = new Set<string>(), tooBig = new Set<string>();
   /* the same limits as checkArchive, here too, for a caller that did not check first: a part over 256 MB is not
      unpacked (it is listed as damaged), and an archive that would unpack to more than 1 GB is refused */
   let total = 0, seen = 0;
@@ -116,9 +117,12 @@ export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<str
     if (f.originalSize > MAX_ENTRY) { tooBig.add(f.name); return false; }
     total += f.originalSize;
     if (total > MAX_TOTAL) throw new Error(t('it unpacks to more than 1 GB'));
-    names.push(f.name);
+    /* (unpacked once: a name that is there many times was unpacked as many times, each time all of them) */
+    if (names.has(f.name)) { tooBig.add(f.name); return false; }
+    names.add(f.name);
     return false;
   } });
+  for (const n of tooBig) names.delete(n);
   const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>(tooBig);
   for (const name of names) {
     try {
@@ -262,7 +266,8 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
 type Mark = { title: string; page: number; /** a web page it opens instead */ uri?: string; kids: Mark[] };
 type PL = typeof import('pdf-lib');
 let pl: PL | null = null;
-async function lib() { return pl ??= await import('pdf-lib'); }
+let decodeWhole: typeof import('../inspect/stream').decodeWhole;
+async function lib() { decodeWhole ??= (await import('../inspect/stream')).decodeWhole; return pl ??= await import('pdf-lib'); }
 
 
 /** Reads where a bookmark or link goes: the page in the joined PDF (-1 when it goes nowhere in it), and the rest of its
@@ -327,9 +332,9 @@ function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, num
 
 /** The files attached to a PDF (its /EmbeddedFiles list), with their names. */
 function readAttachments(src: import('pdf-lib').PDFDocument): { name: string; bytes: Uint8Array }[] {
-  const { PDFDict, PDFName, PDFArray, PDFString, PDFHexString, PDFRawStream, decodePDFRawStream } = pl!;
+  const { PDFDict, PDFName, PDFArray, PDFString, PDFHexString, PDFRawStream } = pl!;
   const names = src.catalog.lookup(PDFName.of('Names')), tree = names instanceof PDFDict ? names.lookup(PDFName.of('EmbeddedFiles')) : null;
-  const out: { name: string; bytes: Uint8Array }[] = [];
+  const out: { name: string; bytes: Uint8Array }[] = []; let left = MAX_TOTAL;
   const walk = (node: unknown, depth: number) => {
     if (!(node instanceof PDFDict) || depth > 20 || out.length >= 200) return;
     const arr = node.lookup(PDFName.of('Names'));
@@ -340,7 +345,7 @@ function readAttachments(src: import('pdf-lib').PDFDocument): { name: string; by
       if (!(st instanceof PDFRawStream)) continue;
       const uf = spec.lookup(PDFName.of('UF')) ?? spec.lookup(PDFName.of('F')) ?? k;
       const nm = uf instanceof PDFString || uf instanceof PDFHexString ? uf.decodeText() : 'attachment';
-      try { out.push({ name: nm.split(/[\\/]/).pop() || 'attachment', bytes: decodePDFRawStream(st).decode() }); } catch { /* unreadable: left out */ }
+      try { const b = decodeWhole(st, Math.min(MAX_ENTRY, left)); left -= b.length; out.push({ name: nm.split(/[\\/]/).pop() || 'attachment', bytes: b }); } catch { /* unreadable, or more than is unpacked here: left out */ }
     }
     const kids = node.lookup(PDFName.of('Kids'));
     if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
@@ -399,7 +404,7 @@ export function carriesProject(bytes: Uint8Array): boolean {
 /** The .brick attached to a project PDF, checked as a project; `note` instead when it holds a project this version
  *  cannot open (a newer PDFBrick's), so the person is told why the PDF opens as a plain PDF; null when there is none. */
 export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | { note: string } | null> {
-  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFHexString, PDFString, decodePDFRawStream } = await import('pdf-lib');
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFHexString, PDFString } = await lib();
   let note: string | undefined;
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -420,7 +425,9 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       if (!/\.brick$/i.test(name) || !spec) continue;
       const ef = spec.lookupMaybe(PDFName.of('EF'), PDFDict), stream = ef?.lookup(PDFName.of('F')) ?? ef?.lookup(PDFName.of('UF'));
       if (!(stream instanceof PDFRawStream)) continue;
-      const brick = decodePDFRawStream(stream).decode();
+      /* (a small file can unpack to gigabytes) */
+      let brick: Uint8Array;
+      try { brick = decodeWhole(stream, MAX_TOTAL); } catch { note ??= `it holds a project (${name}) that cannot be opened: it is damaged or too large. It opens here as a plain PDF.`; continue; }
       // a project only if it is one: a sound archive with a contents list this version reads (else the PDF opens
       // as a plain PDF, with no question)
       // a project that cannot be read here is noted (and the next attached one tried); the PDF then opens as a plain

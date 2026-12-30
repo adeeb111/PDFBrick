@@ -6,8 +6,9 @@ export interface El { name: string; attrs: Record<string, string>; kids: El[]; t
   /** on the root: reading stopped at the element limit asked for (parseXml's stopAt) */ stopped?: boolean }
 
 /* an attribute (name="value" or name='value'): one expression for every tag, read on from where the tag's name ends
-   (a fresh one per tag and a copy of the tag's text cost more than reading the tag) */
-const ATTR = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+   (a fresh one per tag and a copy of the tag's text cost more than reading the tag). A name is tried from its first
+   letter only: from each of them, one long word without a value took minutes */
+const ATTR = /(?<![^\s="'])([^\s="']+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 const MAX_NODES = 2_000_000, MAX_DEPTH = 200;
 const unent = (s: string) => !s.includes('&') ? s : s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
   const l = e.toLowerCase();

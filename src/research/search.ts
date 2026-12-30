@@ -2,6 +2,7 @@
    Search (or Fill in from DOI). What is sent is the words typed, or a DOI; never a file, never anything about the
    person. Their answers become references (CSL-JSON for Crossref, OpenAlex's own shape read here), merged by DOI so
    one paper shows once, with how often it has been cited (OpenAlex) for a sense of weight. */
+import { sameAuthor } from './add';
 import { fromCsl } from './formats';
 import { flipName, normDoi, pageRange, refTag, type Ref, type RefKind } from './ref';
 
@@ -43,7 +44,7 @@ export function merge(lists: Found[][]): Found[] {
   const out: Found[] = [], byDoi = new Map<string, Found>();
   for (const f of lists.flat()) {
     const k = f.ref.doi?.toLowerCase();
-    const had = k ? byDoi.get(k) : out.find(o => !o.ref.doi && o.ref.title.toLowerCase() === f.ref.title.toLowerCase() && o.ref.year === f.ref.year);
+    const had = k ? byDoi.get(k) : out.find(o => !o.ref.doi && o.ref.title.toLowerCase() === f.ref.title.toLowerCase() && o.ref.year === f.ref.year && sameAuthor(o.ref.author, f.ref.author));
     if (had) { had.from = [...new Set([...had.from, ...f.from])]; had.cited ??= f.cited; had.oa ??= f.oa; for (const [key, v] of Object.entries(f.ref)) if (v && !(had.ref as unknown as Record<string, unknown>)[key]) (had.ref as unknown as Record<string, unknown>)[key] = v; continue; }
     out.push(f); if (k) byDoi.set(k, f);
   }

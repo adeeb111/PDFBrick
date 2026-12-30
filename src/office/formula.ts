@@ -393,6 +393,8 @@ const ERROR_TYPE: Record<string, number> = { '#NULL!': 1, '#DIV/0!': 2, '#VALUE!
 
 /** The most cells one range may cover. */
 export const MAX_RANGE_CELLS = 2_000_000;
+/** The most cells all spilled answers of a workbook may fill: more is #SPILL!, a few short formulas could take all memory. */
+const MAX_SPILT = 8_000_000;
 /** How deep one formula may lean on others before the rest of the chain is worked out separately. */
 const MAX_DEPTH = 200;
 /** Thrown to stop at MAX_DEPTH: the cell named is worked out on its own first, and then the formula again. */
@@ -412,6 +414,8 @@ export class Calc {
    *  cells they would fill */
   private spills = new Map<string, Map<number, Spill>>();
   private blocked = new Map<string, Map<number, Spill>>();
+  /** cells of all spilled answers kept */
+  private spilt = 0;
   /** the formula cells of a sheet whose answer may spill, top to bottom; sheets whose spills are all known */
   private cands = new Map<string, [number, number][]>();
   private spillsKnown = new Set<string>();
@@ -431,7 +435,7 @@ export class Calc {
   private here: { sheet: string; r: number; c: number } | undefined;
   private scopes: Map<string, Val>[] = [];
   constructor(private book: Book) {}
-  reset() { this.cache.clear(); this.spills.clear(); this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); this.tentative.clear(); this.selfReads.clear(); this.soft.clear(); this.taint = false; }
+  reset() { this.cache.clear(); this.spills.clear(); this.spilt = 0; this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); this.tentative.clear(); this.selfReads.clear(); this.soft.clear(); this.taint = false; }
 
   /** Whether a cell with nothing typed in it shows part of another cell's spilled answer. */
   spilled(sheet: string, r: number, c: number): boolean {
@@ -533,11 +537,12 @@ export class Calc {
     if (self?.some(([a, b]) => a < r + rows && b < c + cols)) return ERR.circ;
     if (this.taint) { this.tentative.set(key, { rows, cols }); return spillVal(v[0][0]); }
     this.tentative.delete(key);
-    const block = () => { let b = this.blocked.get(sheet); if (!b) this.blocked.set(sheet, (b = new Map())); b.set(ck, sp); return ERR.spill; };
-    if (r + rows > 1_048_576 || c + cols > 16_384 || rows * cols > MAX_RANGE_CELLS) return block();
+    const block = () => { let b = this.blocked.get(sheet); if (!b) this.blocked.set(sheet, (b = new Map())); b.set(ck, { ...sp, v: [[v[0][0]]] }); return ERR.spill; };
+    if (r + rows > 1_048_576 || c + cols > 16_384 || rows * cols > MAX_RANGE_CELLS || this.spilt + rows * cols > MAX_SPILT) return block();
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) if ((i || j) && (this.book.raw(sheet, r + i, c + j) !== '' || this.book.taken?.(sheet, r + i, c + j))) return block();
     const mine = this.spills.get(sheet) ?? new Map<number, Spill>();
     for (const o of mine.values()) if (o.r !== r || o.c !== c) if (r < o.r + o.rows && o.r < r + rows && c < o.c + o.cols && o.c < c + cols) return block();
+    const was = mine.get(ck); this.spilt += rows * cols - (was ? was.rows * was.cols : 0);
     mine.set(ck, sp); this.spills.set(sheet, mine);
     // cells already read as empty show their part now
     const sc = this.cache.get(sheet);
@@ -2214,13 +2219,13 @@ Object.assign(OWN, {
   LOWER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false)),
   TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').replace(/^ | $/g, '')),
   PROPER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false).replace(/(^|[^\p{L}])(\p{L})/gu, (_m, a: string, b: string) => a + caseEach(b, true))),
-  CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
+  CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; if (s.length <= 32767) s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
   CONCATENATE: (args: Val[]) => { let s = ''; for (const v of args) { const x = isArr(v) ? asArr(v)[0][0] : v; if (x instanceof Err) return x; s += textArg(x); } return s; },
-  TEXTJOIN: ([sep, skip, ...rest]: Val[]) => { const d = textArg(sep), ig = truth(skip ?? true); if (ig instanceof Err) return ig; const parts: string[] = []; for (const v of rest) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; const t = textArg(x); if (ig && t === '') continue; parts.push(t); } const s = parts.join(d); return s.length > 32767 ? ERR.val : s; },
+  TEXTJOIN: ([sep, skip, ...rest]: Val[]) => { const d = textArg(sep), ig = truth(skip ?? true); if (ig instanceof Err) return ig; const parts: string[] = []; let long = 0; for (const v of rest) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; const t = textArg(x); if (ig && t === '') continue; if (long > 32767) continue; long += t.length + (parts.length ? d.length : 0); parts.push(t); } if (long > 32767) return ERR.val; const s = parts.join(d); return s.length > 32767 ? ERR.val : s; },
   LEFT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; return unitSlice(textArg(v), 0, Math.trunc(k)); },
   RIGHT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const c = textArg(v); return Math.trunc(k) ? unitSlice(c, Math.max(0, c.length - Math.trunc(k))) : ''; },
   MID: ([v, at, n]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; return unitSlice(textArg(v), Math.trunc(a) - 1, Math.trunc(a) - 1 + Math.trunc(k)); },
-  REPT: ([v, n]: Val[]) => { const k = num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const s = textArg(v).repeat(Math.trunc(k)); return s.length > 32767 ? ERR.val : s; },
+  REPT: ([v, n]: Val[]) => { const k = num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const s = textArg(v); return s.length * Math.trunc(k) > 32767 ? ERR.val : s.repeat(s ? Math.trunc(k) : 0); },
   FIND: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; const i = s.indexOf(w, Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; },
   SEARCH: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; if (!/[*?~]/.test(w)) { const i = s.toLowerCase().indexOf(w.toLowerCase(), Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; } const g = wildRx(`${w}*`); for (let i = Math.trunc(a) - 1; i <= s.length; i++) if (g.test(s.slice(i))) return i + 1; return ERR.val; },
   VALUE: ([v]: Val[]) => {

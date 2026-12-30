@@ -307,6 +307,8 @@ pub mod keys {
             self.in_time()?;
             let (made, prompt): (At, At) = self.at(to.as_str(), "org.freedesktop.Secret.Collection")?.call("CreateItem", &(about, secret, true))?;
             let made = match self.asked(&prompt)? { Some(v) => At::try_from(v)?, None => made };
+            /* (nobody waits any more, and the person was told the key is kept for this session only: it does not stay) */
+            if let Err(late) = self.in_time() { let _ = self.at(made.as_str(), "org.freedesktop.Secret.Item")?.call::<_, _, At>("Delete", &()); return Err(late); }
             /* (an older key in another wallet goes; one in a locked wallet is not asked for, and is not the one that is read) */
             for i in self.found(provider)?.0.iter().filter(|i| **i != made) { let _ = self.at(i.as_str(), "org.freedesktop.Secret.Item")?.call::<_, _, At>("Delete", &()); }
             Ok(first)

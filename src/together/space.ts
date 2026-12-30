@@ -31,7 +31,7 @@ export class Workspace {
     const hash = await sha('SHA-256', bytes);
     /* (there already only when its file really is there, not when a record says so) */
     for (const v of doc?.versions.filter(x => x.hash === hash).reverse() ?? []) if (await this.read(v).then(() => true, () => false)) return { version: v, same: true };
-    const from = doc ? [(await cameFrom(doc, { name, bytes, who }, v => this.read(v))).id] : [];
+    const made = doc && await cameFrom(doc, { name, bytes, who }, v => this.read(v)), from = made ? [made.id] : [];
     return { version: await this.keep(doc?.id ?? newId(), doc?.title ?? name, bytes, hash, who, from, doc ? 'sent' : 'new', note) };
   }
   private async keep(doc: string, title: string, bytes: Uint8Array, hash: string, who: string, from: string[], how: Version['how'], note = ''): Promise<Version> {

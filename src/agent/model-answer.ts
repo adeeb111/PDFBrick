@@ -30,6 +30,8 @@ const near = (units: Doc['units'], current: number) => units.filter(u => u.page 
 
 /** "this letter", "the open file": only that file is looked at, and nothing of any other file is sent. */
 const POINTED = /\b(?:this|the open|the current)\s+(?:[\w-]+\s+){0,2}(?:file|pdf|doc|document|page|letter|book|chapter|section|part|contract|agreement|lease|invoice|bill|receipt|quote|report|paper|article|form|statement|policy|manual|resume|cv|sheet|spreadsheet|workbook|deck|presentation|slides?|notes?)\b/i;
+/** "this invoice plus March's bill": other files are asked about with it. (Not "the bill number", a thing in the file.) */
+const BESIDE = /\b(?:and|with|plus|to|against|versus|vs|than|from)\s+(?:[\w'’-]+\s+){0,3}(?:files?|pdfs?|docs?|documents?|letters?|contracts?|agreements?|leases?|invoices?|bills?|receipts?|quotes?|reports?|statements?|spreadsheets?|workbooks?|presentations?|(?:others?|last (?:month|year))(?!\s+(?:page|part|section)))\b(?!\s+(?:number|no|date|total|amount|id|to|for)\b)/i;
 /** The words of a summary: at most this many letters, and this many of one page. */
 const SUM_ALL = 24000, SUM_PAGE = 3000, SUM_PAGES = 40;
 /** The pages to sum up, spread evenly over the part asked for when it is longer than fits; and how many it has. */
@@ -71,7 +73,7 @@ export async function modelAnswer(question: string, src: Sources, summary = fals
   let late = false;
   const within = <T>(p: Promise<T>, none: T, ms: number) => { let t: ReturnType<typeof setTimeout>; return Promise.race([p.catch(() => none).finally(() => clearTimeout(t)), new Promise<T>(r => { t = setTimeout(() => { late = true; r(none); }, ms); })]); };
   /* the open file named ("this letter"), or summed up: nothing else is looked at */
-  const own = files && !!src.here && (summary || POINTED.test(question));
+  const own = files && !!src.here && (summary || (POINTED.test(question) && !BESIDE.test(question.slice(POINTED.exec(question)!.index))));
   const span = own && summary ? await (await import('./here')).partOf(question, src.here!, src.here!.current).catch(() => null) : null;
   const sums = own && summary ? await pagesOf(src.here!, span && span !== 'whole' ? span.from : 0, span && span !== 'whole' ? span.to : src.here!.pages - 1) : null;
   const indexed = files && !own ? await within(src.docs().then(async d => (d.length ? (await withWords(d, question, 60)).filter(x => !x.lazy) : [])), [] as Doc[], FILES_WAIT) : [];

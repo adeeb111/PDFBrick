@@ -1,7 +1,7 @@
 // Windows' own drawings, WMF and EMF, as SVG: the pictures older Office files are full of (clip art, equations, the
 // picture of an embedded object). Read from Microsoft's published descriptions ([MS-WMF], [MS-EMF], [MS-ODRAW]); the
 // file is only read, nothing in it runs. A drawing whose content is only EMF+ records is not read, and says so by null.
-import { gunzipSync, unzlibSync } from 'fflate';
+import { gunzipUpTo, unzlibUpTo } from '../formats/unzlib';
 
 const b64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8190) s += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); return s; };
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '');
@@ -201,9 +201,11 @@ function emf(b: Uint8Array, size?: [number, number]): string | null {
   return D.svg(box, ...fit(size?.[0] || ((fr[2] - fr[0]) / 2540) * 96 || box[2], size?.[1] || ((fr[3] - fr[1]) / 2540) * 96 || box[3]));
 }
 
+/** A drawing is not unpacked to more than this. */
+const MOST = 60_000_000;
 /** A WMF or EMF drawing (packed as .wmz/.emz or not) as SVG, or null when it cannot be read. */
 export function metafileSvg(b: Uint8Array, size?: [number, number]): string | null {
-  try { if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b); if (b.length < 40) return null; return b[0] === 1 && b[1] === 0 && b[2] === 0 && b[3] === 0 ? emf(b, size) : wmf(b, size); } catch { return null; }
+  try { if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipUpTo(b, MOST); if (b.length < 40) return null; return b[0] === 1 && b[1] === 0 && b[2] === 0 && b[3] === 0 ? emf(b, size) : wmf(b, size); } catch { return null; }
 }
 export const metafileUrl = (b: Uint8Array, size?: [number, number]): string | null => { const s = metafileSvg(b, size); return s ? `data:image/svg+xml;base64,${b64(new TextEncoder().encode(s))}` : null; };
 
@@ -224,8 +226,8 @@ export function blipFile(type: number, inst: number, d: Uint8Array): { ext: 'png
     const two = inst & 1; if (type === 0xf01e) return { ext: 'png', b: d.slice(two ? 33 : 17) }; if (type === 0xf01d || type === 0xf02a) return { ext: 'jpg', b: d.slice(two ? 33 : 17) };
     if (type === 0xf01f) { const bmp = dibToBmp(d.subarray(two ? 33 : 17)); return bmp ? { ext: 'bmp', b: bmp } : null; }
     if (type !== 0xf01a && type !== 0xf01b) return null;
-    const o = two ? 32 : 16, v = new DataView(d.buffer, d.byteOffset, d.length), raw = d.subarray(o + 34, o + 34 + v.getUint32(o + 28, true)); if (v.getUint32(o, true) > 60_000_000) return null;
-    const b = d[o + 32] === 0 ? unzlibSync(raw) : raw.slice(); return type === 0xf01a ? { ext: 'emf', b } : { ext: 'wmf', b: withBox(b, [4, 8, 12, 16].map(k => v.getInt32(o + k, true)), v.getInt32(o + 20, true) / 9525) };
+    const o = two ? 32 : 16, v = new DataView(d.buffer, d.byteOffset, d.length), raw = d.subarray(o + 34, o + 34 + v.getUint32(o + 28, true)); if (v.getUint32(o, true) > MOST) return null;
+    const b = d[o + 32] === 0 ? unzlibUpTo(raw, MOST) : raw.slice(); return type === 0xf01a ? { ext: 'emf', b } : { ext: 'wmf', b: withBox(b, [4, 8, 12, 16].map(k => v.getInt32(o + k, true)), v.getInt32(o + 20, true) / 9525) };
   } catch { return null; }
 }
 /** The same as a data URL a browser shows. */

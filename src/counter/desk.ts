@@ -10,7 +10,7 @@ export interface Machine {
   toPdf(name: string, bytes: Uint8Array): Promise<{ pdf: Uint8Array; pages: number } | 'kind' | 'locked' | 'damaged'>;
   print(o: Order, printer: string, tell: (printed: number) => void): Promise<void>;
 }
-interface Visitor { pair: Pair; file: { name: string; pdf: Uint8Array; pages: number } | null; orders: Set<Order>; busy: boolean; since: number }
+interface Visitor { pair: Pair; file: { name: string; pdf: Uint8Array; pages: number } | null; orders: Set<Order>; busy: boolean; /** bytes of a file being made into a PDF */ coming: number; since: number }
 const AT_ONCE = 20, IDLE_MS = 30 * 60_000;
 
 export class Desk {
@@ -26,7 +26,7 @@ export class Desk {
 
   private welcome(code: Code) {
     if (this.visitors.size >= AT_ONCE) return;
-    const v: Visitor = { file: null, orders: new Set(), busy: false, since: Date.now(), pair: null as unknown as Pair }, s = this.settings;
+    const v: Visitor = { file: null, orders: new Set(), busy: false, coming: 0, since: Date.now(), pair: null as unknown as Pair }, s = this.settings;
     v.pair = new Pair(code, 'pc', {
       open: true, max: LIMITS.bytes, sink: inMemory,
       state: x => { if (x === 'on') v.pair.note({ k: 'shop', name: s.name.slice(0, 80), money: s.money.slice(0, 8), bw: s.bw, colour: s.colour, both: this.canBoth(), pay: !!s.pay }); else if (x === 'off' || x === 'failed') this.visitors.delete(v); },
@@ -36,14 +36,19 @@ export class Desk {
     /* (a note was handed in and nobody came to the room) */
     setTimeout(() => { if (v.pair.state !== 'on') { v.pair.stop(); this.visitors.delete(v); } }, 60_000);
   }
+  /** Bytes in memory: the orders' files, and those of customers who have not ordered yet. */
+  private get held() { let n = this.orders.held; for (const v of this.visitors) n += v.coming + (v.file?.pdf.length ?? 0); return n; }
   /** One file after another is made into a PDF, so many customers at once do not stop the PC. */
   private take(v: Visitor, name: string, blob: Blob) {
-    if (v.busy) return; v.busy = true; v.file = null;
+    if (v.busy) return; v.file = null;
+    if (this.held + blob.size > LIMITS.all) { v.pair.note({ k: 'bad', why: 'full' }); return; }
+    v.busy = true; v.coming = blob.size;
     this.work = this.work.then(async () => {
       const r = await this.pc.toPdf(name, new Uint8Array(await blob.arrayBuffer())).catch(() => 'damaged' as const);
       if (typeof r === 'string') v.pair.note({ k: 'bad', why: r }); else if (r.pages > LIMITS.pages) v.pair.note({ k: 'bad', why: 'long' });
+      else if (this.held - v.coming + r.pdf.length > LIMITS.all) v.pair.note({ k: 'bad', why: 'full' });
       else { v.file = { name, ...r }; v.pair.note({ k: 'file', pages: r.pages }); }
-    }).catch(() => {}).finally(() => { v.busy = false; });
+    }).catch(() => {}).finally(() => { v.busy = false; v.coming = 0; });
   }
   private heard(v: Visitor, d: unknown) {
     const m = (d ?? {}) as { k?: string; no?: number }; v.since = Date.now();

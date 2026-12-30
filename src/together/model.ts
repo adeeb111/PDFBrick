@@ -52,12 +52,14 @@ export async function differences(base: Copy, now: Copy): Promise<number> {
   const m = await mergeCopies(base, [now]); if (m.kind === 'whole') return 1e6;
   return Object.values(m.joined).reduce((n, v) => n + v, 0) + m.clashes.length;
 }
-/** The version a file was made from: the one it differs least from, the newest of those that differ alike. */
-export async function cameFrom(d: Doc, now: Copy, read: (v: Version) => Promise<Uint8Array>, most = 12): Promise<Version> {
-  let best = d.ends[d.ends.length - 1], least = Infinity;
+/** The version a file was made from: the one it differs least from, the newest of those that differ alike. While a
+ *  newest version cannot be read (not here yet), it is not known that it was not that one: then the version both came
+ *  from, and null when there is none, so neither takes the other's place. */
+export async function cameFrom(d: Doc, now: Copy, read: (v: Version) => Promise<Uint8Array>, most = 12): Promise<Version | null> {
+  let best: Version | null = null, least = Infinity; const unread: Version[] = [];
   for (const v of d.versions.slice(-most).reverse()) {
-    let n: number; try { n = await differences({ who: v.who, name: v.file, bytes: await read(v) }, now); } catch { continue; }
+    let n: number; try { n = await differences({ who: v.who, name: v.file, bytes: await read(v) }, now); } catch { unread.push(v); continue; }
     if (n < least) { least = n; best = v; } if (!n) break;
   }
-  return best;
+  const open = unread.filter(v => d.ends.includes(v)); return best && least && open.length ? sharedBase(d, [best, ...open]) : best;
 }

@@ -140,6 +140,7 @@ function glb(b: Uint8Array, name: string): Mesh {
       const mode = p.mode ?? 4;
       if (mode < 4 || mode > 6) { if (mode < 4) notDrawn++; continue; }
       const P = acc(p.attributes.POSITION), base = pos.length / 3;
+      if (pos.length + P.length > MAX_TRIS * 9) throw tooBig();
       for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); }
       const I = p.indices != null ? acc(p.indices) : Float64Array.from({ length: P.length / 3 }, (_, i) => i);
       if (mode === 4) for (let i = 0; i + 2 < I.length; i += 3) tri.push(base + I[i], base + I[i + 1], base + I[i + 2]);
@@ -149,8 +150,11 @@ function glb(b: Uint8Array, name: string): Mesh {
       if (tri.length > MAX_TRIS * 3) throw tooBig();
     }
   };
+  /* (a few parts that name each other twice, over and over, would be walked for hours) */
+  let walked = 0;
   const walk = (ni: number, parent: number[], depth: number) => {
     const n = G.nodes?.[ni]; if (!n || depth > 32) return;
+    if (++walked > 300_000) throw tooBig();
     const m = mul(parent, local(n));
     if (n.mesh != null) add(n.mesh, m);
     n.children?.forEach(c => walk(c, m, depth + 1));

@@ -30,6 +30,14 @@ function isLarge(op: Op, args: Ops[Op]['in']): boolean {
 }
 
 export function makeKit(setup: KitSetup = {}) {
+  /* (without its worker the kit has one reader, which reads one file at a time; a call past its time, or stopped, has its
+     answer then, though what it began can only end by itself) */
+  let own: Promise<unknown> = Promise.resolve();
+  const here = <K extends Op>(op: K, args: Ops[K]['in'], ms: number, said: string, signal?: AbortSignal | null) => new Promise<Result<Ops[K]['out']>>(give => {
+    let over = false; const end = (r: Result<Ops[K]['out']>) => { if (over) return; over = true; clearTimeout(timer); signal?.removeEventListener('abort', stop); give(r); };
+    const stop = () => end(no('cancelled', 'It was stopped.')), timer = setTimeout(() => end(no('timeout', `It took longer than ${said}, so it was stopped.`)), ms);
+    signal?.addEventListener('abort', stop, { once: true }); own = own.then(() => (over ? undefined : work(op, args).then(end)));
+  });
   const most = setup.workers ?? 2, used = new WeakMap<Thread, number>(), up = new WeakSet<Thread>(), idle: { t: Thread; timer: ReturnType<typeof setTimeout> }[] = [], line = new Set<Job>(), running = new Set<Job>(); let busy = 0, seq = 0, going = false, alone = false;
   const late = (w: Job) => no('timeout', `It took longer than ${w.said}, so it was stopped.`);
   /** The next call in line that may run now. */
@@ -41,7 +49,7 @@ export function makeKit(setup: KitSetup = {}) {
     line.delete(w); if (w.over) return; if (w.waited && Date.now() >= w.until) { w.done(late(w)); return; }
     const kept = idle.pop(), args = w.args!; if (kept) clearTimeout(kept.timer);
     /* (the reader itself cannot be started: that is not the file's fault) */
-    const lost = (e: unknown) => { const why = String((e as Error)?.message ?? e); if (!setup.alone) { w.done(no('failed', 'The part that reads files could not be started.')); return; } if (!alone) { alone = true; setup.alone(why); } w.free?.(false); void work(w.op, args).then(r => w.done(r)); };
+    const lost = (e: unknown) => { const why = String((e as Error)?.message ?? e); if (!setup.alone) { w.done(no('failed', 'The part that reads files could not be started.')); return; } if (!alone) { alone = true; setup.alone(why); } w.free?.(false); void here(w.op, args, Math.max(1, w.until - Date.now()), w.said).then(r => w.done(r)); };
     let t: Thread; try { t = kept?.t ?? setup.thread!(); } catch (e) { lost(e); return; }
     busy++; running.add(w); const id = ++seq;
     /* (PDFium's memory grows to the largest file read and never shrinks: a worker is ended after a large file, a large
@@ -70,7 +78,8 @@ export function makeKit(setup: KitSetup = {}) {
     if (size! > limit && !(quick && !maxBytes)) return no('too-large', `The ${'bytes' in a ? 'file' : 'text'} is larger than ${limit < 1024 ? `${limit} bytes` : limit < 1048576 ? `${Math.floor(limit / 1024)} KB` : `${Math.round(limit / 1048576)} MB`}.`);
     if (signal?.aborted) return no('cancelled', 'It was stopped.');
     /* (a quick look reads a few kilobytes: done here, as handing a large file over would take longer) */
-    if (!setup.thread || quick || alone) return work(op, args);
+    if (!setup.thread || quick) return work(op, args);
+    if (alone) { const ms = Math.min(timeoutMs ?? usual, 600_000); return here(op, args, ms, seconds(ms), signal); }
     /* the time and the stop count from here, also while it waits for a worker */
     return new Promise(give => {
       const ms = Math.min(timeoutMs ?? usual, 600_000), w: Job = { op, args, until: Date.now() + ms, large: isLarge(op, args), said: seconds(ms), over: false, done: r => {

@@ -14,6 +14,7 @@ export interface Entry {
   path: string; name: string; folder: string; modified: number; size: number; units: Unit[];
   /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[];
   /** its words were read from the page's picture (OCR) */ ocr?: boolean;
+  /** only a part of it was read (a very long file; a scan past its second page) */ partly?: boolean;
   /** it took too long to read: listed by name only, until it changes */ slow?: boolean;
   /** only in the cloud when it was listed: by name only, read once it is on this PC (never downloaded to be read) */ cloud?: boolean;
   /** listed by its name before its words are read (names first: Your files shows every file at once) */ unread?: boolean;

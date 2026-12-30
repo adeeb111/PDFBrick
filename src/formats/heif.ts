@@ -94,16 +94,18 @@ export function readHeif(b: Uint8Array): Heif | null {
     const parted = new Set(refs.flatMap(r => (r[0] === 'dimg' ? [r[2]] : r[0] === 'thmb' ? [r[1]] : []))), is = (id: number, what: RegExp) => has(id).some(p => p.type === 'auxC' && what.test(String.fromCharCode(...b.subarray(p.body + 4, Math.min(p.end, p.body + 80))))), alpha = (id: number) => is(id, /alpha|auxid:1\0/), gain = (id: number) => is(id, /gainmap/i) || kinds.get(id) === 'tmap';
     if ([...kinds.keys()].some(gain)) out.gain = true;
     out.others = [...kinds].filter(([id, t]) => id !== main && /^(hvc1|av01|avc1|vvc1|jpeg|grid|iden|iovl)$/.test(t) && !parted.has(id) && !alpha(id) && !gain(id)).length;
-    const iloc = one('iloc'), idat = one('idat'), exifId = [...kinds].find(([, t]) => t === 'Exif')?.[0];
+    const iloc = one('iloc'), idat = one('idat'), exifs = [...kinds].filter(([, t]) => t === 'Exif').map(([id]) => id), about = (id: number) => refs.filter(r => r[0] === 'cdsc' && r[1] === id);
+    /* the main picture's own details; those that are said to be of another picture only when there are no others */
+    const exifId = exifs.find(id => about(id).some(r => r[2] === main)) ?? exifs.find(id => !about(id).length) ?? (exifs.length === 1 ? exifs[0] : undefined);
     if (iloc && exifId !== undefined) {
       const ver = b[iloc.body], sizes = uint(iloc.body + 4, 2), so = sizes >> 12, sl = (sizes >> 8) & 15, sb = (sizes >> 4) & 15, si = ver ? sizes & 15 : 0, big = ver >= 2;
       let at = iloc.body + 6; const n = uint(at, big ? 4 : 2); at += big ? 4 : 2;
       for (let k = 0; k < n && at < iloc.end; k++) {
-        const id = uint(at, big ? 4 : 2); at += big ? 4 : 2; const how = ver ? uint(at, 2) & 15 : 0; at += ver ? 4 : 2;
+        const id = uint(at, big ? 4 : 2); at += big ? 4 : 2; const how = ver ? uint(at, 2) & 15 : 0, away = uint(at + (ver ? 2 : 0), 2); at += ver ? 4 : 2;
         const base = uint(at, sb); at += sb; const ext = uint(at, 2); at += 2;
         for (let e = 0; e < ext && at < iloc.end; e++) {
           at += si; const off = uint(at, so), len = uint(at + so, sl); at += so + sl;
-          if (id !== exifId || out.exif || how > 1 || (how === 1 && !idat)) continue;
+          if (id !== exifId || out.exif || away || how > 1 || (how === 1 && !idat)) continue;
           /* (its first four bytes say where the TIFF block starts) */
           const from = base + off + (how === 1 ? idat!.body : 0), end = len ? from + len : b.length, tiff = from + 4 + (from + 4 <= b.length ? uint(from, 4) : 0);
           if (end <= b.length && tiff + 8 < end) out.exif = b.subarray(tiff, end);

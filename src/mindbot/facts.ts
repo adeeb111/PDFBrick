@@ -46,5 +46,6 @@ export async function docsOf(may: Doc[], paths: string[]): Promise<Doc[]> {
   const want = new Set(paths), F = await import('../search/folders');
   const pick = may.filter(d => want.has(d.path));
   const words = await F.filesWords(pick.filter(d => d.lazy).map(d => d.path));
-  return pick.map(d => (d.lazy ? { ...d, units: words.get(d.path)?.units ?? [], lazy: undefined } : d));
+  /* (one whose words are not there is left out: with none it would read as an empty file) */
+  return pick.filter(d => !d.lazy || words.has(d.path)).map(d => (d.lazy ? { ...d, units: words.get(d.path)?.units ?? [], lazy: undefined } : d));
 }

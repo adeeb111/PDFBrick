@@ -29,10 +29,10 @@ export function orientMatrix(o: number, x: number, y: number, w: number, h: numb
 }
 
 /** Walks a JPEG's header segments (up to the picture data). Fill bytes (extra 0xFF) before a marker are allowed. */
-function segments(b: Uint8Array): { marker: number; at: number; end: number }[] | null {
+function segments(b: Uint8Array, start = 2): { marker: number; at: number; end: number }[] | null {
   if (b[0] !== 0xff || b[1] !== 0xd8) return null;
   const out: { marker: number; at: number; end: number }[] = [];
-  let i = 2;
+  let i = start;
   while (i + 4 <= b.length) {
     if (b[i] !== 0xff) return null;
     while (b[i + 1] === 0xff && i + 2 < b.length) i++;
@@ -63,12 +63,24 @@ function pictureEnd(b: Uint8Array, sos: number): number {
 /** Whether a JPEG's own picture has its end: a small copy inside it, or what a phone keeps behind it, does not count. */
 export function jpegEnded(b: Uint8Array): boolean { const segs = segments(b); return !!segs && pictureEnd(b, segs[segs.length - 1].at) > 0; }
 
+/** The parts of the largest picture in a damaged JPEG (the small copy in its details is one too), from its tables on. */
+function pictureIn(b: Uint8Array) {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let best: ReturnType<typeof segments> = null, most = 0, tried = 0;
+  for (let i = b.indexOf(0xff, 2); i >= 0 && i + 4 < b.length && tried < 1000; i = b.indexOf(0xff, i + 1)) {
+    if (![0xdb, 0xc0, 0xc1, 0xc2, 0xc4].includes(b[i + 1])) continue;
+    tried++; const l = segments(b, i), f = l?.find(s => s.marker >= 0xc0 && s.marker <= 0xc2), size = f ? ((b[f.at + 5] << 8) | b[f.at + 6]) * ((b[f.at + 7] << 8) | b[f.at + 8]) : 0;
+    if (size > most) { most = size; best = l; }
+  }
+  return best;
+}
 /** The JPEG without what it says about where, when and with what it was taken: EXIF (with its thumbnail and GPS),
  *  XMP, Photoshop/IPTC data, comments, maker segments, and pictures stored after the end (phones keep depth maps and
  *  second shots there). The picture data, its colour profile (ICC) and the APP14 colour marker stay byte for byte.
- *  The same array back when there was nothing to take out, or when the file cannot be followed. */
+ *  One that cannot be followed from its start (a part with a wrong length) is taken from where its picture begins. The
+ *  same array back when there was nothing to take out, or no picture is found in it. */
 export function stripJpegMeta(b: Uint8Array): Uint8Array {
-  const segs = segments(b);
+  const segs = segments(b) ?? pictureIn(b);
   if (!segs) return b;
   const keep = (s: { marker: number; at: number }) => {
     const m = s.marker, at = s.at + 4;
@@ -80,7 +92,7 @@ export function stripJpegMeta(b: Uint8Array): Uint8Array {
   };
   const sos = segs[segs.length - 1], eoi = pictureEnd(b, sos.at), end = eoi < 0 ? b.length : eoi;
   const kept = segs.slice(0, -1).filter(keep);
-  if (kept.length === segs.length - 1 && end === b.length) return b;
+  if (segs[0].at === 2 && kept.length === segs.length - 1 && end === b.length) return b;
   const parts = [b.subarray(0, 2), ...kept.map(s => b.subarray(s.at, s.end)), b.subarray(sos.at, end)];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
@@ -259,8 +271,8 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
       while (i < b.length && b[i]) i += b[i] + 1; i++;
       if (!ext || b[from + 1] === 0xf9 || b[from + 1] === 0x01 || /^(NETSCAPE2\.0|ANIMEXTS1\.0)$/.test(app)) keep.push(b.subarray(from, i));
     }
-    /* (its end; what is behind that is no part of it) */
-    if (b[i] === 0x3b) keep.push(b.subarray(i, i + 1)); else if (i < b.length) return b;
+    /* (its end; what is behind that, or behind damage, is no part of it) */
+    if (i < b.length) keep.push(Uint8Array.of(0x3b));
     return joined(keep);
   }
   return b;

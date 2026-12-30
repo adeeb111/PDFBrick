@@ -43,7 +43,12 @@ function stop(why: string) {
   pending.clear();
 }
 
-function call<T extends FromWorker>(m: ToWorker & { id: number }, wait = WARM_WAIT): Promise<T> {
+let line: Promise<unknown> = Promise.resolve();
+/** One thing at a time: a file forgotten, or a memory changed, never while an answer is being made; and one that takes too
+ *  long, which ends the worker, takes nothing else with it. The time counts from its turn. */
+function inLine<T>(f: () => Promise<T>): Promise<T> { const p = line.then(f, f); line = p.catch(() => undefined); return p; }
+const call = <T extends FromWorker>(m: ToWorker & { id: number }, wait = WARM_WAIT): Promise<T> => inLine(() => now<T>(m, wait));
+function now<T extends FromWorker>(m: ToWorker & { id: number }, wait: number): Promise<T> {
   const w = ensure();
   /* (whether PDFBrick is reading your folders now: MindBot's study waits while it is) */
   void import('../search/folders').then(F => w.postMessage({ type: 'busy', busy: !!F.indexProgress() } satisfies ToWorker)).catch(() => undefined);
@@ -54,22 +59,19 @@ function call<T extends FromWorker>(m: ToWorker & { id: number }, wait = WARM_WA
   });
 }
 
-let line: Promise<unknown> = Promise.resolve();
 /** How long MindBot has to answer in the chat before the reply says it could not (a busy or slow PC gets time to spare). */
 const ANSWER_WAIT = 30_000;
 /** MindBot answers `text` in the chat, with the sources Ask's window gives. An error when it failed or took too long. */
 export function answerWith(text: string, src: Sources, hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]>): Promise<{ reply: Reply; why: string[]; ms: number; heapMB?: number } | { error: string }> {
   const run = async () => {
     reads = remoteFrom(src, { text, ...(hits ? { hits } : {}) });
-    const r = await call<FromWorker>({ type: 'ask', id: next++, ask: askFrom(text, src) }, ANSWER_WAIT);
+    const r = await now<FromWorker>({ type: 'ask', id: next++, ask: askFrom(text, src) }, ANSWER_WAIT);
     reads = null;
     if (r.type !== 'answered') return { error: r.type === 'failed' ? r.error : 'unexpected' };
     const reply = r.reply as Reply;
     return { reply, why: r.why, ms: r.ms, heapMB: r.heapMB };
   };
-  const p = line.then(run, run);
-  line = p.catch(() => undefined);
-  return p;
+  return inLine(run);
 }
 
 /** True when MindBot's worker has started or MindBot kept something on this PC before. */
