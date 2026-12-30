@@ -140,3 +140,14 @@ describe('the index of Your files', () => {
     expect(io.reads.filter(p => /so-/.test(p))).toEqual(['E:\\work\\so-small-new.txt', 'E:\\work\\so-small-old.txt', 'E:\\work\\so-big-new.txt']);
   });
 });
+
+it('a folder inside that could not be looked into keeps what is known of it, and the end says so', async () => {
+  const at = (p: string) => ({ path: `E:\\work\\${p}`, size: 5, modified: 1 }), all = [at('1.txt'), at('Deep\\2.txt'), at('Deeper\\3.txt')];
+  io.files = all; await refreshIndex(); expect((await indexed()).length).toBe(3);
+  let said = ''; io.files = { files: [all[0]], missed: ['E:\\work\\Deep'] } as never;
+  await refreshIndex(s => { said = s; });
+  expect((await indexed()).map(e => e.path).sort()).toEqual([all[0].path, all[1].path]);
+  expect(said).toContain('Deep'); expect(said).not.toContain('up to date');
+  io.files = { files: [all[0]], missed: [] } as never; await refreshIndex(s => { said = s; });
+  expect((await indexed()).length).toBe(1); expect(said).toContain('up to date');
+});

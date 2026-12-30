@@ -419,10 +419,14 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     /* names first: every folder is listed and each file new to the index kept by its name before any is read, so Your
        files shows them all at once; their words are read after, a folder at a time (PC test 2026-12-14: on C: and D:,
        hours before the files of a drive showed at all) */
-    const listings = new Map<string, Found[] | null>();
+    const listings = new Map<string, Found[] | null>(), missed: string[] = [];
+    /* under a folder that could not be looked into now: what is known of it is kept */
+    const unseen = (path: string) => missed.some(m => path === m || (path.startsWith(m) && /[\\/]/.test(m.at(-1)! + path[m.length])));
     for (const folder of folders) {
       if (stop()) return;
-      const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => null);
+      const got = await invoke<Found[] | { files: Found[]; missed: string[] }>('list_search_files', { folder }).catch(() => null);
+      const files = Array.isArray(got) ? got : got?.files ?? null;
+      if (got && !Array.isArray(got)) missed.push(...got.missed);
       listings.set(folder, files);
       if (!files) continue;
       const fresh = files.filter(f => !have.has(f.path) && !isHeld(f.path)).map((f): Entry => ({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], ...(f.cloud ? { cloud: true } : {}) }));
@@ -459,7 +463,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       if (!files) { away.push(baseName(folder)); continue; }
       if (files.length >= MOST) cut.push(baseName(folder));
       const seen = new Set(files.map(f => f.path));
-      { const gone = [...have.values()].filter(e => e.folder === folder && !seen.has(e.path)).map(e => e.path); await store.remove(gone); for (const p of gone) have.delete(p); }
+      { const gone = [...have.values()].filter(e => e.folder === folder && !seen.has(e.path) && !unseen(e.path)).map(e => e.path); await store.remove(gone); for (const p of gone) have.delete(p); }
       /* (what a held file still has in the index goes: its words were to be forgotten when it was held) */
       { const held = files.filter(f => isHeld(f.path) && have.has(f.path)).map(f => f.path); await store.remove(held); for (const p of held) have.delete(p); }
       // times are to the millisecond; Read all again also catches an edit that kept the size and the time
@@ -550,6 +554,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     if (stop()) return;
     await store.remove([...have.values()].filter(e => !folders.includes(e.folder)).map(e => e.path));
     try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
+    away.push(...new Set(missed.map(baseName)));
+    if (away.length > 5) away.splice(5, Infinity, '…');
     if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
     if (cut.length) { status(t('Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.', { n: MOST.toLocaleString(locale()), names: cut.join(', ') })); return; }
     if (cloudWaits) {

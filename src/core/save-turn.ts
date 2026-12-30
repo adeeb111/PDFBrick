@@ -7,6 +7,13 @@ let n = 0;
 /** The turn of a save whose content is taken now. */
 export const nextTurn = (): string => `${SESSION}.${++n}`;
 
+/** Tells the app this page has started, before it saves anything: how old its saves are is counted from here, not from when
+ *  the first of them arrives (files.rs saves_from). */
+export async function saysItStarted(): Promise<void> {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  await (await import('@tauri-apps/api/core')).invoke('saves_from', { session: SESSION }).catch(() => undefined);
+}
+
 /** Said by the app when a newer save of the file is already in its place (files.rs OLDER). */
 export const olderSave = (e: unknown) => /^A newer save of this file is already in its place/.test(String((e as Error)?.message ?? e));
 

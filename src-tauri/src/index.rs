@@ -395,15 +395,21 @@ impl PartialOrd for Kept { fn partial_cmp(&self, o: &Self) -> Option<std::cmp::O
 impl Ord for Kept { fn cmp(&self, o: &Self) -> std::cmp::Ordering { self.key().cmp(&o.key()) } }
 
 /// The files of a folder the index keeps: at most MAX_FILES, the best of all it finds (rank), never more in memory.
-struct Keep(std::collections::BinaryHeap<Kept>);
+/// Beside them the places that could not be looked into: what the index knows of those is kept.
+struct Keep(std::collections::BinaryHeap<Kept>, Vec<String>);
 impl Keep {
-    fn new() -> Self { Keep(std::collections::BinaryHeap::new()) }
+    fn new() -> Self { Keep(std::collections::BinaryHeap::new(), vec![]) }
     fn push(&mut self, f: Found) {
         let k = Kept(rank(Path::new(&f.path)), f);
         if self.0.len() < MAX_FILES { self.0.push(k); return; }
         /* (full: the new one comes in only if it is better than the worst kept) */
         if self.0.peek().is_some_and(|w| k < *w) { self.0.pop(); self.0.push(k); }
     }
+    /// A place not looked into. One that is gone by now is not missed: nothing is there.
+    fn missed(&mut self, p: &Path, why: Option<&std::io::Error>) {
+        if !why.is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) { self.1.push(p.to_string_lossy().to_string()); }
+    }
+    #[cfg(test)]
     fn into_vec(self) -> Vec<Found> { self.0.into_vec().into_iter().map(|k| k.1).collect() }
 }
 
@@ -416,16 +422,19 @@ pub(crate) fn hidden(_m: &std::fs::Metadata) -> bool { false }
 
 fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
     if depth > MAX_DEPTH || std::time::Instant::now() > until {
+        out.missed(dir, None);
         return;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
+    let entries = match std::fs::read_dir(dir) { Ok(x) => x, Err(e) => { out.missed(dir, Some(&e)); return } };
+    for e in entries {
+        /* (a listing that broke off part way: the rest of this folder was not seen) */
+        let e = match e { Ok(x) => x, Err(why) => { out.missed(dir, Some(&why)); continue } };
         let name = e.file_name();
         if name.to_string_lossy().starts_with('.') {
             continue;
         }
-        let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
+        let ft = match e.file_type() { Ok(x) => x, Err(why) => { out.missed(&p, Some(&why)); continue } };
         if ft.is_dir() {
             if skipped_dir(&name.to_string_lossy()) { continue; }
             /* a folder kept only in the cloud is not opened: its listing would be fetched from the cloud */
@@ -434,9 +443,10 @@ fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out, until);
         } else if ft.is_file() && ext_ok(&p) {
-            if let Ok(m) = e.metadata() {
+            match e.metadata() {
                 /* (one too large to read is listed all the same: the page keeps it by its name) */
-                if !hidden(&m) { out.push(found(&p, &m)); }
+                Ok(m) => if !hidden(&m) { out.push(found(&p, &m)); },
+                Err(why) => out.missed(&p, Some(&why)),
             }
         }
     }
@@ -461,22 +471,29 @@ fn placed(roots: &[PathBuf], real: &Path) -> Option<Placed> {
     Some(Placed { folder: folder.to_string_lossy().to_string(), file })
 }
 /// The files of one folder the index keeps (walk, then the best MAX_FILES).
-fn list(root: &Path, until: std::time::Instant) -> Vec<Found> {
+fn look(root: &Path, until: std::time::Instant) -> Listing {
     let mut keep = Keep::new();
     walk(root, 0, &mut keep, until);
-    keep.into_vec()
+    /* (time ran out in a folder of very many: the whole of it counts as not looked into) */
+    let missed = if keep.1.len() > 1000 { vec![root.to_string_lossy().to_string()] } else { keep.1 };
+    Listing { files: keep.0.into_vec().into_iter().map(|k| k.1).collect(), missed }
 }
+#[cfg(test)]
+fn list(root: &Path, until: std::time::Instant) -> Vec<Found> { look(root, until).files }
+/// What `list_search_files` gives: the files, and the folders (or files) under it that could not be looked into now.
+#[derive(serde::Serialize)]
+pub struct Listing { files: Vec<Found>, missed: Vec<String> }
 
 /// Every supported file in one added folder (links are not followed).
 #[tauri::command]
-pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Found>, String> {
+pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Listing, String> {
     crate::files::off_thread(move || {
         let root = allowed(&app, Path::new(&folder)).ok_or("That folder is not in your search folders.")?;
         /* (a folder that cannot be read is not an empty one: the index keeps what it knows of it) */
         std::fs::read_dir(&root).map_err(|e| e.to_string())?;
-        let mut out = list(&root, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
+        let mut out = look(&root, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         /* (on a network or cloud drive every file is by its name: none is read, so none is downloaded) */
-        if remote_drive(&root) { for f in &mut out { f.cloud = true; } }
+        if remote_drive(&root) { for f in &mut out.files { f.cloud = true; } }
         Ok(out)
     }).await
 }
@@ -615,6 +632,28 @@ mod tests {
         /* pictures are listed (Your files sorts them by name); programs and hidden folders never are */
         assert_eq!(names, vec!["a.pdf", "b.DOCX", "c.cfg", "notes.txt", "photo.jpg"]);
         assert!(ext_ok(Path::new("x/app.py")) && ext_ok(Path::new("site/index.html")) && !ext_ok(Path::new("setup.exe")) && !ext_ok(Path::new("x.dll")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn what_could_not_be_looked_into_is_named() {
+        let root = std::env::temp_dir().join(format!("pb-missed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let soon = || std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let name = |p: &Path| p.to_string_lossy().to_string();
+        /* folders in folders past the depth that is read: the first one not opened is named */
+        let mut deep = root.clone();
+        for _ in 0..=MAX_DEPTH { deep = deep.join("d"); }
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(root.join("a.pdf"), b"x").unwrap();
+        std::fs::write(deep.join("b.pdf"), b"x").unwrap();
+        let out = look(&root, soon());
+        assert_eq!((out.files.len(), out.missed), (1, vec![name(&deep)]));
+        /* no time left: nothing was seen, and that is said */
+        let out = look(&root, std::time::Instant::now() - std::time::Duration::from_millis(5));
+        assert_eq!((out.files.len(), out.missed), (0, vec![name(&root)]));
+        /* gone by now: not missed */
+        assert!(look(&root.join("gone"), soon()).missed.is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -280,7 +280,8 @@ pub async fn saves_done() -> Result<(), String> {
 
 /// Which save is the newer: the page numbers each as it takes the content (x-turn: its session, a dot, the number). The
 /// order they arrive or end in says nothing (a large project, a slow disk, a dialog left open). A page loaded again
-/// numbers from one: a session heard of later is newer than any before it.
+/// numbers from one: a session heard of later is newer than any before it. Each page names its session as it starts
+/// (saves_from), so a page is as old as it is, not as its first save.
 #[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
 struct Turn { session: u64, n: u64 }
 #[derive(Default)]
@@ -295,6 +296,9 @@ fn parse_turn(s: &str) -> Option<Turn> {
     let n = n.parse().ok()?;
     turns(|t| { let next = t.sessions.len() as u64; Some(Turn { session: *t.sessions.entry(session.to_string()).or_insert(next), n }) })
 }
+/// A page has started: its saves are newer than those of the pages before it, and older than those of a page after it.
+#[tauri::command]
+pub fn saves_from(session: String) { let _ = parse_turn(&format!("{session}.0")); }
 /// Said when a newer save of the file is already in its place. Only with the file's SaveLock held.
 const OLDER: &str = "A newer save of this file is already in its place, so this older one was not written over it.";
 fn not_older(target: &Path, turn: Option<Turn>) -> Result<(), String> {
@@ -3169,6 +3173,11 @@ mod save_tests {
         write_picked(&f, "brick", b"AGAIN", None, &picked(&f), again).unwrap();
         assert_eq!(write_picked(&f, "brick", b"LATE", None, &picked(&f), t("p1.9")).unwrap_err(), OLDER);
         assert_eq!(std::fs::read(&f).unwrap(), b"AGAIN");
+        /* a page that started before another is older than it, though its first save arrives after the other's */
+        saves_from("p3".into()); saves_from("p4".into());
+        write_picked(&f, "brick", b"FOUR", None, &picked(&f), t("p4.1")).unwrap();
+        assert_eq!(write_picked(&f, "brick", b"THREE", None, &picked(&f), t("p3.1")).unwrap_err(), OLDER);
+        assert_eq!(std::fs::read(&f).unwrap(), b"FOUR");
         /* a newer save that fails leaves the older one's file whole, and does not count as the newest */
         let gone = d.join("gone.brick");
         std::fs::write(&gone, b"FIRST").unwrap();

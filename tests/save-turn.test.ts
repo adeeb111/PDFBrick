@@ -64,3 +64,10 @@ it('a Save as waits its turn and is never dropped for a save already waiting', a
   expect(did.filter(x => x.endsWith('+')).sort()).toEqual(['a+', 'as+', 'as2+', 'b+']);
   for (let i = 0; i < did.length; i += 2) expect(did[i + 1]).toBe(did[i].replace('+', '-'));
 });
+
+it('a page names itself to the app as it starts, by the same session its saves carry', async () => {
+  const { saysItStarted } = await import('../src/core/save-turn'), core = await import('@tauri-apps/api/core'), spy = vi.spyOn(core, 'invoke');
+  await saysItStarted();
+  expect(spy).toHaveBeenCalledWith('saves_from', { session: nextTurn().split('.')[0] });
+  spy.mockRestore();
+});
