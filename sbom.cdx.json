@@ -9144,12 +9144,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zbus@5.19.1",
+      "bom-ref": "cargo:zbus@5.19.2",
       "type": "library",
       "name": "zbus",
-      "version": "5.19.1",
+      "version": "5.19.2",
       "scope": "required",
-      "purl": "pkg:cargo/zbus@5.19.1",
+      "purl": "pkg:cargo/zbus@5.19.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -9157,12 +9157,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zbus_macros@5.19.1",
+      "bom-ref": "cargo:zbus_macros@5.19.2",
       "type": "library",
       "name": "zbus_macros",
-      "version": "5.19.1",
+      "version": "5.19.2",
       "scope": "required",
-      "purl": "pkg:cargo/zbus_macros@5.19.1",
+      "purl": "pkg:cargo/zbus_macros@5.19.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -9300,12 +9300,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zvariant@5.15.1",
+      "bom-ref": "cargo:zvariant@5.15.2",
       "type": "library",
       "name": "zvariant",
-      "version": "5.15.1",
+      "version": "5.15.2",
       "scope": "required",
-      "purl": "pkg:cargo/zvariant@5.15.1",
+      "purl": "pkg:cargo/zvariant@5.15.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -9326,12 +9326,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zvariant_utils@4.2.0",
+      "bom-ref": "cargo:zvariant_utils@4.2.1",
       "type": "library",
       "name": "zvariant_utils",
-      "version": "4.2.0",
+      "version": "4.2.1",
       "scope": "required",
-      "purl": "pkg:cargo/zvariant_utils@4.2.0",
+      "purl": "pkg:cargo/zvariant_utils@4.2.1",
       "licenses": [
         {
           "expression": "MIT"
