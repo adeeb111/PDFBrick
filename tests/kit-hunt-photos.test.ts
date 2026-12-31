@@ -17,7 +17,7 @@ import { emptyPage } from '../src/draw/model';
 import { saveDrawingsOp } from '../src/draw/pdf';
 import { exportDrawio, exportSvg } from '../src/draw/features';
 import { writeVsdx } from '../src/draw/visio-out';
-import { photoSaid } from '../src/app/photo';
+import { photoSaid } from '../src/core/photo';
 import { dpiOf, embedPicture } from '../src/tools/convert/images-to-pdf';
 
 const kit = makeKit(), b64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0)), join = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap(x => [...x])), chars = (s: string) => [...s].map(c => c.charCodeAt(0));

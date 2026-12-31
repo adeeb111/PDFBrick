@@ -34,7 +34,7 @@ export async function uprightPage(p: DPage): Promise<DPage> {
   for (const q of p.pics) {
     const kind = DATA.exec(q.src)?.[1]; let src = q.src;
     if (kind === 'jpeg' || kind === 'png') try {
-      const b = bytesOf(src), { needsRedraw, toKeep } = await import('../app/photo');
+      const b = bytesOf(src), { needsRedraw, toKeep } = await import('../core/photo');
       if (needsRedraw(readPhotoExif(b), iccProfile(b))) src = dataOf(kind, new Uint8Array(await (await toKeep(new Blob([b as BlobPart], { type: `image/${kind}` }))).arrayBuffer()));
     } catch { /* cleaned all the same, below */ }
     any ||= src !== q.src; pics.push(src === q.src ? q : { ...q, src });

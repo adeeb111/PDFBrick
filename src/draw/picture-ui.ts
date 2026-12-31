@@ -1,7 +1,7 @@
 // Mermaid text shown as a picture where it is typed, picked or read (the Mermaid window and Doc to Diagram in Draw, the
 // preview in Files): drawn by the kit, off the window's thread, in the app's theme and language.
-import { kit } from '../app/kit';
-import { esc } from '../app/dom';
+import { kit } from '../core/kit';
+import { esc } from '../core/esc';
 import { isDark } from '../ui/settings';
 import { t, wordsOf } from '../i18n/i18n';
 import { LEFT_SAYS } from './left';

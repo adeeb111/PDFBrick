@@ -3,7 +3,7 @@
 // (grep sed awk sort uniq cut find xargs… see builtins.ts), and the PDF work is typed as commands too (rotate, delete,
 // extract, merge…). It never runs Windows programs and never reaches the PC's folders: /files holds the open documents
 // as text, read-only, and ~ is the Terminal's own folder, kept on this computer.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import { parsePages } from '../app/form';
 import { state, controller, renderer, refresh } from '../app/state';

@@ -1,6 +1,7 @@
 // Photos on the page: any kind (HEIC, TIFF, RAW, AVIF…) opened by the kit, the right way up and in screen colours, and
 // put on a canvas. What a page needs of a photo goes through here, so each kind opens the same everywhere.
 import { kit } from './kit';
+import { Cancelled } from './cancelled';
 import { t, tn } from '../i18n/i18n';
 import { photoKind } from '../formats/photo-kind';
 import { cleanPicture, iccProfile } from '../formats/photo-meta';
@@ -24,7 +25,7 @@ export interface OnCanvas { canvas: HTMLCanvasElement; /** the whole photo's siz
 /** A photo on a canvas, at most `maxWidth` wide; `paper` puts white behind what can be seen through. */
 export async function photoCanvas(bytes: Uint8Array, maxWidth?: number, o: { signal?: AbortSignal; paper?: boolean } = {}): Promise<OnCanvas> {
   const r = await kit.openPhoto(bytes, maxWidth, { as: 'rgba', signal: o.signal });
-  if (!r.ok) { if (r.error.code === 'cancelled') throw new (await import('./progress')).Cancelled(); throw photoError(r.error); }
+  if (!r.ok) { if (r.error.code === 'cancelled') throw new Cancelled(); throw photoError(r.error); }
   const c = document.createElement('canvas'), g = (c.width = r.width, c.height = r.height, c.getContext('2d')); if (!g) throw new Error(t('the picture could not be read'));
   g.putImageData(new ImageData(r.rgba as Uint8ClampedArray<ArrayBuffer>, r.width, r.height), 0, 0);
   if (o.paper) onWhite(c);

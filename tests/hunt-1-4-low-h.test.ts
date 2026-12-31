@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: async (c: 
 } }));
 vi.mock('../src/app/native', async orig => ({ ...(await orig<object>()), isTauri: () => true, recentFiles: () => [], readPaths: async (ps: string[]) => ps.filter(p => io.can.includes(p)).map(p => ({ name: p, bytes: new Uint8Array(1), path: p })) }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<object>()), toast: (m: string) => { io.toasts.push(m); } }));
-vi.mock('../src/app/kit', () => ({ kit: { readText: async (_n: string, b: Uint8Array) => ({ ok: true, parts: [{ where: 'Text', text: new TextDecoder().decode(b) }], notes: [] }) } }));
+vi.mock('../src/core/kit', () => ({ kit: { readText: async (_n: string, b: Uint8Array) => ({ ok: true, parts: [{ where: 'Text', text: new TextDecoder().decode(b) }], notes: [] }) } }));
 vi.mock('../src/mindbot/facts', () => ({ saveFacts: () => undefined }));
 vi.mock('../src/agent/ask-docs', () => ({ summarizeForAsk: () => undefined }));
 

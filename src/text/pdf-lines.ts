@@ -4,7 +4,7 @@ import { renderer } from '../app/state';
 import { shownBox } from '../engine/char-runs';
 import { COMPLEX, RTL, endHyphen, linesOf, lookOf, useFamilies, type Line } from './run-lines';
 import { mendPage } from './repair';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { cssStack, listFamilies } from './fonts';
 import { uid } from '../draw/model';
 export { shownBox };

@@ -6,7 +6,7 @@
 import { same as pairs } from './pairs';
 import type { DFrame, DPage, HFSet } from '../draw/model';
 import { HF_KEYS, uid } from '../draw/model';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { STYLES } from '../text/word';
 import { markText, REV_DEL, REV_INS } from './docx-io';
 import { kindOf, slideSig, type OfficeKind } from './origin';

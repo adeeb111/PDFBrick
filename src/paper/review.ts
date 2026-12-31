@@ -1,7 +1,7 @@
 // Checking what Paper to Data was unsure of, one value at a time, beside the part of the scan it came from: the
 // person confirms it or types what the paper says, then the next. "Check the rest later" keeps the rest amber and on
 // the Check these sheet. The scan picture is drawn here, never sent anywhere.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import type { Renderer } from '../engine/pdfium';
 import { readNumber, settle, withDigits, type PaperTable } from './table';
 import { t } from '../i18n/i18n';

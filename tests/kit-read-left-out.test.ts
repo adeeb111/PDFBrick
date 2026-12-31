@@ -107,7 +107,7 @@ describe('in the folder search', () => {
     expect(whereLabel('Page 3, comments')).toBe('Page 3 · Comments');
   });
   it('a large file is handed over a few times only', async () => {
-    const seen: number[] = [], K = await import('../src/app/kit'), had = K.kit.pdfReader; (K.kit as { pdfReader: unknown }).pdfReader = () => ({ read: async (_b: Uint8Array, o: { from: number; maxPages: number }) => { seen.push(o.maxPages); return { pages: Array.from({ length: o.maxPages }, (_, i) => ({ page: o.from + i, lines: ['x'] })), total: 1000, ...(o.from === 1 ? { unread: [2] } : {}) }; } });
+    const seen: number[] = [], K = await import('../src/core/kit'), had = K.kit.pdfReader; (K.kit as { pdfReader: unknown }).pdfReader = () => ({ read: async (_b: Uint8Array, o: { from: number; maxPages: number }) => { seen.push(o.maxPages); return { pages: Array.from({ length: o.maxPages }, (_, i) => ({ page: o.from + i, lines: ['x'] })), total: 1000, ...(o.from === 1 ? { unread: [2] } : {}) }; } });
     try {
       await pdfUnits('a.pdf', new Uint8Array(1000)); expect(seen).toHaveLength(20); seen.length = 0; await pdfUnits('a.pdf', new Uint8Array(50 << 20)); expect(seen.length).toBeLessThanOrEqual(2);
       const early = await pdfUnits('a.pdf', new Uint8Array(1000), undefined, undefined, -1); expect(early.slice(-2).map(x => x.text)).toEqual(['Only the first 50 pages were read in the time there was.', '1 of its pages could not be read.']);

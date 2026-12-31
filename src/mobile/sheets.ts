@@ -1,6 +1,6 @@
 // Sheets on a phone: its name and Undo at the top, big cells, and at the bottom, near the thumb, the cell's contents and
 // five named tools. Every button presses the sheet's own (office/sheet.ts); All tools lists the rest.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { icons } from '../ui/icons';
 import { onKept } from '../app/kept';
 import { t } from '../i18n/i18n';

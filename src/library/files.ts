@@ -7,7 +7,7 @@ import { pathCase, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { csvSafe } from '../office/delimited';
 import { isTauri } from '../app/native';
-import { kit } from '../app/kit';
+import { kit } from '../core/kit';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';

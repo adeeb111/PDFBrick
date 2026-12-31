@@ -4,7 +4,7 @@
 // (they can contain file names) are shown, and go in only if the box is ticked. It is public only once Submit is pressed there.
 import { esc, recentProblems } from '../app/dom';
 import { state } from '../app/state';
-import { kit } from '../app/kit';
+import { kit } from '../core/kit';
 import { isTauri } from '../app/native';
 import { linuxFacts, onLinux } from '../core/system';
 import { t, tn } from '../i18n/i18n';

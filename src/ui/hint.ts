@@ -1,7 +1,7 @@
 // The ? on tiles and tools: one small tip that says a little more about what the item does. It opens on hover after a
 // short wait (straight away once one tip has been open), on keyboard focus, and on tap; Escape or a tap elsewhere
 // closes it. One tip element serves the whole app.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { toolIcon } from './tool-icons';
 import { t } from '../i18n/i18n';
 

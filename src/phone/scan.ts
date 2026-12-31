@@ -7,7 +7,7 @@ import { onLinux } from '../core/system';
 import { backCrumb } from '../app/nav';
 import { toast, chooseFiles, esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
-import { forPage } from '../app/photo';
+import { forPage } from '../core/photo';
 import { unsavedElsewhere } from '../app/state';
 import { clean } from '../scan/clean';
 import { icons } from '../ui/icons';

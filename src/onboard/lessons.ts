@@ -2,7 +2,7 @@
 // rather than reading. Shown from the start screen ("Learn PDFBrick") and offered once on the first run.
 // The words are getters, read each time they are shown, so they are in the language chosen at start (or later).
 import { onLinux } from '../core/system';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { TOOLS } from '../tools/registry';
 import { t, tn } from '../i18n/i18n';
 import { isTauri } from '../app/native';

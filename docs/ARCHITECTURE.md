@@ -11,6 +11,16 @@ a Rust program (`src-tauri/src/`) opens a window (WebView2, on Linux WebKitGTK) 
 files, printing, the tray, the folder index and, on Windows, scanning. PDFBrick Web is the same program in a browser, without the Rust side. Vite builds both. PDFs are
 changed with pdf-lib and drawn with PDFium (WebAssembly). There is no server: files are read and written on the device.
 
+## One core, every edition
+
+Windows, Linux, PDFBrick Web, the Raspberry Pi version (`pi/`) and the kit (`kit/`) are built from one `src/`, on one
+branch. A change there is in all of them at their next build. An edition's own folder holds only its start page and what it
+leaves out; what it does differently it says in `src/core/edition.ts`, and shared code reads that instead of asking which
+edition it is in. The core (`src/core`, `engine`, `formats`, `text`, `inspect`, `secure`, `rights` and the others named in
+`tests/one-core.test.ts`) does not use the window (`src/app`, `ui`, `workspaces`, `mobile`), so every edition can use it.
+The few files that still do are listed in that test, and the list only gets shorter. GitHub builds every edition on each
+push with code in it. PDFBrick Rights is a program and a repository of its own.
+
 ## How a change to a PDF is made
 
 A tool never edits the open file. It gives the Document Controller (`src/core/controller.ts`) an operation: old bytes
@@ -20,7 +30,7 @@ goes back one revision. The renderer (`src/engine/pdfium.ts`) only reads the cur
 ## The kit: reading, photos and diagrams without a window
 
 `kit/` is the part of PDFBrick that needs no window: `identify`, `readText`, `renderPage`, `draw`, `photoInfo`,
-`openPhoto` and a PDF reader for a program that indexes documents. The app calls it through `src/app/kit.ts`, in a worker
+`openPhoto` and a PDF reader for a program that indexes documents. The app calls it through `src/core/kit.ts`, in a worker
 of its own; `npm run kit` builds the same code into one folder (`kit/dist`) that runs in Node 22 on Linux and in a page.
 `kit/src/types.ts` is what goes in and out (fields are added, never renamed), `client.ts` the limits and stopping,
 `work.ts` loads each reader when it is first used. It uses the modules in `src/`, which is why those it reaches may not

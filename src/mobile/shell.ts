@@ -78,7 +78,13 @@ const viewKey = (id: string, rev: number) => `${id}@${rev}${JSON.stringify(right
 /** The viewer's page loader: let go when the viewer is drawn again, so old pages are not kept alive. */
 let pageSeen: IntersectionObserver | null = null;
 
-export function mountMobile() {
+/** A start page of its own for an edition of PDFBrick that is only some of its parts (pi/): the page, given Recent's rows,
+ *  and the kinds of file listed there. It has no viewer: a PDF opens in Draw. */
+export interface OwnHome { home: (rows: string) => string; kinds: string[] }
+let own: OwnHome | null = null;
+
+export function mountMobile(home: OwnHome | null = null) {
+  own = home;
   document.body.classList.add('mobile');
   document.querySelector('.welcome')?.remove();
   try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
@@ -194,6 +200,7 @@ function sync() {
   root.hidden = other;
   if (other) { stopPages(); return; }
   const id = state.activeDoc, open = id && !state.atStart && controller.list().some(d => d.id === id);
+  if (open && own && !decks.has(id!) && !isWritten(id!)) { madeIn.set(id!, 'draw'); state.workspace = 'draw'; refresh('chrome', 'workspace', 'status'); return; }
   if (open) showViewer(id!); else showHome();
 }
 
@@ -252,7 +259,7 @@ async function openRow(el: HTMLElement) {
     if (!doc) { hold = ''; launching = null; sync(); return; }
   }
   if (!doc) return;
-  const part = madeIn.get(doc) ?? (isWritten(doc) || decks.has(doc) ? 'edit' : null);
+  const part = madeIn.get(doc) ?? (isWritten(doc) || decks.has(doc) ? 'edit' : own ? 'draw' : null);
   if (part) { state.activeDoc = doc; state.atStart = false; state.currentPage = 0; state.workspace = part; refresh('chrome', 'doc', 'workspace', 'status'); return; }
   hold = ''; launching = null;
   (await import('../app/actions')).switchDoc(doc);
@@ -348,7 +355,7 @@ function showHome() {
       <div class="mb-h"><h2>${esc(t('Recent'))}</h2>${rows.length > 5 ? `<button class="press" data-m="seeall">${esc(t('See all'))}</button>` : ''}</div>
       ${rows.length ? `<div class="mb-cards">${cardsHtml(rows.slice(0, 5))}</div>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`;
   /* More lives in the tab bar now, so the top keeps only Light or dark */
-  const html = `<header class="mb-top"><b class="mb-brand">${icons.logo}PDFBrick</b><span><button class="mb-icon press" data-m="search" aria-label="${esc(t('Search'))}">${I.find}</button><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button></span></header>
+  const html = own ? own.home(recentHtml(rows.filter(r => own!.kinds.includes(r.kind)))) : `<header class="mb-top"><b class="mb-brand">${icons.logo}PDFBrick</b><span><button class="mb-icon press" data-m="search" aria-label="${esc(t('Search'))}">${I.find}</button><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button></span></header>
     <main class="mb-home">${body}</main>
     <nav class="mb-tabs" aria-label="${esc(t('Main'))}">${tabBtn('tab-home', svg('<path d="m3 11 9-7 9 7v9h-6v-6H9v6H3z"/>'), t('Home'), tab === 'home')}${tabBtn('tab-tools', svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'), t('Tools'), tab === 'tools')}
       ${tabBtn('tab-files', I.folder, t('Files'), tab === 'files')}${tabBtn('menu', I.more, t('More'))}</nav>`;
@@ -525,7 +532,7 @@ async function startScan(from?: Element | null) {
   catch (err) { toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
   finally { root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); }
 }
-async function startMake(make: string, from?: Element | null) {
+export async function startMake(make: string, from?: Element | null) {
   if (make === 'scan') { await startScan(from); return; }
   if (making) return;
   making = true;

@@ -1,7 +1,7 @@
 /* Citing in Write: the picker (find a source in the document or in Research, say the page, choose the collected
    passage it rests on), the citations and reference list written in the document's style and written again when the
    style or the order changes, and the card that shows the passage a citation rests on while the cursor is in it. */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import type { DSource } from '../draw/model';
 import { cleanRef, type Ref } from './ref';

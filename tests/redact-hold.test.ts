@@ -21,7 +21,7 @@ vi.mock('../src/app/native', async orig => ({
 /* the folder index: one folder with one PDF, read through a stand-in for the page text */
 import './fake-idb';
 const indexedPaths = async () => (await (await import('../src/search/folders')).indexed()).map(e => e.path);
-vi.mock('../src/app/kit', async () => ({ kit: { ...(await import('../kit/src/client')).makeKit(), pdfReader: () => ({ read: async () => { H.reading?.(); if (H.gate) await H.gate; return { pages: [{ page: 1, lines: [H.text] }], total: 1 }; } }) } }));
+vi.mock('../src/core/kit', async () => ({ kit: { ...(await import('../kit/src/client')).makeKit(), pdfReader: () => ({ read: async () => { H.reading?.(); if (H.gate) await H.gate; return { pages: [{ page: 1, lines: [H.text] }], total: 1 }; } }) } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, o?: { path?: string }) => {
   if (cmd === 'kept_forget') { H.forgot.push(o?.path ?? 'all'); return null; }
   if (cmd === 'search_folders') return ['C:\\Docs'];

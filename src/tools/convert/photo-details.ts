@@ -1,7 +1,7 @@
 // Photo details: camera, lens, exposure, when and where each photo was taken, as rows in Sheets. Photos are only read.
 import { openPicker } from '../../app/dom';
 import type { ToolContext } from '../types';
-import { kit } from '../../app/kit';
+import { kit } from '../../core/kit';
 import { PHOTO_ACCEPT } from '../../formats/registry';
 import { tn } from '../../i18n/i18n';
 

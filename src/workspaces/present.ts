@@ -8,7 +8,7 @@ import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
 import { withoutArt } from '../draw/pdf';
 import { t } from '../i18n/i18n';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import type { DPage } from '../draw/model';
 import { hiddenAt } from '../office/pptx-timing';
 import { packageOf } from '../office/origin';

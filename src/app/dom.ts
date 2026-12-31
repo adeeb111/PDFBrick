@@ -1,11 +1,10 @@
-/** Escapes text from files, file names or search input before it goes into HTML. */
+import { esc } from '../core/esc';
 import { onLinux } from '../core/system';
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { onToolPage, forToolPage } from './tool-page-words';
 import { t } from '../i18n/i18n';
 import { heldBack } from './toast-hold';
-export const esc = (s: unknown) =>
-  String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+export { esc };
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 

@@ -190,7 +190,7 @@ const PICKS = `${PHOTO_ACCEPT},image/svg+xml,.svg,image/*`;
  *  without its place and camera. */
 async function forWeb(f: File): Promise<{ name: string; type: string; bytes: Uint8Array } | null> {
   try {
-    let said = ''; const kept = await (await import('../../app/photo')).toKeep(f, 4000, s => { said = s; }), bytes = new Uint8Array(await kept.arrayBuffer()), type = kept.type || f.type || typeOf(f.name); if (said) toast(said, 'bad');
+    let said = ''; const kept = await (await import('../../core/photo')).toKeep(f, 4000, s => { said = s; }), bytes = new Uint8Array(await kept.arrayBuffer()), type = kept.type || f.type || typeOf(f.name); if (said) toast(said, 'bad');
     return { name: typeOf(f.name) === type || !/^image\/(jpeg|png|webp|gif)$/.test(type) ? f.name : f.name.replace(/(\.[^.]*)?$/, `.${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`), type, bytes };
   } catch (e) { toast((e as Error).message, 'bad'); return null; }
 }

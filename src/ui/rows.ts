@@ -1,7 +1,7 @@
 // Menu and picker rows with a small icon in front, so a list is read by its pictures first and its words second.
 // The same family as icons.ts: 24px grid, 1.75 stroke, round caps. The tile behind each icon takes the accent tint,
 // so it follows the chosen accent and dark mode.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 
 const P: Record<string, string> = {
   open: '<path d="M3 7h6l2 2h10v10H3z"/>',

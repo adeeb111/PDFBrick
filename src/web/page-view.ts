@@ -2,7 +2,7 @@
 // empty. What the page has but keeps hidden until a script runs is uncovered there (in the view only: what is saved
 // keeps the page's own rules); a page with nothing in it but scripts can be shown as it looks, walled off
 // (src-tauri/src/pageview.rs), when the person presses the button.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 const MEDIA = 'img,svg,canvas,video,iframe,input,button,select,textarea,hr,table';

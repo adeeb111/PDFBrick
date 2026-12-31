@@ -5,7 +5,7 @@
 // today first), storage, and the files it read or forgot.
 // Shown only when MindBot has been used on this PC; opening Memory does not start it otherwise.
 import type { Mind, MindFact } from 'mindbot';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { en, enN } from '../agent/en';
 import type { MindView } from './bridge';
 

@@ -1,7 +1,7 @@
 // Workflow Studio as a stack of bricks: what each brick shows, its "works on" settings, the dry run and the run view.
 // Any brick can sit on any brick; each does its part on the files it understands and passes the rest through.
 import { moment } from '../agent/talk';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import type { Field } from '../app/form';
 import { t, tn } from '../i18n/i18n';
 import { STEPS, type Params, type Workflow, type WorkStep } from './steps';

@@ -1,7 +1,7 @@
 // Using PDFBrick on a phone: the desktop app shows a QR code that opens PDFBrick Web, which runs
 // in the phone's browser. Nothing on the PC listens for connections, so Windows never asks.
 import qrcode from 'qrcode-generator';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 export const WEB_APP = 'https://pdfbrick.com/app/';

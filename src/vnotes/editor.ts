@@ -3,7 +3,7 @@
    highlight are shown as they are. The boxes are the model in blocks.ts; each field has a path to its place in it:
    "page:t" (title), "page:s" (the line under it), "page.section:h" (heading), "page.section.part:x" (its words),
    ":i2" (an item), ":c1,0" (a table's cell), ":b0" and ":l0" (a diagram's box and the label after it), ":e0a" (an arrow). */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import type { Callout, Run } from './parse';
 import { alone, cutRuns, joined, plainText, readText, writeText, type Part, type Sect, type Sheet } from './blocks';

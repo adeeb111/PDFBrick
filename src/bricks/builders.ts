@@ -123,7 +123,7 @@ async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}):
   switch (it.kind) {
     case 'image': {
       const [{ pictureSize }, { cleanPicture }, { photoKind }] = await Promise.all([import('./limits'), import('../formats/photo-meta'), import('../formats/photo-kind')]);
-      const kind = photoKind(bytes), one = kind && !['jpeg', 'png', 'webp', 'gif'].includes(kind) ? { name: it.name.replace(/(\.[^.]*)?$/, '.jpg'), bytes: await (await import('../app/photo')).photoJpeg(bytes, 4000, 0.92, s => { losses.push(s); }) } : { name: it.name, bytes };
+      const kind = photoKind(bytes), one = kind && !['jpeg', 'png', 'webp', 'gif'].includes(kind) ? { name: it.name.replace(/(\.[^.]*)?$/, '.jpg'), bytes: await (await import('../core/photo')).photoJpeg(bytes, 4000, 0.92, s => { losses.push(s); }) } : { name: it.name, bytes };
       if (!pictureSize(one.bytes)) throw new Error(t('the picture is damaged, or not really a picture'));
       const pic = o.shrink ? await shrinkPicture(one.name, one.bytes) : { ...one, shrunk: false };
       return { title, html: `<figure><img src="${dataUrl(pic.name, cleanPicture(pic.bytes))}" alt="${esc(title)}"><figcaption>${esc(title)}</figcaption></figure>`, tables: [], source: it, losses };

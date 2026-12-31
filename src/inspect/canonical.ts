@@ -2,8 +2,8 @@
 // compared line by line like configs. A sheet becomes one line per cell, a drawing one line per box and link, a
 // bank statement one line per entry; binary formats become their readable content (fields, layers, rows), never bytes.
 import type { DPage } from '../draw/model';
-import { kit } from '../app/kit';
-import { photoError } from '../app/photo';
+import { kit } from '../core/kit';
+import { photoError } from '../core/photo';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export const MAX = 60_000;

@@ -1,6 +1,6 @@
 // The Memory window of Ask PDFBrick: everything it keeps, each part with a bar against its budget, every entry
 // shown in full and removable, each part clearable. Nothing here leaves this computer.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { en, enN } from './en';
 import { taughtAnswers, forgetAnswer } from './taught';
 import { usage, clearPart, glossary, unteach, teach, pins, unpin, RAM_BUDGET, learningOn, setLearning, used, unuse, type Part } from './memory';

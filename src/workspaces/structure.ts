@@ -2,7 +2,7 @@
    fonts, pictures, forms, tags), each object's dictionary with its references to follow, and a stream's filters and
    decoded content. For finding out why a file behaves as it does. */
 import { state, controller } from '../app/state';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t, tn } from '../i18n/i18n';
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFString, PDFHexString, PDFNumber, PDFBool, PDFNull, type PDFObject } from 'pdf-lib';
 import { decodeCapped } from '../inspect/stream';

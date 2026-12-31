@@ -1,6 +1,6 @@
 // A document as a mind map: its name in the middle left, its headings branching out under the ones they belong to (and,
 // in a document with few headings, the points under them). A click goes to that place in the text.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import { textWidth } from '../draw/display';
 import { goTo, headingsIn, headingWords } from './write-nav';

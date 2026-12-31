@@ -1,4 +1,4 @@
-import { pngOrJpeg } from '../../app/photo';
+import { pngOrJpeg } from '../../core/photo';
 import { PHOTO_ACCEPT } from '../../formats/registry';
 import { drawPhoto } from '../../core/pages-more';
 import { jpegOrientation, stripJpegMeta, turnsSideways } from '../../formats/photo-meta';

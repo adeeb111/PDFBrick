@@ -29,7 +29,7 @@ function shell(title: string, note: string): Shell {
 async function toDrawing(cv: HTMLCanvasElement, name: string, said: string, photo = false) {
   const { uid, emptyPage } = await import('../draw/model');
   /* (as large as Draw keeps a photo put in: a whole camera picture as PNG would be tens of megabytes in the drawing) */
-  const most = 2400, long = Math.max(cv.width, cv.height), { onWhite, seenThrough } = await import('../app/photo');
+  const most = 2400, long = Math.max(cv.width, cv.height), { onWhite, seenThrough } = await import('../core/photo');
   if (long > most) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(cv.width * most / long)); c.height = Math.max(1, Math.round(cv.height * most / long)); const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, c.width, c.height); cv = c; }
   const src = photo && !seenThrough(cv) ? onWhite(cv).toDataURL('image/jpeg', 0.92) : cv.toDataURL('image/png'), k = Math.min(1, 680 / cv.width, 460 / cv.height);
   const p = emptyPage();

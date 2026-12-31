@@ -2,7 +2,7 @@
 // showing each name in its own font made the browser load and lay out every one of them before the list appeared
 // (1 to 2.5 s). The list is built once for a given set of fonts, and a name is drawn in its font only when it scrolls
 // into view.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { cssStack, type FontFamily } from '../text/fonts';
 import { t, currentLang } from '../i18n/i18n';
 

@@ -2244,7 +2244,7 @@ function pasteOnSlide(e: ClipboardEvent) {
 
 async function toDataUri(file: Blob): Promise<string | null> {
   /* (it is drawn anew below at most 1600 wide or high, so nothing it says about the person or place goes in) */
-  let said = ''; try { file = await (await import('../app/photo')).forPage(file, 2400, s => { said = s; }); } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
+  let said = ''; try { file = await (await import('../core/photo')).forPage(file, 2400, s => { said = s; }); } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
   if (file.size > 8 * 1024 * 1024) { toast(t('That picture is larger than 8 MB.'), 'bad'); return null; }
   const url = URL.createObjectURL(file);
   try {

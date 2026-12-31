@@ -3,7 +3,7 @@
    the usual next steps for this kind of file. Nothing shows by itself; a dot on the button says something is waiting.
    Any feature adds its own items with registerSuggestions: a function from the moment (workspace, file, selection)
    to items. It is asked each time, so the list follows what you are doing. Ctrl+. opens it from anywhere. */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { state } from '../app/state';
 import { t } from '../i18n/i18n';
 

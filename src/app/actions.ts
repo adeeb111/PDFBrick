@@ -278,7 +278,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
  *  PDFBrick reads; a file whose name says one format and whose contents say another is offered as the real one (the
  *  person decides; no means the usual "its contents are not…" refusal). Returns the file to open, or null to skip. */
 export async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
-  const [R, { kit }] = await Promise.all([import('../formats/registry'), import('./kit')]), is = await kit.identify(f.name, f.bytes, { quick: true }), real = is.ok ? is.opensAs : undefined;
+  const [R, { kit }] = await Promise.all([import('../formats/registry'), import('../core/kit')]), is = await kit.identify(f.name, f.bytes, { quick: true }), real = is.ok ? is.opensAs : undefined;
   const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
   /* each way of telling has its own whole sentence: by its contents, or its real format */
   const as = (e: string, how: 'contents' | 'real') => {

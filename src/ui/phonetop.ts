@@ -1,7 +1,7 @@
 // The phone top bar shared by the editors (Draw has its own copy in draw.ts, the same classes): back and the file's
 // name on the left; undo, redo, save and ⋯ (the full menus) on the right; Save opens a short sheet of formats.
 // Shown only on narrow screens (workspaces.css); on a PC the editors keep their menus.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { icons } from './icons';
 import { row, lead } from './rows';
 import { state, controller } from '../app/state';

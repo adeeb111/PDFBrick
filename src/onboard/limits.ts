@@ -1,7 +1,7 @@
 // Known limits: what PDFBrick does not do (yet), said plainly in one place. Settings ▸ About lists them all; a File
 // Passport shows the ones for that kind of file. Kept in step with TESTING.md.
 import { onLinux } from '../core/system';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 /** title and text are getters, read in the chosen language each time; kinds matches the English kind names. */

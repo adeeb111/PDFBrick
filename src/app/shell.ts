@@ -301,7 +301,7 @@ export function mountShell(app: HTMLElement) {
     const read = await readFiles(dropped);
     /* pictures let go on a text box in Edit or Write go into the text there */
     if (read.length && !folders.length && await (await import('../workspaces/edit')).dropPictures(read, e.clientX, e.clientY)) return;
-    const { kit } = await import('./kit'), told = await Promise.all(read.map(async f => { if (known(f.name)) return true; const is = await kit.identify(f.name, f.bytes, { quick: true }); return is.ok && !!is.opensAs; }));
+    const { kit } = await import('../core/kit'), told = await Promise.all(read.map(async f => { if (known(f.name)) return true; const is = await kit.identify(f.name, f.bytes, { quick: true }); return is.ok && !!is.opensAs; }));
     const opens = read.filter((_, i) => told[i]);
     if (opens.length) await openFiles(opens);
     const left = read.filter(f => !opens.includes(f));

@@ -2,7 +2,7 @@
 // pages. A header read from a Word file keeps its own formatting (and its part in the file, office/package.ts) until
 // its words are changed here.
 import { askForm } from '../app/form';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
 import type { HFPart, HFSet, DNoteText, DComment } from '../draw/model';

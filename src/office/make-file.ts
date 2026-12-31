@@ -4,7 +4,7 @@
 // description is taken as code: every text is written as text.
 import type { DPage } from '../draw/model';
 import { emptyPage } from '../draw/model';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import { blk, box, frame, id, list, text } from './templates';
 import { CUR_SYMBOL, newSheet, key, type Sheet, type Style } from './sheet-io';

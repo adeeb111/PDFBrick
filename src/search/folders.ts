@@ -8,7 +8,7 @@ import { state, refresh, controller } from '../app/state';
 import { whereLabel, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
-import { kit } from '../app/kit';
+import { kit } from '../core/kit';
 import { fold } from './fold';
 import { isHeld } from '../secure/redact-hold';
 import * as store from './store';

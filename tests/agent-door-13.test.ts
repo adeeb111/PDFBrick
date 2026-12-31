@@ -10,7 +10,7 @@ vi.mock('../src/engine/text-chars', async orig => {
   return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 /* (the kit's worker is not here: its work is done in the test itself) */
-vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
+vi.mock('../src/core/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 vi.mock('../src/tools/optimize/ocr', () => ({ recognise: async () => new Map([[0, [['Coffee', 10, 10, 95], ['3.50', 200, 10, 95], ['Bagel', 10, 30, 95], ['2.25', 200, 30, 40]].map(([s, x, y, c]) => ({ s, x, y, w: String(s).length * 6, h: 12, c }))]]) }));
 import { PDFDocument, PDFName, PDFString, PDFRawStream, StandardFonts, degrees, decodePDFRawStream, type PDFFont, type PDFPage } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';

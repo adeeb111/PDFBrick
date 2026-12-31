@@ -8,7 +8,7 @@ export interface Face { family: string; bold: boolean; italic: boolean; source: 
 export interface FontFamily { family: string; source: 'bundled' | 'system'; faces: Face[]; note?: string }
 
 const B = (family: string, file: string, bold = false, italic = false): Face => ({ family, bold, italic, source: 'bundled', url: `./fonts/${file}.ttf` });
-const BUNDLED: Face[] = [
+export const BUNDLED: Face[] = [
   B('Noto Sans', 'NotoSans_400Regular'), B('Noto Sans', 'NotoSans_700Bold', true), B('Noto Sans', 'NotoSans_400Regular_Italic', false, true), B('Noto Sans', 'NotoSans_700Bold_Italic', true, true),
   B('Noto Serif', 'NotoSerif_400Regular'), B('Noto Serif', 'NotoSerif_700Bold', true), B('Noto Serif', 'NotoSerif_400Regular_Italic', false, true), B('Noto Serif', 'NotoSerif_700Bold_Italic', true, true),
   B('Noto Sans Mono', 'NotoSansMono_400Regular'), B('Noto Sans Mono', 'NotoSansMono_700Bold', true),

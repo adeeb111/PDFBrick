@@ -4,8 +4,8 @@ import type { ToolContext } from '../types';
 import { takenUtc } from '../../formats/exif';
 import { photoMapClip, type PhotoSpot } from '../../formats/photo-map';
 import { PHOTO_ACCEPT } from '../../formats/registry';
-import { kit } from '../../app/kit';
-import { photoCanvas } from '../../app/photo';
+import { kit } from '../../core/kit';
+import { photoCanvas } from '../../core/photo';
 import { t, tn } from '../../i18n/i18n';
 
 const MAX = 300;

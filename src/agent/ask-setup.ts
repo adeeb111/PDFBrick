@@ -2,7 +2,7 @@
 // what is still missing for it, and where to type. It shows when a choice is made, and stays until nothing is missing
 // and the person closed it.
 import { onLinux } from '../core/system';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { state } from '../app/state';
 import { agentOn } from '../ai/switch';
 import { en } from './en';

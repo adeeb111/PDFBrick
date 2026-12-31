@@ -2,7 +2,7 @@ import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { t, tn } from '../../i18n/i18n';
-import { kit } from '../../app/kit';
+import { kit } from '../../core/kit';
 
 /** The most pixels one picture may have (what a canvas can hold): an A0 page at 300 dpi has 140 million. */
 const MOST_PIXELS = 268_000_000;

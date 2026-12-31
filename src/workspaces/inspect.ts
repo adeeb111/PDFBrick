@@ -3,7 +3,7 @@
 // of the open file, restorable) and Imports (each imported file's passport: what came in and what was left out).
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
-import { kit } from '../app/kit';
+import { kit } from '../core/kit';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { insist } from '../core/controller';
@@ -198,7 +198,7 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
   }));
   const changed = pairs.filter(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
   /* (pages alike in words and looks can still have other comments: read only then) */
-  const said = changed.length ? undefined : await (async () => (await import('../inspect/beside')).commentsDiffer((await import('../app/kit')).kit, A.bytes, B.bytes, pairs))().catch(() => null);
+  const said = changed.length ? undefined : await (async () => (await import('../inspect/beside')).commentsDiffer((await import('../core/kit')).kit, A.bytes, B.bytes, pairs))().catch(() => null);
   const alike = said === undefined ? '' : `<p class="hint">${esc(said?.length ? t('The pages look the same, but what their comments say differs: page {pages}.', { pages: said.join(', ') }) : t('No differences found in text or appearance.'))}</p><p class="hint">${esc(said ? t('Not compared: where links go, attached files and signatures.') : t('Not compared: comments, where links go, attached files and signatures.'))}</p>`;
   // how much each page changed, for the strip and the bars: an added or removed page counts as all of it
   const amount = (p: PagePair) => (p.a < 0 || p.b < 0 ? 1 : Math.min(1, p.changes / 20 + p.visual * 8));

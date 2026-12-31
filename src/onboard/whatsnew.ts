@@ -1,6 +1,6 @@
 // What's new: shown once after PDFBrick is updated to a version with notes here (never on a first install, which gets
 // the welcome instead). A few lines, each with a button that shows it, and the lessons.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 /** The words are getters, read in the chosen language each time the notes are shown. */

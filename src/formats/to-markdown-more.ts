@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/i18n';
 import { runReader } from './run-reader';
 import { photoKind } from './photo-kind';
 import { RAW } from './raw';
-import { photoJpeg } from '../app/photo';
+import { photoJpeg } from '../core/photo';
 import type { In } from './to-markdown';
 import type { DPage } from '../draw/model';
 

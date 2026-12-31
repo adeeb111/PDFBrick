@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "kit": "vite build -c kit/vite.config.ts",
+    "pi": "vite build -c pi/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "formats": "node --experimental-strip-types --no-warnings scripts/formats.ts",

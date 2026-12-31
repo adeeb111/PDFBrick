@@ -13,7 +13,7 @@ import { icons as I } from '../ui/icons';
 import { sanitizeHtml } from '../text/sanitize';
 import { step, undoKeys } from '../text/undo-steps';
 import { liftLists } from '../text/word';
-import { onWhite, photoCanvas, seenThrough } from '../app/photo';
+import { onWhite, photoCanvas, seenThrough } from '../core/photo';
 import { photoKind } from '../formats/photo-kind';
 import { PHOTO_ACCEPT } from '../formats/registry';
 import type { Host } from './askpanel';

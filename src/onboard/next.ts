@@ -1,6 +1,6 @@
 // "What next?": the three or four things people most often do with a kind of file (a scan gets OCR and Paper to Data,
 // a PDF gets Edit, Redact and Compress, a drawing gets a picture in a look), offered in Suggestions when asked for.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { state, controller, renderer, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { t } from '../i18n/i18n';

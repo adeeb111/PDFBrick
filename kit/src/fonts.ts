@@ -1,5 +1,5 @@
 // The whole fonts of the scripts that glyph-map.ts knows PDFBrick's own font of (its OWNS): some PDFs (XeLaTeX's) name their shapes so that only the font itself tells the letters. One is read
-// from beside the kit when a PDF made with it arrives. The app has them already: its worker asks the page (app/kit-fonts.ts).
+// from beside the kit when a PDF made with it arrives. The app has them already: its worker asks the page (core/kit-fonts.ts).
 import { fontFiles } from '../../src/text/font-files';
 import { asset } from './asset';
 

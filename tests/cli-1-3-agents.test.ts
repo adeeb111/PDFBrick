@@ -15,7 +15,7 @@ vi.mock('../src/app/state', async orig => { const m = await orig<typeof import('
 const drawn = vi.hoisted(() => [] as string[]);
 vi.mock('../src/tools/_text', async orig => { const m = await orig<typeof import('../src/tools/_text')>(); m.Stamper.prototype.draw = async function (_p, lines) { drawn.push(...lines.map(l => (l as { s: string }).s)); }; return m; });
 /* (the kit's worker is not here: its work is done in the test itself) */
-vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
+vi.mock('../src/core/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 import { PDFDocument } from 'pdf-lib';
 import { runCli } from '../src/app/cli';
 import { findWords } from '../src/app/cli-read';

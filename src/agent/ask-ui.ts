@@ -1,7 +1,7 @@
 // The ask bar at the top of Workflow Studio: say what should happen, with or without files, and the agent makes the
 // flow. A grey hint shows how the request might go on (Tab or → takes it). What it understood is shown back as small
 // labels, misspellings and their corrections too, with any question it has; nothing runs until Run is pressed.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t, tn } from '../i18n/i18n';
 import { hint, propose, chosenModel } from './agent';
 import type { WorkStep } from '../workflow/steps';

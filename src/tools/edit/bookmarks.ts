@@ -2,7 +2,7 @@ import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { editableMarks, saveMarks, headingsOn, type EditMark } from '../_bookmarks';
-import { esc } from '../../app/dom';
+import { esc } from '../../core/esc';
 import { t, tn } from '../../i18n/i18n';
 
 /** Bookmark editor: titles, target pages and nesting, like the bookmarks pane in Acrobat. */

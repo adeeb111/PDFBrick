@@ -55,5 +55,4 @@ export function progress(label: string, cancellable = true): Progress {
   return it;
 }
 
-/** Thrown when the person pressed Cancel; callers say "Stopped" rather than reporting an error. */
-export class Cancelled extends Error { constructor() { super('cancelled'); } }
+export { Cancelled } from '../core/cancelled';

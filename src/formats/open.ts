@@ -6,7 +6,7 @@ import type { Prefs } from '../ui/settings';
 import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
 import { routeOf, formatOf, decodeText } from './registry';
-import { kit } from '../app/kit';
+import { kit } from '../core/kit';
 import { runReader } from './run-reader';
 import { unzipError } from './zip';
 
@@ -406,11 +406,11 @@ async function openWebPage(f: { name: string; bytes: Uint8Array }, base: string)
 /** A photo in the picture viewer, with what it says about itself beside: an iPhone's (HEIC), the flattened picture of a
  *  Photoshop file, or the preview a camera keeps in a RAW file. The kit reads it. */
 async function openPhotoFile(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { photoCanvas, photoError } = await import('../app/photo'), { readingSignal } = await import('./run-reader'), signal = readingSignal();
+  const { photoCanvas, photoError } = await import('../core/photo'), { readingSignal } = await import('./run-reader'), signal = readingSignal();
   const i = await kit.photoInfo(f.bytes, { signal }); if (!i.ok) throw photoError(i.error);
   /* (shown in a window: 16 million pixels are more than any screen has, and a large photo has 100) */
   const fits = i.width * i.height > 16_000_000 ? Math.floor(Math.sqrt(16_000_000 * i.width / i.height)) : undefined;
-  let pic: import('../app/photo').OnCanvas | null = null, why = '';
+  let pic: import('../core/photo').OnCanvas | null = null, why = '';
   try { pic = await photoCanvas(f.bytes, fits, { signal }); } catch (e) { if (i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
   const size = { w: i.width, h: i.height }, layers = i.details.Layers ? i.details.Layers.split('\n') : [], psd = i.kind === 'psd', raw = i.kind === 'raw';
   into(t('The picture viewer (it can go into a drawing)')); if (pic) came(psd ? t('the flattened picture, {w} × {h}', size) : raw ? t("the camera's preview picture, {w} × {h}", size) : t('the main picture, {w} × {h}', size));

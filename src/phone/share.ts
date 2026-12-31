@@ -69,7 +69,8 @@ async function bookOf(f: Shared): Promise<Uint8Array> {
   if (copy.book.repack) await (await import('../office/shown-pictures')).readyPictures(copy.bytes);
   return workbookFile(book, bookCalc(() => book), copy.book.title, copy.book.repack ? copy.bytes : undefined);
 }
-async function made(f: Shared, how: string): Promise<File[]> {
+/** A file in one of the forms it can be given in: xlsx, docx, pptx, pdf, pictures, text or md. */
+export async function made(f: Shared, how: string): Promise<File[]> {
   const n = baseName(f.name);
   if (how === 'pictures') return picturesOf(f);
   if (how === 'text') { const x = await textOf(f); if (!x) throw new Error(t('No words were found in this file.')); return [file(new TextEncoder().encode(x), `${n}.txt`, 'text/plain')]; }

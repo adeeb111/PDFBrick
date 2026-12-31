@@ -1,6 +1,6 @@
 // Make: what Write, Slides and Notes build from what is already there, in one click: lines into a table, a table into
 // a chart, a document's headings into a deck. Shared by the Edit ribbon and the notebook.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t, locale } from '../i18n/i18n';
 import { sanitizeHtml } from './sanitize';
 import type { DPage } from '../draw/model';

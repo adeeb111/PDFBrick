@@ -7,8 +7,8 @@ import { toast } from '../app/dom';
 import { TEXT_EXTS } from './documents';
 import { photoKind } from './photo-kind';
 import { pngSize } from './png';
-import { kit } from '../app/kit';
-import { photoError } from '../app/photo';
+import { kit } from '../core/kit';
+import { photoError } from '../core/photo';
 
 type F = { name: string; bytes: Uint8Array; path?: string; stamp?: string };
 /* (a Dockerfile has no ending: its name says what it is) */

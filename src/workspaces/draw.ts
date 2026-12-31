@@ -1,4 +1,5 @@
 import { PHOTO_ACCEPT } from '../formats/registry';
+import { edition } from '../core/edition';
 import { ask } from '../app/form';
 import { sendTo, sendButton, docName } from '../app/sendto';
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
@@ -298,6 +299,7 @@ export function unmountDraw() {
   unsub?.(); unsub = null;
 }
 
+let fitted = '';
 async function loadBackground(kept = false) {
   /* the check step belongs to the page it was opened on */
   const st = root && $('.drawstage', root); if (!kept && st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
@@ -311,6 +313,8 @@ async function loadBackground(kept = false) {
   if (state.currentPage >= l.doc.pages.length) { state.currentPage = Math.max(0, l.doc.pages.length - 1); refresh('status'); }
   const pg = l.doc.pages[pageIndex()];
   pageW = pg.size.width; pageH = pg.size.height;
+  /* (a small screen: a page wider than it is shown whole across when its file opens) */
+  if (fitted !== id && edition.small) { fitted = id; state.zoom = Math.max(0.25, Math.min(1, Math.floor($('.drawstage', root)!.clientWidth / (pageW * PT) * 100) / 100)); }
   const box = $('.drawpage', root)!;
   Object.assign(box.style, { width: `${pageW * PT * state.zoom}px`, height: `${pageH * PT * state.zoom}px` });
   svg.setAttribute('viewBox', `0 0 ${pageW} ${pageH}`);
@@ -1040,7 +1044,7 @@ async function addPicture(file: Blob, at: Pt) {
   let src: string, w: number, h: number, said = '';
   try {
     /* (its size as it goes in: a RAW or TIFF photo becomes a small JPEG) */
-    const kept = await (await import('../app/photo')).toKeep(file, 2400, s => { said = s; });
+    const kept = await (await import('../core/photo')).toKeep(file, 2400, s => { said = s; });
     if (kept.size > MAX_PIC_BYTES) { toast(t('That picture is larger than 8 MB. Make it smaller and try again.'), 'bad'); return; }
     ({ src, w, h } = await toEmbeddable(kept));
   }
@@ -1746,8 +1750,9 @@ export async function placeClip(clip: Clip, message: string, fresh?: string) {
 }
 
 export async function newBlankDrawing(name = 'Drawing') {
-  const doc = await PDFDocument.create();
-  doc.addPage([842, 595]); /* A4 landscape suits diagrams */
+  /* A4 landscape suits diagrams; on a small screen the page is the part of the screen drawn on, all of it in view */
+  const doc = await PDFDocument.create(), small = edition.small, wide = innerWidth > innerHeight;
+  doc.addPage(small ? [(innerWidth - (wide ? 76 : 0)) * 0.75, (innerHeight - (wide ? 60 : 136)) * 0.75] : [842, 595]);
   const { openFiles } = await import('../app/actions');
   for (const id of await openFiles([{ name: `${name}.pdf`, bytes: await doc.save() }])) controller.get(id).savedRevisionId = null;
   /* a phone draws with a finger first; Select is one tap away */

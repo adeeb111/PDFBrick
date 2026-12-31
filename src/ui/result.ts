@@ -1,6 +1,6 @@
 // A small result card in the corner after a tool finishes: a headline and a few bars (before and after, counts),
 // instead of a sentence of numbers. It goes away by itself, or with Esc or its close button.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 export interface Bar { label: string; value: number; text: string; tone?: 'ghost' | 'good' }

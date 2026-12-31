@@ -3,7 +3,7 @@
 // from Settings, whatever is picked: a view only changes what comes first.
 import { VIEWS, switchView, VIEW_ICON } from '../ui/views';
 import { row } from '../ui/rows';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.welcomed';

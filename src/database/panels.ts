@@ -1,6 +1,6 @@
 /* Database Studio's larger windows: Query (find and total without SQL), Report (totals by a group, as bars) and
    Duplicates (records that look the same, merged on request). Each works on a copy and changes nothing itself. */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t, tn, locale } from '../i18n/i18n';
 import * as M from './model';
 import type { Base, Filter, Op, Agg } from './model';

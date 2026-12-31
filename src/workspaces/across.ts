@@ -3,7 +3,7 @@
 // file, each file's own totals, dates and references (as Before sending finds them), and linked values and charts
 // that are out of step with their workbook. Read here; nothing leaves the PC.
 import { controller, state, refresh } from '../app/state';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { drawings } from '../draw/store';
 import { t, tn } from '../i18n/i18n';
 import { emptyDrop } from '../ui/drop';

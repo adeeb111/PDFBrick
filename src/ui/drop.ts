@@ -2,7 +2,7 @@
 // let a file go (a file can be dropped anywhere in the window; this box is where people look for it). While files
 // are dragged over the window every drop box lights up and the window shows a quiet outline (shell.ts sets
 // body.filedrag).
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 const FILE = '<svg class="ico dropico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 13.5 12 11l2.5 2.5"/></svg>';

@@ -13,7 +13,7 @@ import { bookCuts } from './book';
 import { insist } from '../core/controller';
 import { refusedOf } from '../core/pdf-rights';
 import { t, tn, currentLang } from '../i18n/i18n';
-import { forPage } from '../app/photo';
+import { forPage } from '../core/photo';
 import { PHOTO_ACCEPT } from '../formats/registry';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;

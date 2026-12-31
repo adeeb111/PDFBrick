@@ -22,7 +22,7 @@ import { bbOf } from '../src/draw/base';
 import { compileFilter } from '../src/packets/dfilter';
 import { readCapture } from '../src/packets/capture';
 import { agrees } from '../src/web/charset';
-import { forPage, seenThrough } from '../src/app/photo';
+import { forPage, seenThrough } from '../src/core/photo';
 
 const kit = makeKit(), chars = (s: string) => [...s].map(c => c.charCodeAt(0)), join = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap(x => [...x]));
 const has = (b: Uint8Array, w: string) => new TextDecoder('latin1').decode(b).includes(w), b64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -70,7 +70,7 @@ it('H6-12: a colour profile that would turn the photo black, or whose parts do n
   for (const bad of [withParts([1, 3], [1, 3], [3, 3]), withParts([1, 3], [2, 3])]) { expect(iccProfile(bad)).toBeNull(); expect(iccTorn(bad)).toBe(true); }
 });
 it('H6-15: a damaged picture is put right for a page also when nobody asked to be told', async () => {
-  const asked = vi.spyOn((await import('../src/app/kit')).kit, 'photoInfo').mockResolvedValue({ v: 1, ok: true, warnings: [] } as never), f = new Blob([jpeg() as BlobPart]);
+  const asked = vi.spyOn((await import('../src/core/kit')).kit, 'photoInfo').mockResolvedValue({ v: 1, ok: true, warnings: [] } as never), f = new Blob([jpeg() as BlobPart]);
   expect(await forPage(f)).toBe(f); expect(asked).toHaveBeenCalledTimes(1); asked.mockRestore();
 });
 it('H6-16: a small hole in a large picture is seen', () => {

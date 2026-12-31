@@ -2,7 +2,7 @@
 // site/privacy.html: change both together.
 import { onLinux } from '../core/system';
 import { lead } from '../ui/rows';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 
 /** Each row: its icon, its title and its paragraphs (the site's list of what is kept is one paragraph a line). */

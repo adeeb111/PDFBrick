@@ -4,7 +4,7 @@
 // tools/how.ts (made by tools/how-it-works/build.py); a tool without them yet shows its tools/learn.ts text in the same
 // card. On a phone the card is a sheet from the bottom: swipe it down, or tap outside, to close.
 import { onLinux } from '../core/system';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { lead } from '../ui/rows';
 import { TOOLS } from '../tools/registry';
 import { ABOUT } from '../tools/about';

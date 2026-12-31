@@ -1,4 +1,4 @@
-import { pngOrJpeg } from '../../app/photo';
+import { pngOrJpeg } from '../../core/photo';
 import { PHOTO_ACCEPT } from '../../formats/registry';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';

@@ -1,7 +1,7 @@
 /* The equation editor: LaTeX typed (or built with the buttons), shown as it will be in the document while typing, and
    whether it is a numbered equation on its own line. Returns what Write puts in: the equation's HTML with its Word
    structure and its LaTeX. */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import { latexToOmml, ommlElement } from './latex-math';
 import { mathHtml, storeOmml } from './omml';

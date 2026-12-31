@@ -13,7 +13,7 @@ vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {},
 vi.mock('../src/app/dom', () => ({ esc: (s:string)=>s, toast:()=>{} }));
 vi.mock('../src/app/native', () => ({ isTauri:()=>true, readPaths:async()=>[] }));
 vi.mock('../src/mindbot/client',()=>({forgetRedacted:async()=>{}}));
-vi.mock('../src/app/kit',()=>({kit:{pdfReader:()=>({read:async(b:Uint8Array)=>({pages:[{page:1,lines:[new TextDecoder().decode(b)]}],total:1})})}}));
+vi.mock('../src/core/kit',()=>({kit:{pdfReader:()=>({read:async(b:Uint8Array)=>({pages:[{page:1,lines:[new TextDecoder().decode(b)]}],total:1})})}}));
 vi.mock('@tauri-apps/api/core',()=>({invoke:async(cmd:string,a:any)=>{
  if(cmd==='search_folders')return [mock.folder];
  if(cmd==='list_search_files' && mock.cloud)return [1,2,3].map(i=>({path:mock.folder+'\\cloud'+i+'.pdf',size:50,modified:4-i,cloud:true})); if(cmd==='list_search_files')return [...(mock.pair?[{path:mock.folder+'\\first.pdf',size:10,modified:9}]:[]),{path:mock.path,size:50,modified:mock.modified}];

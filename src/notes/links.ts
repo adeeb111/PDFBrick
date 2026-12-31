@@ -1,6 +1,6 @@
 // Links between the pages of a notebook. [[ while typing lists the pages; the one picked becomes a link that stays right
 // when its page is renamed, and a name no page has makes that page. Under a page stands what links to it.
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
 import type { Notebook, NPage } from './store';
 

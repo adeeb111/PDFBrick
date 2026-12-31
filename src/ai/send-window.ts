@@ -2,7 +2,7 @@
    sent, how much, and to whom. Send or Cancel. It is PDFBrick's own page opened with ?aisend=1 (ai.rs): what it shows
    comes from the app, which sends that and nothing else, and only this window can answer. Nothing else of the document
    goes: no file, no pictures, no name. */
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { t, tn } from '../i18n/i18n';
 import { PROVIDERS } from './client';
 

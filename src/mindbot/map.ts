@@ -3,7 +3,7 @@
 // still SVG (nothing moves), and loaded only when the map is asked for. Ported from MindBot (site/mind-map.ts at the
 // pinned commit); its data is MindBot's own (bot.mind().map).
 import type { Mind } from 'mindbot';
-import { esc } from '../app/dom';
+import { esc } from '../core/esc';
 import { en } from '../agent/en';
 
 export function drawMindMap(box: HTMLElement, map: Mind['map'], pick: (id: string) => void): void {
