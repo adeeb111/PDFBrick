@@ -3,7 +3,7 @@
 // book (the file's own sentences, each with its page), and saying plainly how it works.
 import { describe, it, expect } from 'vitest';
 import { docAsk, partOf, chapters, summarize, numberOf, type Here } from '../src/agent/here';
-import { respond, aboutMe } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 const CH = [
   'Chapter 1 The Harbour. The town of Wells grew around its harbour in the eighteenth century. Fishing boats filled the harbour every morning. Merchants built warehouses along the harbour wall to store salt and grain. The harbour made the town rich.',
@@ -74,20 +74,12 @@ describe('summaries and going there', () => {
     const none = await respond('summarize chapter 12', { docs: async () => [], attached: [], model: false, here: h });
     expect(none.kind).toBe('none');
   });
-  it('a model\'s summary is kept only when its numbers are in the lines it names', async () => {
-    const h = here();
-    const good = await respond('summarize chapter 2', { docs: async () => [], attached: [], model: true, here: h, ask: async () => JSON.stringify({ points: [{ text: 'A storm in 1841 wrecked the harbour wall.', from: [1] }] }) });
-    expect(good.kind === 'summary' && good.from).toBe('model');
-    const bad = await respond('summarize chapter 2', { docs: async () => [], attached: [], model: true, here: h, ask: async () => JSON.stringify({ points: [{ text: 'A storm in 1852 wrecked the wall.', from: [1] }] }) });
-    expect(bad.kind === 'summary' && bad.from).toBe('files');
-  });
 });
 
 describe('how it works', () => {
-  it.each(['how do you work?', 'Are you online?', 'are you an AI?', 'is this ChatGPT', 'do you use the internet?', 'where do your answers come from'])('"%s"', q => expect(aboutMe(q)).toBe(true));
-  it('is not other questions', () => expect(aboutMe('how does compress work?')).toBe(false));
+  it.each(['how do you work?', 'Are you online?', 'are you an AI?', 'is this ChatGPT', 'do you use the internet?', 'where do your answers come from'])('"%s"', async q => expect((await respond(q, { docs: async () => [], attached: [], model: false })).kind).toBe('about'));
   it('says what is on now', async () => {
-    expect(await respond('how do you work?', { docs: async () => [], attached: [], model: false })).toEqual({ kind: 'about', model: false, meaning: false });
+    expect(await respond('how do you work?', { docs: async () => [], attached: [], model: false })).toMatchObject({ kind: 'about', model: false, meaning: false });
   });
 });
 

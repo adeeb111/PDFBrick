@@ -5,7 +5,7 @@
 import { it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 import { crisis, violence, walkout } from '../src/agent/talk';
-const { respond } = await import('../src/agent/chat');
+const { respond } = await import('./ask-engine');
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 const say = async (m: string) => ((await respond(m, { docs: async () => [], attached: [], model: false } as never)) as { text?: string }).text ?? '';

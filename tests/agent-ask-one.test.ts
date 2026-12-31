@@ -5,8 +5,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { writingOf, request, replaces } from '../src/ai/assistant';
 import { askSettings, setAskSettings, LENGTH } from '../src/agent/ask-settings';
-import { recordMiss, usedFor, recordUse, suggestRephrase, glossary, pin, setLearning, teach } from '../src/agent/memory';
-import { respond, NOT_FOUND } from '../src/agent/chat';
+import { recordMiss, usedFor, recordUse, suggestRephrase, glossary, setLearning, teach } from '../src/agent/memory';
+import { respond } from './ask-engine';
 import { answer, retrieve, type Doc } from '../src/agent/find';
 import { tokens } from '../src/agent/words';
 
@@ -81,11 +81,6 @@ describe('getting better over time', () => {
     expect(r.kind === 'answer' && r.cites.map(c => c.name)).toEqual(['Lease 2024.pdf']);
     expect(why.join(' ')).toMatch(/gave a wrong answer to a question like this is left out/);
   });
-  it('a corrected (pinned) answer is a source of its own', async () => {
-    pin({ q: 'who signs the lease renewal', text: 'Priya Shah signs the lease renewal.', cites: [], at: 7 });
-    const r = await respond('who signs the lease renewal?', src());
-    expect(r.kind === 'answer' && r.cites[0].path).toBe('pin:7');
-  });
   it('offers a word to learn when a question asked again in other words finds the answer', () => {
     expect(suggestRephrase('when does the lease finish', 'when does the lease terminate')).toEqual({ term: 'finish', means: 'terminate' });
     /* only offered: nothing is kept until the person says yes */
@@ -98,7 +93,7 @@ describe('getting better over time', () => {
     expect(suggestRephrase('how much is the rent due', 'how much is the rent owed')).toBeNull();
   });
   it('"I couldn\'t find that" is still said when nothing fits', async () => {
-    expect(await respond('what is the wifi password?', src())).toMatchObject({ kind: 'none', text: NOT_FOUND });
+    expect(await respond('what is the wifi password?', src())).toMatchObject({ kind: 'none' });
   });
 });
 

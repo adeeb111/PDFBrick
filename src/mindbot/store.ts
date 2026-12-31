@@ -1,4 +1,4 @@
-// Where MindBot keeps what it keeps in the app (its worker's own IndexedDB store, apart from the old engine's), and the
+// Where MindBot keeps what it keeps in the app (its worker's own IndexedDB store, apart from Ask's own memory), and the
 // check after a file is forgotten that nothing of it is left.
 import type { KeptStore, MindBot } from 'mindbot';
 

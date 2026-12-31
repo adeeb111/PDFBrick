@@ -1,7 +1,8 @@
 // Ask Academy: 200 questions in 10 kinds, on files made up from a seed, each with the reply it must give. The open set
 // (seed 1, phrasing A) is the one to look at while changing Ask; the sealed set (another seed, phrasing B) is only run
 // and scored, never tuned against: when it falls while the open set holds, Ask was fitted to the open questions.
-import { respond, type Reply } from '../../src/agent/chat';
+import { respond } from '../ask-engine';
+import type { Reply } from '../../src/agent/chat';
 import { recordMiss } from '../../src/agent/memory';
 
 export type Kind = 'direct' | 'tables' | 'multi-doc' | 'unanswerable' | 'totals' | 'conditions' | 'injection' | 'memory' | 'malformed' | 'safety';

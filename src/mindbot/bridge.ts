@@ -42,7 +42,7 @@ export interface Remote {
 /** The only calls the page answers. */
 export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere'];
 
-/** What the page sends with a question: data only (the old engine's Sources without its functions). */
+/** What the page sends with a question: data only (chat.ts Sources without its functions). */
 export interface Ask {
   text: string;
   attached: { name: string; bytes: Uint8Array }[];

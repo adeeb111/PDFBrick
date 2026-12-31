@@ -63,12 +63,12 @@ Collect, Database Studio and Ask PDFBrick all use it, so a total is the same eve
 
 ## Ask PDFBrick
 
-The side panel behind the Ask button and Ctrl+. (`src/agent/`). `chat.ts` decides what a message is: a sum, a question
-about a workbook, about your files, about the open file, about PDFBrick, or something to do. `find.ts` searches your
+The side panel behind the Ask button and Ctrl+. (`src/agent/`). `chat-ui.ts` is the panel, and `chat.ts` what a
+reply is. MindBot decides what a message is and answers it, from PDFBrick's own reads. `find.ts` searches your
 indexed folders by words, and by meaning with a small table of word meanings (`meaning.ts`). `book-ask.ts` turns a
 question about a workbook into a formula and the shared workbook engine works it out. `app-knows.ts` answers questions
 about PDFBrick and its code. `agent.ts` and `understand.ts` turn a request into a stack of bricks that you check before
-it runs. `evidence.ts` decides whether an answer is verified.
+it runs. MindBot decides whether an answer is verified.
 
 MindBot answers the questions, built from one pinned commit (`vendor/mindbot/`, its commit in `vendor/MINDBOT-PIN.md`),
 in a worker of its own (`src/mindbot/worker.ts`) with PDFBrick as its host. It reads only through

@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { claimsHold, factCheck, lineItems, linesAddUp } from '../src/agent/facts';
 import { factsOf, versionKey, planOf, runPlan } from '../src/agent/ontology';
-import { respond } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 beforeEach(() => localStorage.clear());
 const d = (n: string, t: string, modified?: number) => ({ path: n, name: n, modified, units: [{ where: 'Page 1', page: 1, text: t }] });
@@ -52,8 +52,9 @@ describe('people, projects and versions', () => {
   it('several versions of one file: the newest answers', async () => {
     expect(versionKey('Lease v2 FINAL (1).pdf')).toBe(versionKey('lease-2026-03-01.pdf'));
     const r = await respond('what is the monthly rent?', src([d('Lease v1.pdf', 'Monthly rent: $1,400.', 1), d('Lease v2 FINAL.pdf', 'Monthly rent: $1,500.', 2)]));
-    expect(JSON.stringify(r)).toContain('$1,500');
-    expect(JSON.stringify(r)).not.toContain('$1,400');
+    /* (the older one is named beside it, as older) */
+    expect(r).toMatchObject({ kind: 'answer', text: expect.stringContaining('$1,500'), note: expect.stringMatching(/older version.*Lease v1/) });
+    expect(r.kind === 'answer' && r.text).not.toContain('$1,400');
   });
 });
 

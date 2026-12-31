@@ -15,14 +15,14 @@ import { textUnits } from '../search/extract';
 import { SELF } from '../agent/taught';
 import type { Remote } from './bridge';
 
-/** What Ask says it is and can do (the old engine's words, chat.ts). */
+/** What Ask says it is and can do (PDFBrick's words). */
 export const ABOUT = 'I am Ask PDFBrick. I answer from your files on this PC, with the file and page, and I say so when they don\'t have it.';
 export const HELP = 'Ask about your files and I answer with the file and page. Ask about a workbook ("total amount by region") and I work it out with Sheets\' own formulas. I also know PDFBrick inside out (its features, how it works and its code), PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.';
 
 /** PDFBrick as MindBot's host. `busy`: true while PDFBrick is busy (indexing and study wait). */
 export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false): Host {
   return {
-    /* (what it is, for "what is this" and "what's it doing": the old Ask's own line, taught.ts) */
+    /* (what it is, for "what is this" and "what's it doing": Ask's own line, taught.ts) */
     about: SELF,
     /* (where what you told it is listed and taken back: Ask's Memory tab) */
     memory: 'Memory',

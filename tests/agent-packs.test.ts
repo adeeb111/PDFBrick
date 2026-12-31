@@ -6,8 +6,8 @@ import { describe, it, expect, vi } from 'vitest';
 /* the tool list reads the app's settings; the PDF engine needs a browser worker, which tests do not have */
 vi.mock('../src/app/state', () => ({ state: { prefs: {} }, renderer: {}, controller: { list: () => [] }, refresh: () => {} }));
 import { formulaOf, calculate } from '../src/agent/calc';
-import { packDocs, linuxDocs, aboutCode, DEV_SYSTEM } from '../src/agent/packs';
-import { respond } from '../src/agent/chat';
+import { packDocs, linuxDocs, aboutCode } from '../src/agent/packs';
+import { fresh, respond } from './ask-engine';
 import { retrieve } from '../src/agent/find';
 
 describe('sums', () => {
@@ -53,16 +53,14 @@ describe('packs', () => {
 
   it('answer a Linux command from tldr pages', async () => {
     const docs = linuxDocs({ pages: [{ name: 'tar', about: 'Archiving utility.', examples: [['Extract a (compressed) archive file into the current directory', 'tar xf path/to/source.tar']] }, { name: 'ls', about: 'List directory contents.', examples: [['List files one per line', 'ls -1']] }] });
+    fresh();
     const r = await respond('how do I extract a tar archive?', { docs: async () => [], attached: [], model: false, packs: async () => docs });
     expect(r.kind === 'answer' && r.text).toContain('tar xf');
   });
 
-  it('a question about the code gets the developer instructions for the model', async () => {
+  it('a question about the code is told from one about a tool', () => {
     expect(aboutCode('how do I register a tool in src/tools/registry.ts?')).toBe(true);
     expect(aboutCode('how do I compress a PDF?')).toBe(false);
-    let system = '';
-    await respond('how do I register a tool?', { docs: async () => [], attached: [], model: true, packs: packDocs, ask: async s => { system = s; return null; } });
-    expect(system.startsWith(DEV_SYSTEM)).toBe(true);
   });
 
   it('never search packs when looking for your files to run a flow on', async () => {

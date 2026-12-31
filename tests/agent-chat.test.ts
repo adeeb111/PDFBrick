@@ -3,7 +3,7 @@
 // against the passages, "not found" said plainly, and requests to do something turned into a flow on the right files.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { retrieve, quoteAnswer, answer, grounded, intent, filesAbout, subjectOf, terms, enough, type Doc } from '../src/agent/find';
-import { respond, NOT_FOUND, NO_INDEX } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 const DOCS: Doc[] = [
   { path: 'C:/inv/Acme-INV-2231.pdf', name: 'Acme-INV-2231.pdf', units: [{ where: 'Page 1', page: 1, text: 'Acme Supplies Ltd. Invoice INV-2231. Date: March 4, 2026. Bill to: Northwind. Total due: $3,100.00. Payment terms: net 30.' }] },
@@ -108,12 +108,12 @@ describe('the chat', () => {
 
   it('says plainly what it could not find', async () => {
     const r = await respond('When does our office lease end?', { docs, attached: [], model: false });
-    expect(r).toMatchObject({ kind: 'none', text: NOT_FOUND });
+    expect(r).toMatchObject({ kind: 'none', text: expect.stringMatching(/^I (couldn't|didn't) find/) });
   });
 
   it('says when no folders are indexed', async () => {
     const r = await respond('what did we pay acme', { docs: async () => [], attached: [], model: false });
-    expect(r).toMatchObject({ kind: 'none', text: NO_INDEX });
+    expect(r).toMatchObject({ kind: 'none', text: 'No folders are indexed yet. Add the folders with your files, then ask again.' });
   });
 
   it('turns a request into a flow on the files it names', async () => {

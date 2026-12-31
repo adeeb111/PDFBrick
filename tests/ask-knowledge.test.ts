@@ -4,7 +4,7 @@
 import { it, expect, beforeAll, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 import { learnKnowledge, askKnow, saveKnow, type Know } from '../src/agent/knowledge';
-const { respond } = await import('../src/agent/chat');
+const { respond } = await import('./ask-engine');
 
 const doc = (path: string, units: [string, string][]) => ({ path, name: path.split('/').pop()!, modified: 1, units: units.map(([where, text]) => ({ where, text })) });
 /* a play long enough to be read as a book */

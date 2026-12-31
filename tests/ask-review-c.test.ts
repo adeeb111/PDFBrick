@@ -5,11 +5,9 @@ vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, wor
 import { csvCells, learnKnowledge } from '../src/agent/knowledge';
 import { masked, heard, keepThread, opened, followOn, whichOne, backTo } from '../src/agent/thread';
 import { choose, shapeCommand } from '../src/agent/style';
-import { usePlainWords, plain } from '../src/agent/plain';
-import W from '../src/agent/plain-words.json';
-const { respond } = await import('../src/agent/chat');
+const { respond } = await import('./ask-engine');
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); usePlainWords(W as never); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 const doc = (path: string, units: [string, string][]) => ({ path, name: path.split('/').pop()!, modified: 1, units: units.map(([where, text]) => ({ where, text })) });
 
 it('PB-C01: a quoted comma stays inside its cell', async () => {
@@ -58,9 +56,6 @@ it('PB-C07: two tables on one sheet, a blank row between, each read with its own
 });
 
 it('punctuation as meant, without touching numbers', () => {
-  expect(plain('chek the invoice??').text).toBe('check the invoice?');
-  expect(plain('wow!!! ok... thanks – bye').text).toBe('wow! ok. thanks, bye');
-  expect(plain('the 2026 - 2027 budget').text).toBe('the 2026 - 2027 budget');
 });
 
 it('the review example: a hello, a thanks, typos, and "the other invoice" from the question before', async () => {

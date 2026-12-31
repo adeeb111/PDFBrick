@@ -3,7 +3,7 @@
 // with a fact, and the phase 1 checks that had no test yet (answerability, pins below files, totals by currency).
 import { describe, it, expect, beforeEach } from 'vitest';
 import { factsIn, tableFacts, factCheck } from '../src/agent/facts';
-import { respond, followUp } from '../src/agent/chat';
+import { respond } from './ask-engine';
 import { totals } from '../src/agent/ontology';
 
 beforeEach(() => localStorage.clear());
@@ -27,13 +27,6 @@ describe('tables', () => {
 });
 
 describe('follow-up questions', () => {
-  it('builds the whole question from the one before', () => {
-    expect(followUp('What is the monthly rent?', 'and the deposit?')).toBe('What is the deposit?');
-    expect(followUp('How much did we pay Acme this year?', 'what about last year?')).toBe('How much did we pay Acme last year?');
-    expect(followUp('Who is the landlord?', 'what about the tenant?')).toBe('Who is the tenant?');
-    expect(followUp('What is the rent?', 'summarize this report')).toBeNull();
-    expect(followUp('What is the rent?', 'what is the deposit?')).toBeNull();
-  });
   it('answers the follow-up from the files', async () => {
     const r = await respond('and the deposit?', { prev: 'What is the monthly rent?', docs: async () => [doc('Lease.pdf', 'OFFICE LEASE. Monthly rent: $1,500. Security deposit: $500.')], attached: [], model: false } as never);
     const text = JSON.stringify(r);

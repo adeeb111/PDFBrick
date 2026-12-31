@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
-// The MindBot probe conversation (tests/mindbot-probe.md): 46 messages in one conversation over a folder of files,
-// each reply written to a file, so both engines can be compared message by message. Not part of the usual run: it
-// runs only when PROBE_DIR (the folder) and PROBE_OUT (where to write) are set.
-//   old Ask: PROBE_DIR=… PROBE_OUT=old.json npx vitest run tests/mindbot/probe.test.ts
-//   MindBot: PROBE_DIR=… PROBE_OUT=mb.json  npx vitest run --config vitest.mindbot.config.ts tests/mindbot/probe.test.ts
+// The MindBot probe conversation: 46 messages in one conversation over a folder of files, each reply written to a file.
+// Not part of the usual run: it runs only when PROBE_DIR (the folder) and PROBE_OUT (where to write) are set.
 import { it } from 'vitest';
 import { readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -23,7 +20,7 @@ export const PROBE = [
 const dir = process.env.PROBE_DIR, out = process.env.PROBE_OUT;
 
 it.skipIf(!dir || !out)('the probe conversation', async () => {
-  const { respond } = await import('../../src/agent/chat');
+  const { respond } = await import('../ask-engine');
   const docs = readdirSync(dir!).map(name => ({ path: join(dir!, name), name, modified: 1, units: [{ where: 'Page 1', page: 1, text: readFileSync(join(dir!, name), 'utf8') }] }));
   const rows: { q: string; kind: string; text: string; ms: number }[] = [];
   let prev: string | undefined, lastKind: string | undefined;

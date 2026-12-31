@@ -1,6 +1,6 @@
 // MindBot's worker: MindBot runs here, off the page, so answering never holds up editing. It is started the first
 // time Ask needs it (client.ts), never before. It reads only through the bridge (bridge.ts), and keeps what it keeps
-// in its own store on this PC (IndexedDB "pdfbrick-mindbot"), apart from the old engine's.
+// in its own store on this PC (IndexedDB "pdfbrick-mindbot"), apart from Ask's own memory.
 import { idbStore, forgetAndCheck } from './store';
 import type { Ask, FromWorker, Remote, ToWorker } from './bridge';
 import { READS } from './bridge';

@@ -1,5 +1,5 @@
-// PDFBrick's side of the bridge: MindBot's reads answered with PDFBrick's own code, from the same sources the old
-// engine is given for the question (chat.ts Sources). Reads only, within what Ask may read: a file MindBot asks for is
+// PDFBrick's side of the bridge: MindBot's reads answered with PDFBrick's own code, from the same sources Ask is
+// given for the question (chat.ts Sources). Reads only, within what Ask may read: a file MindBot asks for is
 // read only when it is one of the files Ask reads (the folders Ask reads, not held after a redaction: ask-docs.ts and
 // redact-hold.ts), a file open in another tab (open-tabs.ts) or the file open now.
 import type { Sources } from '../agent/chat';
@@ -27,7 +27,7 @@ export const aboutFront = (text: string) => /\b(this|the (open|current)) (pdf|fi
 
 /** How many letters of words a question about every file may hand MindBot (about 48 MB in the worker as text). */
 const ALL_BUDGET = 24_000_000;
-/** The reads MindBot may make for one question, from the old engine's sources for it. `hits`: what Find in the open
+/** The reads MindBot may make for one question, from Ask's sources for it. `hits`: what Find in the open
  *  file already found for each query this turn (Find is not run again: it marks the pages). */
 export function remoteFrom(src: Sources, o: { /** the question */ text?: string; hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]> } = {}): Remote {
   let docs: Promise<Doc[]> | undefined;
@@ -73,7 +73,7 @@ export function remoteFrom(src: Sources, o: { /** the question */ text?: string;
   };
 }
 
-/** The question as MindBot gets it: the old engine's sources without their functions. */
+/** The question as MindBot gets it: Ask's sources without their functions. */
 export function askFrom(text: string, src: Sources): import('./bridge').Ask {
   const h = src.here;
   return {

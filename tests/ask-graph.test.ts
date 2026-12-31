@@ -4,8 +4,6 @@
 import { it, expect, beforeEach } from 'vitest';
 import { buildGraph, saveGraph, lifeLine, staleWhy } from '../src/agent/graph';
 import { findNotes } from '../src/agent/notice';
-import { factLine } from '../src/agent/chat';
-import { factsOf } from '../src/agent/ontology';
 import { pin } from '../src/agent/memory';
 
 const NOW = new Date(2026, 11, 9, 10).getTime(), H = 3_600_000;
@@ -27,7 +25,6 @@ it("a bill's story: quote, bill, reminder, payment; the reminder is not a second
   expect(Object.values(g.companies).find(c => c.docs.includes(bill.path))!.docs).toEqual(expect.arrayContaining([receipt.path, quote.path]));
   saveGraph(g);
   expect(lifeLine(bill.path)).toBe('Paid · acme receipt.pdf');
-  expect(factLine(factsOf(bill as never), bill.path)).toMatch(/Paid · acme receipt\.pdf$/);
 });
 
 it('unpaid with a reminder: the companion says so, with both files', () => {

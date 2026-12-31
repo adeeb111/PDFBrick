@@ -6,8 +6,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { factsIn, moneyIn, readNumber, factCheck, conflict, numbersChanged } from '../src/agent/facts';
 import { grounded, quotesHold, retrieve, type Doc } from '../src/agent/find';
-import { disagree } from '../src/agent/evidence';
-import { respond } from '../src/agent/chat';
+import { respond } from './ask-engine';
 import { remember, recall } from '../src/agent/agent';
 import { recordMiss } from '../src/agent/memory';
 import { writingOf } from '../src/ai/assistant';
@@ -54,13 +53,8 @@ describe('a model\'s numbers are checked against the field asked about (PB-152 t
 });
 
 describe('conflicts by field (PB-159 to PB-162)', () => {
-  it('two end dates in one file disagree; the same date in two files agrees', () => {
-    expect(disagree('when does the lease end?', [{ text: 'The lease ends June 30, 2028.', path: 'a' }, { text: 'Lease ends on June 30, 2029.', path: 'a' }])).toBe(true);
-    expect(disagree('when does the lease end?', [{ text: 'The lease ends June 30, 2028.', path: 'a' }, { text: 'Lease ends on June 30, 2028.', path: 'b' }])).toBe(false);
-  });
-  it('CAD is not USD, and one shared value among others is not agreement', () => {
+  it('CAD is not USD', () => {
     expect(conflict('how much is due?', [{ text: 'Amount due: USD 500', path: 'a' }, { text: 'Amount due: CAD 500', path: 'b' }])?.values.map(v => v.raw)).toEqual(['USD 500', 'CAD 500']);
-    expect(disagree('how much is due?', [{ text: 'Due $500 and $900', path: 'a' }, { text: 'Due $500 and $700', path: 'b' }])).toBe(true);
   });
   it('lines that give another field than the one asked are the closest, not verified (PB-157)', async () => {
     const docs = async () => [{ path: 'D.pdf', name: 'Deposit.pdf', units: [{ where: 'Page 1', page: 1, text: 'Office lease rent terms. Security deposit: $500.' }] }];

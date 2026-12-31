@@ -4,7 +4,7 @@ import { it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 import { topicOf, opened, followOn, callback, earlier, heard } from '../src/agent/thread';
 import { shapeCommand, shape, choose, said, react, observe, describe } from '../src/agent/style';
-const { respond } = await import('../src/agent/chat');
+const { respond } = await import('./ask-engine');
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 const H = 3_600_000, NOW = Date.now();

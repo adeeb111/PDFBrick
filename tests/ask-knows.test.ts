@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { aboutApp, appKnows, askApp } from '../src/agent/app-knows';
 import { packDocs } from '../src/agent/packs';
-import { respond, type Sources } from '../src/agent/chat';
+import { respond } from './ask-engine';
+import type { Sources } from '../src/agent/chat';
 import { readBook } from '../src/agent/book-ask';
 
 vi.hoisted(() => { (globalThis as { Worker?: unknown }).Worker ??= class { postMessage() { /* nothing */ } terminate() { /* nothing */ } addEventListener() { /* nothing */ } }; });
@@ -70,10 +71,6 @@ describe('where a question goes', () => {
     const { findTools } = await import('../src/tools/registry');
     const r = await ask(q, { tools: x => findTools(x).map(t => ({ id: t.id, label: t.label, about: '' })) });
     expect(r.kind === 'tools' && r.tools[0].id).toBe(id);
-  });
-  it('a model words the answer only from those parts', async () => {
-    let seen = ''; const r = await ask('how does undo work in PDFBrick?', { model: true, ask: async (_s, u) => { seen = u; return JSON.stringify({ found: true, answer: 'It keeps 99 revisions.', cites: [1] }); } });
-    expect(seen).toContain('revision'); expect(JSON.stringify(r)).not.toContain('99 revisions');
   });
 });
 

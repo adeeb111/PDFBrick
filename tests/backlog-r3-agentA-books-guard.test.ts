@@ -3,7 +3,7 @@
 // said (src/agent/chat.ts).
 import { describe, expect, it } from 'vitest';
 import { askBooks, readBook, type AskBook } from '../src/agent/book-ask';
-import { respond } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 const now = new Date(2026, 11, 8);
 const csv = (text: string, name = 'sales.csv'): AskBook => ({ name, sheets: readBook(name, new TextEncoder().encode(text)) });

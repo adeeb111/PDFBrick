@@ -3,7 +3,7 @@
 // and skills get small-talk lines (T81-20, T82-20, T83-20); what it is goes to the about card.
 import { describe, it, expect } from 'vitest';
 import { reply, product } from '../src/agent/talk';
-import { respond, aboutMe } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 const src = { docs: async () => [], attached: [], model: false };
 
@@ -12,7 +12,7 @@ describe('what Ask costs and speaks (T77-16)', () => {
   it.each(['what languages do you speak?', 'how many languages do you speak?', 'can you speak French?', 'do you speak Bangla?'])('%s', q => expect(product(q)?.key).toBe('me_languages'));
   it('answered as a line, not searched in the files', async () => {
     const r = await respond('how much do you cost?', src);
-    expect(r.kind === 'say' && r.text).toContain('free');
+    expect(r.kind === 'say' && r.text).toMatch(/free|don't cost anything/);
     const l = await respond('what languages do you speak?', src);
     expect(l.kind === 'say' && l.text).toContain('English');
   });
@@ -35,8 +35,8 @@ describe('Ask\'s life, feelings and skills (T81-20, T82-20, T83-20)', () => {
     const r = await respond('are you married?', src);
     expect(r.kind).toBe('say');
   });
-  it('what Ask is still goes to the about card', () => {
-    for (const q of ['where are you based?', 'are you conscious?', 'do you dream?', 'can you hear me?', 'are you a computer?', 'are you siri?', 'who programmed you?', 'where were you made?', 'what is your purpose?', 'what do you do?', 'what do you look like?']) expect(aboutMe(q), q).toBe(true);
+  it('what Ask is gets the about card or a line about it', async () => {
+    for (const q of ['where are you based?', 'are you conscious?', 'do you dream?', 'can you hear me?', 'are you a computer?', 'are you siri?', 'who programmed you?', 'where were you made?', 'what is your purpose?', 'what do you do?', 'what do you look like?']) expect((await respond(q, src)).kind, q).toMatch(/^(about|say)$/);
   });
   it('a question about a file is not small talk', () => {
     expect(reply('do you have the family trust deed?')).toBeNull();

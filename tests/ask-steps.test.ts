@@ -5,7 +5,7 @@ vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, wor
 import { wantsSteps, asksNext, stepsOf, withoutLead } from '../src/agent/steps';
 import { packDocs } from '../src/agent/packs';
 import { appKnows } from '../src/agent/app-knows';
-const { respond } = await import('../src/agent/chat');
+const { respond } = await import('./ask-engine');
 
 it('knows a request to explain from a question for a number', () => {
   for (const q of ['explain the expense policy', 'how does the VPN setup work', 'walk me through the onboarding', 'how to compress a PDF', 'can you explain it step by step']) expect(wantsSteps(q), q).toBe(true);

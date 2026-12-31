@@ -90,7 +90,7 @@ export async function forgetRedacted(path: string, o: { saved: boolean; words?: 
 }
 
 /** A hold let go without the version without the words saved (the file on disk is the original, by choice): MindBot
- *  may read it again, as the index and the old engine do. */
+ *  may read it again, as the index does. */
 export async function relearnFile(path: string) {
   if (!await mindbotHasData()) return;
   await call<FromWorker>({ type: 'relearn', id: next++, path });

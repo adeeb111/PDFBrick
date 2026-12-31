@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { tokenizer, pieces, loadMeaning, alike, nearestIntent } from '../src/agent/meaning';
 import { retrieve, enough, type Doc } from '../src/agent/find';
 import { whenSaid, datesIn, fromThen } from '../src/agent/when';
-import { respond } from '../src/agent/chat';
+import { respond } from './ask-engine';
 
 const VOCAB = ['[PAD]', '[UNK]', 'vacation', 'time', 'off', 'leave', 'holiday', 'invoice', 'total', 'pay', 'un', '##believ', '##able', 'cafe', ',', '.', 'parking', 'car', 'days', 'policy'];
 const TOK = { normalizer: { type: 'BertNormalizer', lowercase: true }, model: { type: 'WordPiece', unk_token: '[UNK]', continuing_subword_prefix: '##', vocab: Object.fromEntries(VOCAB.map((w, i) => [w, i])) } };
