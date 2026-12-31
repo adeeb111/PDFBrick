@@ -9,6 +9,7 @@ import { toast, esc, download } from '../app/dom';
 import { sheet } from '../mobile/shell';
 import { t, tn } from '../i18n/i18n';
 import { pairReady } from '../pair/link';
+import { edition } from '../core/edition';
 
 export interface Shared {
   name: string; kind: string; key?: string; doc?: string;
@@ -92,7 +93,7 @@ export function shareFile(f: Shared) {
   const c = (k: string, ic: string, l: string, hint: string) => `<button class="mb-row press" data-k="${k}">${svg(ic)}<span><b>${esc(l)}</b><small>${esc(hint)}</small></span></button>`;
   const pdf = c('pdf', PAPER, t('PDF'), t('Looks the same everywhere')), pictures = c('pictures', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>', t('Pictures'), t('Each page as a photo, for chats')), text = c('text', '<path d="M4 6h16M4 11h16M4 16h10"/>', t('Only the words'), t('A plain text file')), md = c('md', '<path d="M3 6h18v12H3z"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/>', t('Markdown'), t('Text for AI tools, with its headings and tables'));
   const own = f.kind === 'doc' ? c('docx', PAPER, t('Word file'), t('They can change it')) : f.kind === 'ppt' ? c('pptx', PAPER, t('PowerPoint file'), t('They can change it')) : '';
-  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) + md : pdf + own + pictures + text + md}${pairReady() ? c('pc', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', t('To my PC'), t('Straight there, with a QR code')) : ''}</div>`, (s, close) => {
+  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) + md : pdf + own + pictures + text + md}${pairReady() && !edition.leftOut.has('share:pc') ? c('pc', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', t('To my PC'), t('Straight there, with a QR code')) : ''}</div>`, (s, close) => {
     const box = s.querySelector<HTMLElement>('.mb-shares')!; let ready: File[] = [], busy = false;
     const send = async () => {
       if (!navigator.canShare?.({ files: ready })) { for (const x of ready) download(x.name, new Uint8Array(await x.arrayBuffer()), x.type); close(); return; }

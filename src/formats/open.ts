@@ -411,7 +411,7 @@ async function openPhotoFile(f: { name: string; bytes: Uint8Array }, base: strin
   /* (shown in a window: 16 million pixels are more than any screen has, and a large photo has 100) */
   const fits = i.width * i.height > 16_000_000 ? Math.floor(Math.sqrt(16_000_000 * i.width / i.height)) : undefined;
   let pic: import('../core/photo').OnCanvas | null = null, why = '';
-  try { pic = await photoCanvas(f.bytes, fits, { signal }); } catch (e) { if (i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
+  try { pic = await photoCanvas(f.bytes, fits, { signal }); } catch (e) { if (signal?.aborted || i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
   const size = { w: i.width, h: i.height }, layers = i.details.Layers ? i.details.Layers.split('\n') : [], psd = i.kind === 'psd', raw = i.kind === 'raw';
   into(t('The picture viewer (it can go into a drawing)')); if (pic) came(psd ? t('the flattened picture, {w} × {h}', size) : raw ? t("the camera's preview picture, {w} × {h}", size) : t('the main picture, {w} × {h}', size));
   const facts: [string, string][] = psd ? [[t('Size'), `${i.width} × ${i.height}`], [t('Colour'), t('{mode}, {depth} bits', { mode: i.details.Colour, depth: i.details.Depth })], [t('Layers'), layers.length ? `${layers.length}: ${layers.slice(0, 40).join(', ')}${layers.length > 40 ? '…' : ''}` : t('none (one flat picture)')]]

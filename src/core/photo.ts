@@ -8,8 +8,9 @@ import { cleanPicture, iccProfile } from '../formats/photo-meta';
 import { readPhotoExif, type Exif } from '../formats/exif';
 import type { KitError } from '../../kit/src/types';
 
-/** What the kit said, in the chosen language. */
+/** What the kit said, in the chosen language; when the person pressed Cancel, that. */
 export function photoError(e: KitError): Error {
+  if (e.code === 'cancelled') return new Cancelled();
   return new Error(e.code === 'too-large' ? t('the picture is larger than 120 million pixels') : e.code === 'timeout' ? t('reading it took longer than {n} seconds, so it was stopped (the file may be damaged)', { n: 30 })
     : e.code === 'unsupported' ? /^There is no preview/.test(e.message) ? t('there is no preview picture in this RAW photo') : /^It is /.test(e.message) ? t('it is a kind of picture that cannot be shown here') : t(e.message) : e.code === 'empty' ? t('the file is empty') : e.code === 'damaged' ? t('the picture is damaged or cut short') : t('the picture could not be read'));
 }
@@ -25,7 +26,7 @@ export interface OnCanvas { canvas: HTMLCanvasElement; /** the whole photo's siz
 /** A photo on a canvas, at most `maxWidth` wide; `paper` puts white behind what can be seen through. */
 export async function photoCanvas(bytes: Uint8Array, maxWidth?: number, o: { signal?: AbortSignal; paper?: boolean } = {}): Promise<OnCanvas> {
   const r = await kit.openPhoto(bytes, maxWidth, { as: 'rgba', signal: o.signal });
-  if (!r.ok) { if (r.error.code === 'cancelled') throw new Cancelled(); throw photoError(r.error); }
+  if (!r.ok) throw photoError(r.error);
   const c = document.createElement('canvas'), g = (c.width = r.width, c.height = r.height, c.getContext('2d')); if (!g) throw new Error(t('the picture could not be read'));
   g.putImageData(new ImageData(r.rgba as Uint8ClampedArray<ArrayBuffer>, r.width, r.height), 0, 0);
   if (o.paper) onWhite(c);
