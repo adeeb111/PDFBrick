@@ -70,7 +70,7 @@ pub fn open_page(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let page = matches!(file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("html" | "htm"));
     if !page || !file.is_file() || !crate::files::chosen(&app, &file) { return Err("Only a web page you opened can be shown in the browser.".into()); }
     #[cfg(windows)]
-    let opened = crate::files::open_shell(&crate::mcp::usual(&file));
+    let opened = crate::files::open_shell(&crate::paths::usual(&file));
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
     #[cfg(target_os = "linux")]

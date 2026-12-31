@@ -2,7 +2,7 @@
 // Review S-13: on a fresh install the AI switch is Off on both sides. The page reads Off while Ask is muted, and the
 // desktop side (aiswitch.rs, which ai_ask checks before anything is sent) falls back to "off", not "ask", when the
 // switch was never set or cannot be read. The crate does not build here, so its fallback is read from the source;
-// its own test (kept_in_a_file_the_mcp_server_reads) checks the same on the PC.
+// its own test (kept_in_a_file_command_line_runs_read) checks the same on the PC.
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 

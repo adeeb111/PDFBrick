@@ -1,14 +1,18 @@
 import type { Atom } from './developmental/mir';
-import type { MindBotV2, Fact as V2Fact } from './developmental/v2';
 /** A fact as general knowledge keeps it: only what answers read. */
-type Fact = Pick<V2Fact, 'id' | 'source' | 'atom' | 'negative'>;
+type Fact = {
+    id: string;
+    source: string;
+    atom: Atom;
+    negative: boolean;
+};
 /** Whether the general mind has been asked for yet (it is never built at import time). */
 export declare const generalBuilt: () => boolean;
 /** Lets the general mind go (tests; memory pressure; idle.ts after a quiet spell). The next question builds it again. */
 export declare const dropGeneral: () => void;
-/** The slim index: every fact the packages give, in the order a V2 mind holds them, one line each, with the digests
+/** The slim index: every fact the packages give, a package after those it needs, one line each, with the digests
  *  of the packages it was made from. Written by `npm run education:general-index`; tests/general-index.test.ts
- *  checks that it is what installing the pinned packages into a V2 mind gives, report for report. */
+ *  checks that it is current. */
 export interface GeneralIndex {
     format: 'mindbot-general-index';
     version: 1;
@@ -18,12 +22,14 @@ export interface GeneralIndex {
     notes?: Record<string, string>;
     about?: Record<string, string>;
 }
-/** Package facts with a note, by the id the fact has once installed ("package.<id>.<fact id>"). */
+/** Package facts with a note, by the id the fact has in the index ("package.<id>.<fact id>"). */
 type Noted = {
     package: {
         id: string;
         facts?: {
             id: string;
+            atom: Atom;
+            negative?: boolean;
             note?: string;
         }[];
     };
@@ -39,14 +45,18 @@ type Sourced = {
         checked?: string;
     };
 };
-/** The slim index made from a V2 mind with the packages installed (the generator and its test). */
-export declare function indexOf(mind: MindBotV2, pkgs: (Noted & Sourced & {
+type Pack = Noted & Sourced & {
     package: {
         title: string;
         domain: string;
+        dependencies: {
+            id: string;
+        }[];
     };
-})[], digests: Record<string, string>): GeneralIndex;
-/** The facts the slim index holds, in the V2 mind's order (its test). */
+};
+/** The slim index made from the packages (the generator and its test). */
+export declare function indexOf(pkgs: Pack[], digests: Record<string, string>): GeneralIndex;
+/** The facts the slim index holds (its test). */
 export declare function readIndex(ix: GeneralIndex): Fact[];
 /** The packages pinned in education/manifest.json that hold facts. */
 export declare function pinnedRows(): Promise<{
@@ -56,6 +66,28 @@ export declare function pinnedRows(): Promise<{
 /** Every fact of one relation the built-in knowledge holds (none said not to hold), as atoms: none when it can't be
  *  built. */
 export declare function atomsOf(rel: string): Promise<Atom[]>;
+/** What a package holds, as sentences: how many facts, and the first of them. */
+export interface FactsHeld {
+    subject: string;
+    title: string;
+    count: number;
+    says: string[];
+}
+export declare function factsHeld(most?: number): Promise<FactsHeld[]>;
+/** The relations the packages hold between two things, for the same reader. */
+export declare function relationsHeld(): Promise<string[]>;
+/** All the packages say of one thing, as it is written there ("united-states"), what they deny too; nothing of what they both say and deny. */
+export declare function saidOf(ids: ReadonlySet<string>): Promise<{
+    rel: string;
+    args: string[];
+    no: boolean;
+    from: string;
+}[]>;
+/** A relation's facts, undisputed, with the package each is from, for the reader of any wording (src/world/reach.ts). */
+export declare function toldOf(rel: string): Promise<{
+    args: string[];
+    from: string;
+}[]>;
 /** A name as the packages write it: "the United States" -> "united-states", "Washington DC" -> "washington-dc". */
 export declare const slug: (s: string) => string;
 /** A package's name for something, said in words; `cap` for names of places, months, days and planets. */

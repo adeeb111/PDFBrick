@@ -9,5 +9,14 @@ export declare const last: () => {
     until?: number;
     after?: number;
 } | null;
+declare let how: () => {
+    whole: boolean;
+    left: readonly string[];
+};
+export declare const saysHow: (f: typeof how) => void;
+/** What a forget says when it is over: done only when a look through every store afterwards found nothing; else where some of it still
+ *  is, or that some store would not let go. `what`: what it was about. */
+export declare function forgotSaid(what?: string): string;
 /** The last sentence kept in this conversation, if any. */
 export declare const lastKept: () => string | null;
+export {};

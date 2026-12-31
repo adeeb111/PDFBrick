@@ -40,7 +40,6 @@ export declare function forgetSaid(hit: (text: string, at?: number) => boolean):
 export declare function heardMasked(text: string, now?: number, keep?: boolean): number;
 /** "Don't keep what we talk about" (Memory): nothing is kept from then on, and what was kept is deleted. */
 export declare function keepThread(on: boolean): void;
-export declare const threadKept: () => boolean;
 /** Once, when you come back after a while (6 hours or more): how one thing you told Ask went. Never a loss, never twice,
  *  nothing older than 2 weeks. */
 export declare function callback(gap: number, now?: number): string | null;

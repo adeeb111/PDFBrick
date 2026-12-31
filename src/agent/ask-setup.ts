@@ -18,12 +18,11 @@ export function closeSetup(mode: Choice | null) { try { if (mode) localStorage.s
 
 export const choiceNow = (): Choice => (agentOn() ? 'agent' : state.prefs.aiMode);
 
-/** What an AI app's MCP settings need: this PDFBrick, and the folder it is kept to. */
+/** What an AI app's MCP settings need: this PDFBrick. Its folders are chosen in Settings (agents.rs). */
 export async function agentSettings(): Promise<string> {
   const { invoke } = await import('@tauri-apps/api/core');
   const exe = await invoke<string>('ai_exe_path').catch(() => null) || (onLinux() ? 'pdfbrick' : 'PDFBrick.exe');
-  const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || (onLinux() ? '/home/you/Documents' : 'C:\\Work');
-  return JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
+  return JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp'] } } }, null, 2);
 }
 
 export async function setupNow(): Promise<Setup | null> {

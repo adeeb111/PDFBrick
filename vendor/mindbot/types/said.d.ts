@@ -5,7 +5,8 @@ import type { Item } from './contracts';
 export declare const RESIDENT_FACTS = 4096;
 declare const all: () => Item[];
 export declare const saidFacts: typeof all;
-export declare function forgetSaid(id: string): void;
+/** `before`: with what it was before a correction (forgotten by its name or by saying it), not only this telling taken back. */
+export declare function forgetSaid(id: string, before?: boolean): void;
 export declare const sameRel: (x: {
     rel: string;
     o: string;
@@ -13,6 +14,8 @@ export declare const sameRel: (x: {
 export declare const relOf: (w: string) => string;
 /** A question that may be about family or who manages whom (kin.ts answers it): cheap, so kin.ts loads only then. */
 export { KIN_ASKED } from './domains/kin-asked';
+/** What one is paid: heard in the talk, never kept beyond it. */
+export declare const PAY: RegExp;
 export declare const PRIVATE: RegExp;
 /** A fact you stated, or null. `fix`: it corrects one said before ("actually", "no wait"). */
 export declare function tellOf(text: string): {
@@ -42,7 +45,8 @@ export declare function clashOf(f: {
 /** "forget my car", "forget that John manages Sarah": how many facts went; 0 when it names a fact none of which was
  *  kept; null when it is not about a fact you stated. */
 export declare function forgetOf(text: string): number | null;
-/** What a question asks about you, from what you said: { rel } of "you", or null when it isn't one. */
+/** What a question asks of somebody you told me about, or of what you do and where you are ("what do I drive"; also what "forget where I live"
+ *  means); null when it isn't one. What you and yours have or are is the brain's (brain/first.ts). */
 export declare function askOf(text: string): {
     s: string;
     rel: string;

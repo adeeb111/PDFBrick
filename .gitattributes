@@ -5,3 +5,5 @@
 *.otf binary
 *.woff2 binary
 *.traineddata binary
+*.bin binary
+*.wasm binary

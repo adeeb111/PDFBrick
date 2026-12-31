@@ -50,7 +50,7 @@ for (const p of [...crates.values()].sort((a, b) => (a.name < b.name ? -1 : a.na
 /* the engine Ask uses, brought in whole (vendor/): its licence, and the notices of the data in it */
 for (const f of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) byText.set(readFileSync(`vendor/mindbot/${f}`, 'utf8').replace(/\r\n/g, '\n').trim(), [f === 'LICENSE' ? 'MindBot, the engine of Ask (MIT)' : 'The word tables and other data in MindBot: FrameNet (CC BY 3.0), WordNet 3.0 and the rest named here']);
 list.components.push({ 'bom-ref': 'vendor:mindbot', type: 'library', name: 'mindbot', version: JSON.parse(readFileSync('vendor/mindbot/package.json', 'utf8')).version, scope: 'required', licenses: [{ expression: 'MIT' }] });
-list.metadata.component.type = 'application';
+Object.assign(list.metadata.component, { type: 'application', name: 'pdfbrick' });
 /* written only now: a package without a licence stops before either file changes */
 writeFileSync('sbom.cdx.json', JSON.stringify(list, null, 2) + '\n');
 const md = readFileSync('THIRD-PARTY-NOTICES.md', 'utf8').replace(/\r\n/g, '\n');

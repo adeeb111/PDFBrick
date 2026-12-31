@@ -8,4 +8,4 @@ export declare function namedTurn(t: string, Sd: typeof import('../said'), note:
 export declare function remindersTurn(t: string, V: typeof import('../voice'), T: typeof import('../talk'), note: (s: string) => void): Reply | null;
 export declare function toldAsk(ins: import('../voice').Instruction, T: typeof import('../talk'), V: typeof import('../voice'), Sd: typeof import('../said'), lessons?: {
     label: string;
-}[]): Reply;
+}[], said?: string): Promise<Reply>;

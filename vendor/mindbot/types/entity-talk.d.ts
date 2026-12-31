@@ -12,6 +12,7 @@ export declare function purgeEntities(): void;
 /** Whether any fact about a named person or thing is kept (the index only: nothing loaded). */
 export declare const hasEntityFacts: () => boolean;
 export declare function load(): E.Book;
+export declare function save(b: E.Book): void;
 interface Told {
     name: string;
     attrs?: Record<string, string>;
@@ -30,15 +31,33 @@ interface Told {
 }
 /** A statement about a named thing or person, or null. */
 export declare function toldOf(text: string): Told | null;
-/** One turn about named things, or null when the message is not one (the rest of Ask answers it). */
-export declare function entityTurn(text: string, now?: Date, /** the guess it rests on, when it was read with one */ read?: string): {
+/** `again`: the question asked before, now with the name that was meant. */
+interface Turned {
     text: string;
     note: string;
+    again?: string;
+}
+/** The answer to "which one do you mean?", or null when nothing was asked or the message is no answer to it. Read before anything takes the
+ *  message for something told: "not the first, the second" is nobody's news. */
+export declare function whichAnswered(text: string): Turned | null;
+/** One turn about named things, or null when the message is not one (the rest of Ask answers it). */
+export declare function entityTurn(text: string, now?: Date, /** the guess it rests on, when it was read with one */ read?: string): Turned | null;
+/** Every "they are the same" and "they are different" told, with how to take it back: part of what a sentence made (forget-told.ts). */
+export declare function ties(): {
+    a: string;
+    b: string;
+    same: boolean;
+    undo: () => boolean;
+}[];
+/** What was told of the one a name means, through the names taken for the same: each fact by its id, said in the tense today gives it. Null for a
+ *  name nobody told of. `either`: the name fits several, and nothing says which. `other`: whether a name is known as somebody else's. */
+export declare function toldOfName(mention: string, now: Date): {
+    lines: Map<string, string>;
+    either: boolean;
+    other(name: string): boolean;
 } | null;
-/** Whether a question about which one you meant waits for your answer (the next message is read as one). */
-export declare const waiting: () => boolean;
-/** "my ISP is Rogers" kept the usual way (said.ts): the name is noted as yours, when it is clearly one thing. */
-export declare function noteYours(rel: string, name: string): void;
+/** Asks which of the known ones a name means, and waits for it: the question is asked again with that name. */
+export declare function askWhich(q: string, mention: string): string;
 /** The facts kept about named people and things ("Mia lives in Ottawa", "Sam worked at Acme from 2019 to 2022"),
  *  with the name each is about, for an app's Memory screen (my-mind.ts). */
 export declare function entityFacts(): {
@@ -48,9 +67,21 @@ export declare function entityFacts(): {
     o: string;
     at: number;
     when?: string;
+    negated?: boolean;
 }[];
 /** The facts about named people and things, for recall.ts: each with its words in the tense today gives it, and
  *  whether it held in a given year (true when it has no dates: said as holding now). */
+export declare function recallAllFacts(now: Date): {
+    name: string;
+    rel: string;
+    o: string;
+    negated: boolean;
+    past: boolean;
+    dated: boolean;
+    text: string;
+    inYear(y: number): boolean;
+    nowHolds: boolean;
+}[];
 export declare function recallFacts(now: Date): {
     name: string;
     rel: string;

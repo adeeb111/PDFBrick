@@ -31,8 +31,9 @@ export declare function apply(text: string, issues: Issue[]): string;
 /** MindBot's own sentence with the sure fixes made (a/an, a doubled word, spacing, a capital to start). Quotes from
  *  your files are left exactly as they are. */
 export declare function tidy(text: string): string;
-/** The reply to "check my grammar: …" ('check') or "make this read better: …" ('better'). */
-export declare function proofreadReply(text: string, mode: 'check' | 'better'): string;
+/** The reply to "check my grammar: …" ('check'), "fix my grammar: …" ('fix': the text corrected, then what changed) or
+ *  "make this read better: …" ('better'). */
+export declare function proofreadReply(text: string, mode: 'check' | 'better' | 'fix'): string;
 /** "Is it 'a university' or 'an university'?": the one written right, and why. Null when it can't tell them apart
  *  (both right, both wrong, or not a question about writing). */
 export declare function whichIsRight(a: string, b: string): string | null;

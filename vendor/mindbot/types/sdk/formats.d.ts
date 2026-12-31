@@ -43,6 +43,8 @@ export type Piece = {
     units: StructuredUnit[];
     cursor?: number;
     total: number;
+    /** a code file's fields, on its first piece (code-facts.ts): what it is for, its functions, what it reads, writes, runs, deletes */
+    facts?: StructuredUnit[];
     /** what was left out or read with a caveat (too deep, too many, keys given twice), so nothing is dropped silently */
     notes?: string[];
 };

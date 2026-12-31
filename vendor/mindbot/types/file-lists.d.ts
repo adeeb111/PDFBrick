@@ -13,3 +13,5 @@ export declare function byDue(text: string, kind: 'order' | 'when', rows: {
     d: Doc;
     f: Facts;
 }[], note: (s: string) => void): Reply | null;
+/** How many files of a kind there are, with no time asked: counted from each file's saved facts, never by reading every file whole (review of 902d5ca, H13). */
+export declare function countOfKind(text: string, mine: Doc[], note: (s: string) => void): Reply | null;

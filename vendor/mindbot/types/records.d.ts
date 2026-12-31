@@ -1,4 +1,5 @@
 import { type Doc } from './find';
+import type { Reply } from './chat-types';
 /** A line as the same line of another record would read: its numbers, dates and amounts taken out. */
 export declare const shape: (line: string) => string;
 /** What makes records one series: the same kind of document, with the same line for what was asked once its values
@@ -50,8 +51,16 @@ export declare function oneOf<T extends {
 } | {
     which: T[];
 };
-/** The question back when records can't be told apart: which one, by who it is from and when. */
-export declare const askWhich: (ds: Doc[], what: string) => string;
+/** "Which one?" as a reply, when records can't be told apart: by who each is from and when, and cited, when there are
+ *  three or fewer; of more, any three named would likely leave out the one meant, so a company or date is asked and
+ *  none is shown as where an answer came from. */
+export declare const whichReply: (xs: {
+    d: Doc;
+    line?: {
+        where?: string;
+        page?: number;
+    };
+}[], what: string, q?: string) => Reply;
 /** The records among `docs` with the same line as `line` of `d`, whoever they are from (the deposit line of every
  *  lease in the folder), one line each. */
 export declare function sameLineIn(docs: Doc[], d: Doc, line: string): {

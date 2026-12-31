@@ -38,7 +38,8 @@ export type DocAsk = {
 export declare function docAsk(text: string): DocAsk | null;
 export interface SummaryLine {
     text: string;
-    page: number;
+    page: number; /** the sentence a shortened line was taken from */
+    from?: string;
 }
 /** The most telling sentences of pages from–to, in the order they come: each sentence is weighed by how much of
  *  what the part is about it carries (its words' weight across the part, rare words weighing more), with a little

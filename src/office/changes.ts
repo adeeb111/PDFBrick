@@ -1,5 +1,5 @@
 // Reading, changing and checking a Word, Excel or PowerPoint file with no window: pdfbrick office (the command line) and
-// AI apps (mcp.rs). A list of changes is made as a whole or not at all: one that cannot be made is named with why, and no
+// AI apps (agents.rs). A list of changes is made as a whole or not at all: one that cannot be made is named with why, and no
 // file is written. Every number in a change (a block, a slide, an item) is the one reading the file gave: earlier changes
 // in the list do not move them. The file is written as the windows write it (write-file.ts), so what was not changed stays
 // as Office wrote it, and it is read again afterwards to see that it says what it should.

@@ -355,7 +355,7 @@ const agentTools = JSON.parse(readText('geo/agent-tools.json')) as AgentTool[];
 const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filter(t => !t.scriptable);
 const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
 /* the MCP tools as the app itself lists them, so this list cannot fall behind it */
-const mcpTools = [...readText('src-tauri/src/mcp.rs').matchAll(/\{ "name": "([a-z_]+)", "title": "[^"]*",\s*\n/g)].map(m => m[1]);
+const mcpTools = (JSON.parse(readText('src-tauri/abilities.json')) as { capabilities: { id: string }[] }).capabilities.map(c => c.id);
 files.set('site/agents/tools.json', `${JSON.stringify({
   name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
   mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Ask > Your agent, or Settings > Intelligence > Your agent', tools: mcpTools },

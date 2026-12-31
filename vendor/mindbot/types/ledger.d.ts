@@ -18,8 +18,6 @@ export declare class Ledger {
     private dirty;
     /** Runs `work` with saving held until it ends: one write for many changes (a turn admitting many documents). */
     batch<T>(work: () => T): T;
-    /** Whether the research engine's own tombstones were moved in already (migrate). */
-    migrated(): boolean;
     private strict;
     private evicting;
     private save;
@@ -68,12 +66,4 @@ export declare class Ledger {
     list(): SourceStatus[];
     /** Folders forgotten as a whole. */
     folders(): string[];
-    /** One-time move of the research engine's own tombstones into the ledger (its list stays, as a copy for backups).
-     *  Whether this call moved them. */
-    migrate(forgotten: readonly string[], now?: number): boolean;
-    /** What the research engine reads its tombstones through (v2.ts useLedger). */
-    view(): {
-        has: (source: string) => boolean;
-        add: (source: string) => void;
-    };
 }

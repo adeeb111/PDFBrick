@@ -1,12 +1,10 @@
 interface Shape {
-    /** your last messages: words each, and whether casual (lowercase, chat words) */
+    /** your last messages: words each, and whether with "!" */
     seen: {
         n: number;
-        casual: boolean;
         bang: boolean;
     }[];
     short?: boolean;
-    tone?: 'casual' | 'formal';
     swaps: [string, string][];
     banned: string[];
     weights: Record<string, number>;
@@ -23,13 +21,12 @@ interface Shape {
     rated?: string[];
 }
 export declare const resetStyle: () => void;
-/** One of your messages, seen: how long, how casual, with "!" or not. */
+/** One of your messages, seen: how long, with "!" or not. */
 export declare function observe(text: string): void;
 /** How you write, from your last messages (null until there are 6 to go by). */
 export declare function habits(s?: Shape): {
     words: number;
     terse: boolean;
-    casual: boolean;
     calm: boolean;
 } | null;
 /** How you reacted to the line Ask just said: up for a laugh, praise or thanks, down for a groan. */

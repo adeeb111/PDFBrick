@@ -73,10 +73,9 @@ export type ToWorker =
   | { type: 'measure'; id: number }
   /* MindBot's answering parts loaded before the first question (bot.warm), when Ask opens with MindBot chosen */
   | { type: 'warm'; id: number }
-  /* MindBot's Memory, shown in Ask's Memory window (mind-ui.ts): read it, change one thing kept, study a little */
+  /* MindBot's Memory, shown in Ask's Memory window (mind-ui.ts): read it, change one thing kept */
   | { type: 'mind'; id: number }
   | { type: 'change'; id: number; change: import('mindbot').MindChange }
-  | { type: 'study'; id: number }
   /* (Check grammar with no model: MindBot's offline check of English, by rules) */
   | { type: 'grammar'; id: number; text: string };
 export type FromWorker =
@@ -88,7 +87,6 @@ export type FromWorker =
   | { type: 'warmed'; id: number; ms: number }
   | { type: 'mindView'; id: number; view: MindView }
   | { type: 'changed'; id: number; ok: boolean }
-  | { type: 'studied'; id: number; slices: number }
   | { type: 'grammared'; id: number; issues: GrammarIssue[]; fixed: string }
   | { type: 'failed'; id: number; error: string };
 
@@ -98,6 +96,5 @@ export interface MindView {
   mode: { mode: string; budgetMb: number };
   memory: { estimateMB: number; ceilingMB: number };
   machine: { os?: string; version?: string; cpus?: number; memTotal?: number; memFree?: number; rough?: boolean; pressure: 'ok' | 'tight' | 'critical' } | null;
-  curriculum: { items: number; studied: number; due: number; words: number; next?: string | null; domains: Record<string, { total: number; mastered: number; level: number }>; claims: { pending: number; accepted: number; rejected: number } } | null;
   sources: { path: string; state: string; read?: string }[];
 }

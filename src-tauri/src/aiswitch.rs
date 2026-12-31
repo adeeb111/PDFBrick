@@ -1,7 +1,7 @@
 // The AI switch (the top of Ask, and Settings ▸ Intelligence): Off, Ask (PDFBrick's own offline helper and Writing
 // Assistant), or the person's agent (MCP: Claude Desktop, VS Code and others using PDFBrick's tools). Off stops all of it.
-// With the agent chosen Ask stays and answers offline: no text goes to a model (ai.rs). Any other choice stops the agent. Kept in a small file in PDFBrick's settings folder, so the separate `pdfbrick mcp`
-// process an AI app starts reads it too, and stops at once when it is not "mcp".
+// With the agent chosen Ask stays and answers offline: no text goes to a model (ai.rs). Any other choice stops the agent. Kept in a small file in PDFBrick's settings
+// folder, which command-line runs read too; the door for AI apps (agents.rs) opens and closes with it.
 
 use std::path::PathBuf;
 
@@ -24,9 +24,15 @@ pub fn mode() -> String {
 #[tauri::command]
 pub fn ai_switch_get() -> String { mode() }
 
-#[tauri::command]
-pub fn ai_switch_set(mode: String) -> Result<(), String> {
-    if !matches!(mode.as_str(), "off" | "ask" | "mcp") { return Err("not a switch position".into()); }
+#[tauri::command(async)]
+pub fn ai_switch_set(app: tauri::AppHandle, mode: String) -> Result<(), String> {
+    let was = self::mode();
+    keep(&mode)?;
+    /* (the door that could not be opened is said, and the switch goes back: it never shows an agent let in that is not) */
+    crate::agents::follow_switch(&app).inspect_err(|_| { let _ = keep(&was); })
+}
+fn keep(mode: &str) -> Result<(), String> {
+    if !matches!(mode, "off" | "ask" | "mcp") { return Err("not a switch position".into()); }
     let f = file().ok_or("no settings folder")?;
     if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     /* whole or not at all: a crash mid-write must not turn a choice back into the default */
@@ -37,17 +43,17 @@ pub fn ai_switch_set(mode: String) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
-    fn kept_in_a_file_the_mcp_server_reads() {
+    fn kept_in_a_file_command_line_runs_read() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-aiswitch-{}", std::process::id()));
         for v in ["APPDATA", "HOME", "XDG_CONFIG_HOME"] { std::env::set_var(v, &dir); }
         assert_eq!(mode(), "off");
-        ai_switch_set("ask".into()).unwrap();
+        keep("ask").unwrap();
         assert_eq!(mode(), "ask");
-        ai_switch_set("off".into()).unwrap();
+        keep("off").unwrap();
         assert_eq!(mode(), "off");
-        ai_switch_set("mcp".into()).unwrap();
+        keep("mcp").unwrap();
         assert_eq!(ai_switch_get(), "mcp");
-        assert!(ai_switch_set("everything".into()).is_err());
+        assert!(keep("everything").is_err());
         std::fs::write(file().unwrap(), "nonsense").unwrap();
         assert_eq!(mode(), "off");
         let _ = std::fs::remove_dir_all(dir);

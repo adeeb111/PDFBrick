@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The MindBot trial's views in Ask (src/mindbot/mind-ui.ts): its Memory (what you told it, the map, the journal with
-// today first) and its Academy (the curriculum and "Study a little now"), drawn from a real MindBot, with forgetting
+// today first), drawn from a real MindBot, with forgetting
 // a fact going back to MindBot.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { KeptStore, MindChange } from 'mindbot';
@@ -14,15 +14,13 @@ const store: KeptStore = { getItem: k => m.get(k) ?? null, setItem: (k, v) => vo
 let engine: Engine;
 const view = async (): Promise<MindView> => {
   const b = engine.bot;
-  const [mind, machine, curriculum] = await Promise.all([b.mind(), b.machine().catch(() => null), b.curriculum().catch(() => null)]);
-  return JSON.parse(JSON.stringify({ mind, mode: b.mode(), memory: b.memory(), machine, curriculum, sources: b.sources() }));
+  const [mind, machine] = await Promise.all([b.mind(), b.machine().catch(() => null)]);
+  return JSON.parse(JSON.stringify({ mind, mode: b.mode(), memory: b.memory(), machine, sources: b.sources() }));
 };
 const changes: MindChange[] = [];
-let studied = 0;
 vi.mock('../src/mindbot/client', () => ({
   mindView: async () => view(),
   changeMind: async (c: MindChange) => { changes.push(c); return engine.bot.change(c); },
-  studyNow: async () => { studied++; return 1; },
 }));
 
 beforeAll(async () => {
@@ -30,12 +28,12 @@ beforeAll(async () => {
   engine = createEngine(remoteFrom(src()), { store });
   /* MindBot asks before it keeps what you tell it; a yes keeps it */
   for (const q of ['my sister is Mia', 'yes', 'remember my car is a blue Civic']) await engine.respond(askFrom(q, src()), src() as never);
-});
+}, 60_000);
 
 describe("MindBot's views in Ask", () => {
   it('Memory shows what you told it, the map, and the journal with today first', async () => {
     const box = document.createElement('div'); document.body.append(box);
-    await (await import('../src/mindbot/mind-ui')).fillMind(box, 'memory');
+    await (await import('../src/mindbot/mind-ui')).fillMind(box);
     const text = box.textContent ?? '';
     expect(text).toMatch(/Mia/);
     expect(text).toMatch(/Civic/);
@@ -47,7 +45,7 @@ describe("MindBot's views in Ask", () => {
 
   it('forgetting a fact ("my sister is Mia") asks once, then MindBot no longer keeps it', async () => {
     const box = document.createElement('div'); document.body.append(box);
-    await (await import('../src/mindbot/mind-ui')).fillMind(box, 'memory');
+    await (await import('../src/mindbot/mind-ui')).fillMind(box);
     const li = [...box.querySelectorAll<HTMLElement>('li[data-id]')].find(l => /Mia/.test(l.textContent ?? ''))!;
     const b = li.querySelector<HTMLButtonElement>('[data-mbforget]')!;
     b.click(); await new Promise(r => setTimeout(r, 0));
@@ -57,14 +55,5 @@ describe("MindBot's views in Ask", () => {
     expect(changes[0]).toEqual({ forgetFact: li.dataset.key });
     expect(JSON.stringify((await engine.bot.mind()).facts)).not.toMatch(/Mia/);
     expect(box.querySelector('li[data-id]')?.textContent ?? '').not.toMatch(/Mia/);
-  });
-
-  it('Academy shows the curriculum, and studies only when asked', async () => {
-    const box = document.createElement('div'); document.body.append(box);
-    await (await import('../src/mindbot/mind-ui')).fillMind(box, 'academy');
-    expect(box.textContent).toMatch(/Lessons/);
-    expect(studied).toBe(0);
-    box.querySelector<HTMLButtonElement>('[data-mbstudy]')!.click(); await new Promise(r => setTimeout(r, 50));
-    expect(studied).toBe(1);
   });
 });

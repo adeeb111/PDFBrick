@@ -9080,7 +9080,6 @@
   "{n} test fails.|{n} tests fail.": {
     "other": "{n} 项测试未通过。"
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在你的“文档”文件夹内。更改路径可使用其他文件夹。",
   "{n} of {m} pages compared.": "已比对 {m} 页中的 {n} 页。",
   "parts that could not be compared": "无法比对的部分",
   "Use {value} instead": "改用 {value}",
@@ -10701,5 +10700,19 @@
   "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "拖过要保留的部分，或用方向键和 Shift + 方向键选择。按 Enter 保留所选部分，未选择时保留全部。按 Esc 取消。",
   "Screenshot": "截图",
   "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "使用键盘时，在图片上：Enter 添加标记，方向键移动标记，Shift + 方向键调整大小。",
-  "The regex search took too long and was stopped. Try a narrower pattern.": "正则表达式搜索耗时过长，已停止。请尝试更精确的表达式。"
+  "The regex search took too long and was stopped. Try a narrower pattern.": "正则表达式搜索耗时过长，已停止。请尝试更精确的表达式。",
+  "AI apps can’t reach PDFBrick: {why}": "AI 应用无法连接 PDFBrick：{why}",
+  "Add a folder": "添加文件夹",
+  "Asks you each time, with Windows Hello.": "每次都会通过 Windows Hello 询问您。",
+  "Asks you each time. Your own files are never changed.": "每次都会询问您。您自己的文件绝不会被更改。",
+  "Did not work": "未成功",
+  "Folders AI apps may use": "AI 应用可以使用的文件夹",
+  "Keep PDFBrick open while the AI app uses it.": "AI 应用使用 PDFBrick 时，请保持其打开。",
+  "Make new files": "创建新文件",
+  "None. An AI app can’t open any file.": "无。AI 应用无法打开任何文件。",
+  "Read and check files": "读取和检查文件",
+  "Run your workflows": "运行您的工作流",
+  "What AI apps may do": "AI 应用可以做什么",
+  "What they did last": "它们最近做了什么",
+  "Without asking you.": "无需询问您。"
 }

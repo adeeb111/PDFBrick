@@ -188,7 +188,7 @@ Orders and files are only in memory, and nothing prints before the shop presses 
 `src-tauri/src/main.rs` starts the window and lists the commands the page may call. The others each do one thing:
 `files.rs` files opened and saved, `index.rs` the folder index, `bricks.rs` and `watch.rs` folder runs and watched
 folders, `tray.rs` the tray icon, `print.rs` printing, `scan.rs` scanners (Windows), `office.rs` Microsoft Office or LibreOffice
-when installed (LibreOffice only on Linux), `ai.rs` AI models, `mcp.rs` the server other AI apps can use, `cli.rs` the command line, `site.rs` web
+when installed (LibreOffice only on Linux), `ai.rs` AI models, `agents.rs` the door for other AI apps (MindBot's AppDoor, `vendor/appdoor/`; what they may ask for is in `abilities.json`), `cli.rs` the command line, `site.rs` web
 site folders, `fonts.rs` fonts and `meaning.rs` the files behind meaning search.
 
 ## Text, fonts and the code editor

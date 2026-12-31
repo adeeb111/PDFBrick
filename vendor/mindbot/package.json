@@ -12,10 +12,6 @@
       "types": "./node.d.ts",
       "default": "./node.js"
     },
-    "./sdk": {
-      "types": "./sdk.d.ts",
-      "default": "./sdk.js"
-    },
     "./folder": {
       "types": "./folder.d.ts",
       "default": "./folder.js"
@@ -23,6 +19,98 @@
     "./ocr": {
       "types": "./ocr.d.ts",
       "default": "./ocr.js"
+    },
+    "./ui": {
+      "types": "./ui.d.ts",
+      "default": "./ui.js"
+    },
+    "./voice": {
+      "types": "./voice.d.ts",
+      "default": "./voice.js"
+    },
+    "./games": {
+      "types": "./games.d.ts",
+      "default": "./games.js"
+    },
+    "./guides": {
+      "types": "./guides.d.ts",
+      "default": "./guides.js"
+    },
+    "./encyclopedia": {
+      "types": "./encyclopedia.d.ts",
+      "default": "./encyclopedia.js"
+    },
+    "./buddy": {
+      "types": "./buddy.d.ts",
+      "default": "./buddy.js"
+    },
+    "./integrations": {
+      "types": "./integrations.d.ts",
+      "default": "./integrations.js"
+    },
+    "./storage": {
+      "types": "./storage.d.ts",
+      "default": "./storage.js"
+    },
+    "./testing": {
+      "types": "./testing.d.ts",
+      "default": "./testing.js"
+    },
+    "./documents": {
+      "types": "./documents.d.ts",
+      "default": "./documents.js"
+    },
+    "./pdfjs": {
+      "types": "./pdfjs.d.ts",
+      "default": "./pdfjs.js"
+    },
+    "./apps": {
+      "types": "./apps.d.ts",
+      "default": "./apps.js"
+    },
+    "./agents": {
+      "types": "./agents.d.ts",
+      "default": "./agents.js"
+    },
+    "./appdoor": {
+      "types": "./appdoor.d.ts",
+      "default": "./appdoor.js"
+    },
+    "./bots": {
+      "types": "./bots.d.ts",
+      "default": "./bots.js"
+    },
+    "./channels": {
+      "types": "./channels.d.ts",
+      "default": "./channels.js"
+    },
+    "./speech": {
+      "types": "./speech.d.ts",
+      "default": "./speech.js"
+    },
+    "./hands": {
+      "types": "./hands.d.ts",
+      "default": "./hands.js"
+    },
+    "./chief": {
+      "types": "./chief.d.ts",
+      "default": "./chief.js"
+    },
+    "./groups": {
+      "types": "./groups.d.ts",
+      "default": "./groups.js"
+    },
+    "./models": {
+      "types": "./models.d.ts",
+      "default": "./models.js"
+    },
+    "./think": {
+      "types": "./think.d.ts",
+      "default": "./think.js"
+    },
+    "./terms": {
+      "types": "./terms.d.ts",
+      "default": "./terms.js"
     }
   }
 }

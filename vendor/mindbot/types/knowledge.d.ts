@@ -87,9 +87,6 @@ export declare function forgetKnow(): Promise<void>;
 export declare function forgetKnowFrom(path: string): Promise<boolean>;
 /** What was learned, without what came from the files `isIt` picks. */
 export declare function withoutFiles(k: Know, isIt: (path: string) => boolean): Know;
-/** Forgets what was learned from one file (after it is redacted): learned again from it as it is next time. Throws when
- *  the notes on this computer could not be written (forgotten for this session only), so that is said. */
-export declare function forgetFileKnow(path: string): Promise<void>;
 /** `differ`: the files say different things of it; every one is shown with its file, none picked */
 export interface Found {
     text: string;

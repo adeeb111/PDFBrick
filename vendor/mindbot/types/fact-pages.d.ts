@@ -1,7 +1,10 @@
 import type { Kept } from './space';
+export declare const STORE = "pages";
 /** The store of the fact table's pages for a namespace: `kept` itself, or IndexedDB in a browser when `own` (the
  *  app's own store) is not given. */
 export declare function pagesFor(name: string, kept: Kept, own: boolean): Kept;
+/** One page's text, also of those kept in the database alone (cold), after the writes started before it. */
+export declare function pageText(pages: Pick<Kept, 'getItem'>, k: string): Promise<string | null>;
 /** The pages read into memory (only where they are kept in IndexedDB). */
 export declare function pagesReady(name: string, kept: Kept, own: boolean): Promise<void>;
 /** Lets go of a namespace's pages in memory (a forget): the next read opens the database again, empty once it was

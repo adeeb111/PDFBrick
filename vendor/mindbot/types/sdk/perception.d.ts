@@ -1,5 +1,4 @@
 import { type Script } from "../developmental/script.js";
-import { type LanguageObservation } from "../developmental/language.js";
 export type Box = {
     x: number;
     y: number;
@@ -143,18 +142,3 @@ export declare class Perception {
  *  between words is wider than a column gutter; where rows run side by side in columns, each column is read top to
  *  bottom before the next. Right-to-left text reads its columns and its words from the right. */
 export declare function readingOrder(words: OcrWord[]): OcrWord[][];
-/** Turn perceived units into language evidence: one utterance per sentence, with its page and line as the span.
- *  OCR lines below the confidence floor are kept out; they would teach misread words. */
-export declare function unitsToObservations(units: Unit[], options?: {
-    lang?: string;
-    minConfidence?: number;
-    max?: number;
-    /** what the units were read from; a document unless the caller says it was a conversation */
-    origin?: "document" | "conversation";
-    /** Filled with what was left out, so nothing is dropped silently. */
-    report?: {
-        lowConfidence: number;
-        tooLong: number;
-        overMax: number;
-    };
-}): LanguageObservation[];

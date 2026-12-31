@@ -23,7 +23,14 @@ export type Proof = {
  *  A withdrawn conclusion that another rule, or the same rule from other facts, still reaches is kept. When the
  *  blocks never settle (a conclusion that defeats its own route) or a budget runs out, every route ever blocked
  *  stays blocked and `complete` is false: callers must not treat what is left as the whole answer. */
-export declare function deduce(facts: Atom[], rules: Rule[]): {
+export interface DeduceBudget {
+    maxSteps?: number;
+    maxCandidates?: number;
+    maxMs?: number;
+    maxDepth?: number;
+    signal?: AbortSignal;
+}
+export declare function deduce(facts: Atom[], rules: Rule[], budget?: DeduceBudget): {
     proofs: Map<string, Proof>;
     blocked: {
         fact: Atom;
@@ -31,6 +38,7 @@ export declare function deduce(facts: Atom[], rules: Rule[]): {
         because: Atom;
     }[];
     complete: boolean;
+    stepsUsed?: number;
 };
 /** True when a proof uses its own conclusion somewhere below it. deduce never builds one; this checks proofs that
  *  come from elsewhere (a teacher, an imported package). */

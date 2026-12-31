@@ -29,8 +29,8 @@ export default defineConfig({
   }],
   /* MindBot's worker (src/mindbot/worker.ts): ES modules, so MindBot's parts still load only when a question needs
      them; it reaches app-knows.ts, which names the app's knowledge (read on the page, never in the worker) */
-  worker: { format: 'es', plugins: () => [knowsPlugin()] },
-  /* MindBot, built from one pinned commit (vendor/MINDBOT-PIN.md): the engine behind Ask in the trial */
+  worker: { format: 'es', plugins: () => [knowsPlugin(), mindbotFiles()] },
+  /* MindBot, built from one pinned commit (vendor/MINDBOT-PIN.md): the engine behind Ask */
   resolve: { alias: [{ find: /^mindbot$/, replacement: fileURLToPath(new URL('./vendor/mindbot/index.js', import.meta.url)) }, { find: /^mindbot\/folder$/, replacement: fileURLToPath(new URL('./vendor/mindbot/folder.js', import.meta.url)) }] },
   clearScreen: false,
   // worktrees under .claude/ and Rust's build folder change all the time: watching them reloaded the app endlessly
@@ -41,6 +41,17 @@ export default defineConfig({
   // a test that hangs stops after 20 s (a busy PC needs more than the usual 5 for the largest Word files)
   test: { environment: 'node', testTimeout: 20_000, exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
 } as never);
+
+/** MindBot's data files, beside the parts that read them: it holds their addresses in variables, so Vite does not see
+ *  that they are needed. (reader.wasm runs only with the reading model, which this package leaves out.) */
+function mindbotFiles() {
+  return {
+    name: 'mindbot-files',
+    generateBundle() {
+      for (const f of ['wordnet/words.bin', 'meaning-table/table.bin']) (this as unknown as { emitFile(f: object): void }).emitFile({ type: 'asset', fileName: `assets/${f}`, source: readFileSync(new URL(`./vendor/mindbot/c/${f}`, import.meta.url)) });
+    },
+  };
+}
 
 /** What Ask PDFBrick knows of PDFBrick: its documents and source, as they are when the app is built. */
 function knowsPlugin() {

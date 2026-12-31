@@ -3,7 +3,6 @@
 export declare function loadFrames(words?: Iterable<string>): Promise<void>;
 /** The table's pages for every word of these texts */
 export declare function loadFramesFor(...texts: string[]): Promise<void>;
-export declare const frameMisses: () => string[];
 export declare const framesReady: () => boolean;
 /** One sense of a verb: the situation it names, how often FrameNet saw it, and which slot says which role. */
 export interface Sense {

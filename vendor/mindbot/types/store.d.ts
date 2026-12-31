@@ -43,7 +43,6 @@ export declare const tab: () => FactTable | null;
  *  forgotten only when the list is every file there is (doc-list.ts); otherwise answers use only the files given. */
 export declare function sync(docs: FileDoc[]): FileItem[];
 export declare const fileItems: () => FileItem[];
-/** What is held from the files this turn was given (all held, when the turn was given every file) */
 export declare const fileItemsNow: () => FileItem[];
 /** The files whose facts are held now. */
 export declare const filePaths: () => string[];

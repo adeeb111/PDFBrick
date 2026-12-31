@@ -1,4 +1,4 @@
-// pdfbrick office read|change|check|pictures FILE (and the AI door's read_office… and page_pictures: mcp.rs): the page
+// pdfbrick office read|change|check|pictures FILE (and the AI door's read_office… and page_pictures: agents.rs): the page
 // side. The work is in office/changes.ts; a change goes into a new file, "NAME (changed).docx".
 import type { CliJob } from './cli';
 
@@ -84,7 +84,7 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
     return !l.length || !!job.forAi;
   }
   const given = set.get('changes') ?? await io.list().then(b => (b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : undefined)); if (!given) throw new Error('give the changes: --changes JSON, or --with FILE.json');
-  /* (a mark for a word hidden from AI is that word again; mcp.rs has done so already) */
+  /* (a mark for a word hidden from AI is that word again; agents.rs has done so already) */
   const list = await real(given);
   const trial = set.has('dry-run'), messages: string[] = [], warnings: string[] = [], wrote: string[] = []; let changes: unknown[] = [], problems: unknown[] = [], ok = false;
   try {

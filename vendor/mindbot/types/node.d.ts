@@ -15,3 +15,8 @@ export declare function sqliteStorage(path: string, o?: {
 export declare function sqlitePages(path: string, table?: string): import('./folder-index.js').PageStore & {
     close(): void;
 };
+/** A connected app's line (`mindbot/apps` AppEntry.open) over a program's own input and output. The program is started directly, never through a shell, with
+ *  no window, and is ended with the connection. */
+export declare function stdioLine(program: string, args?: readonly string[], o?: {
+    cwd?: string;
+}): Promise<import('./sdk/apps.js').Line>;

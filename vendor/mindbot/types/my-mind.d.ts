@@ -5,8 +5,17 @@ export interface MindFact {
     rel: string;
     o: string;
     at: number;
-    negated?: boolean; /** said as MindBot says it ('Your car is a Civic', 'John manages Sarah') */
+    negated?: boolean;
+    source?: 'you' | 'corrected' | 'added' | 'renamed';
+    when?: string;
+    confidence?: number; /** said as MindBot says it ('Your car is a Civic', 'John manages Sarah') */
     label?: string;
+}
+export interface MindConflict {
+    s: string;
+    rel: string;
+    values: string[];
+    reason: 'polarity';
 }
 export interface MindNode {
     id: string;
@@ -50,6 +59,8 @@ export interface Mind {
     /** true when what it keeps could not be read just now: the lists may be short or empty for that reason, not because
      *  nothing is kept */
     unread?: boolean;
+    /** Detected active contradictions (e.g. both X rel Y and not X rel Y). */
+    conflicts?: MindConflict[];
 }
 export type MindChange = {
     forgetFact: string;
@@ -59,11 +70,49 @@ export type MindChange = {
         o: string;
     };
 } | {
+    addFact: {
+        s: string;
+        rel: string;
+        o: string;
+        negated?: boolean;
+        when?: string;
+    };
+} | {
+    renameEntity: {
+        from: string;
+        to: string;
+    };
+} | {
+    mergeEntities: {
+        from: string;
+        into: string;
+    };
+} | {
+    editRelation: {
+        id: string;
+        rel: string;
+        o?: string;
+        negated?: boolean;
+        when?: string;
+    };
+} | {
+    forgetEntity: string;
+} | {
+    consolidateMemory: true;
+} | {
+    rejectHypothesis: {
+        subject: string;
+        relation: string;
+        object: string;
+    };
+} | {
     forgetTaught: string;
 } | {
     forgetWord: string;
 } | {
     forgetNote: string;
+} | {
+    addNote: string;
 };
 /** At most this many points on the map (the ones with the most links): a map past that is a list. */
 export declare const MAP_MAX = 40;

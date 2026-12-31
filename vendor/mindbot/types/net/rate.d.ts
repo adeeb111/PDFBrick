@@ -49,8 +49,6 @@ export declare function fibreLoss(km: number, nm: string, connectors?: number, s
     glass: number;
     per: number;
 } | null;
-/** Bits a second of serialisation delay for a frame: how long one packet takes to put on the wire. */
-export declare const serialisation: (bytes: number, bps: number) => number;
 /** Bandwidth-delay product: what must be in flight to fill a link (the TCP window it needs). */
 export declare const bdp: (bps: number, rttSec: number) => number;
 export { fmt };

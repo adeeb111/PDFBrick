@@ -1,0 +1,1 @@
+var o=/^\W*(?:(?:please|pls|plz|kindly|can you|could you|would you|will you|i\s+(?:want|need|would\s+like|'d\s+like)\s+you\s+to|go ahead and|now|just|ok|okay|hey)[,\s]+)*/i,e=/^(?:is|are|was|were|be|been|has|have|had|will|would|can|could|should|must|may|might|does|did|do|'s|’s|due|at|today|tomorrow|tonight|yesterday|this|next|last)\b/i;export{o as a,e as b};

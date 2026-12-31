@@ -12090,7 +12090,6 @@
     "many": "{n} اختباراً فاشلاً.",
     "other": "{n} اختباراً فاشلاً."
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "يقصر هذا تطبيق الذكاء الاصطناعي على مجلد المستندات لديك. غيّر المسار لاستخدام مجلد آخر.",
   "{n} of {m} pages compared.": "قورنت {n} من {m} صفحة.",
   "parts that could not be compared": "أجزاء تعذرت مقارنتها",
   "Use {value} instead": "استخدم {value} بدلاً من ذلك",
@@ -14221,5 +14220,19 @@
   "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "اسحب فوق الجزء المراد الاحتفاظ به، أو اختره بمفاتيح الأسهم وShift + مفاتيح الأسهم. يحتفظ Enter به، أو بالكل إذا لم يُختر شيء. يلغي Esc.",
   "Screenshot": "لقطة شاشة",
   "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "بلوحة المفاتيح، على الصورة: يضيف Enter علامة، وتحرّكها مفاتيح الأسهم، ويغيّر Shift + مفاتيح الأسهم حجمها.",
-  "The regex search took too long and was stopped. Try a narrower pattern.": "استغرق البحث بالتعبير النمطي وقتًا طويلًا فأُوقف. جرّب نمطًا أدق."
+  "The regex search took too long and was stopped. Try a narrower pattern.": "استغرق البحث بالتعبير النمطي وقتًا طويلًا فأُوقف. جرّب نمطًا أدق.",
+  "AI apps can’t reach PDFBrick: {why}": "لا تستطيع تطبيقات الذكاء الاصطناعي الوصول إلى PDFBrick: {why}",
+  "Add a folder": "إضافة مجلد",
+  "Asks you each time, with Windows Hello.": "يسألك في كل مرة، مع Windows Hello.",
+  "Asks you each time. Your own files are never changed.": "يسألك في كل مرة. ملفاتك أنت لا تتغير أبدًا.",
+  "Did not work": "لم ينجح",
+  "Folders AI apps may use": "المجلدات التي يمكن لتطبيقات الذكاء الاصطناعي استخدامها",
+  "Keep PDFBrick open while the AI app uses it.": "أبقِ PDFBrick مفتوحًا أثناء استخدام تطبيق الذكاء الاصطناعي له.",
+  "Make new files": "إنشاء ملفات جديدة",
+  "None. An AI app can’t open any file.": "لا شيء. لا يستطيع تطبيق الذكاء الاصطناعي فتح أي ملف.",
+  "Read and check files": "قراءة الملفات وفحصها",
+  "Run your workflows": "تشغيل مهام سير العمل الخاصة بك",
+  "What AI apps may do": "ما يمكن لتطبيقات الذكاء الاصطناعي فعله",
+  "What they did last": "آخر ما فعلته",
+  "Without asking you.": "من دون أن يسألك."
 }

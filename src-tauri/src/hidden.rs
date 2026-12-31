@@ -1,6 +1,6 @@
 // Words the person never lets an AI see (Settings ▸ Intelligence): a list kept beside the AI switch, so the separate
 // `pdfbrick mcp` process reads it too. Everything that goes to an AI has "[hidden 1]" in their place: the answers to an AI
-// app (mcp.rs), what is sent to a model (ai.rs) and, while an AI app is chosen, what the command line prints (cli.rs). What
+// app (agents.rs), what is sent to a model (ai.rs) and, while an AI app is chosen, what the command line prints (cli.rs). What
 // comes back has the words put in again, so a change made round them is still the right one.
 use serde_json::Value;
 use std::path::PathBuf;

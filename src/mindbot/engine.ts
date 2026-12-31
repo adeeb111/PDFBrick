@@ -10,7 +10,7 @@ import type { Ask, Remote } from './bridge';
 export interface Engine {
   bot: MindBot;
   /** `direct`: in the same thread only (the tests that compare the engines), the old engine's own functions that the
-   *  worker never gets: tools found as you type, going to a page, the Terminal, "check my files", "forget my files"
+   *  worker never gets: tools found as you type, going to a page, "check my files", "forget my files"
    *  and the languages folder. */
   respond(ask: Ask, direct?: Partial<Sources>): Promise<{ reply: Reply; why: string[] }>;
 }
@@ -67,7 +67,7 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
       const src = sources(ask, remote, why, packsOnce);
       if (direct) {
         const d = direct as Sources & { here?: { go(p: number): void } };
-        Object.assign(src, { tools: d.tools, shell: d.shell, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });
+        Object.assign(src, { tools: d.tools, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });
         if (src.here && d.here) src.here.go = (p: number) => d.here!.go(p);
         /* (diagnosis only: every file handed over at once, as the old engine is, instead of the folder index) */
         if ((direct as { wholeFiles?: boolean }).wholeFiles) Object.assign(src, { docs: d.docs, index: undefined });

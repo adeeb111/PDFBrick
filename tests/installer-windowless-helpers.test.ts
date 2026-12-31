@@ -14,7 +14,7 @@ it('the window holds the mark the installer looks for, and helpers make none', (
   expect(name).toBe('Local\\PDFBrick.Window');
   expect(hooks).toContain(`OpenMutexW(i 0x00100000, i 0, w "${name}")`);
   /* made only for the window: after `pdfbrick mcp` returns early and not for command-line runs */
-  expect(main.indexOf('if !cli_run { tray::hold_window_mark(); }')).toBeGreaterThan(main.indexOf('mcp::serve('));
+  expect(main.indexOf('if !cli_run { tray::hold_window_mark(); }')).toBeGreaterThan(main.indexOf('agents::helper('));
 });
 
 it('both setup checks use it, and fall back to any pdfbrick.exe for a copy that makes no mark', () => {

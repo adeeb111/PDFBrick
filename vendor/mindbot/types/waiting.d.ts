@@ -1,6 +1,9 @@
 import { type Turn } from './turn';
 export declare const WAITING_KEYS: Partial<Record<NonNullable<Turn['waiting']>, string>>;
 export declare const WHICH_ASKED = "ask.whichpending";
+export declare const askCut: (q: string[]) => void;
+/** Those the message before asked about, once. */
+export declare const cutNow: () => string[];
 export declare function waitingOn(): Turn['waiting'];
 export declare function turnNo(): number;
 export declare function nextTurnNo(): number;
@@ -14,7 +17,7 @@ export declare const guessed: () => {
         words: string[];
     };
 };
-export declare function openTurn(text: string, prev?: string, whole?: boolean): Turn;
+export declare function openTurn(text: string, prev?: string, whole?: boolean, doing?: boolean): Turn;
 export declare const GREET_CUE: RegExp;
 export declare const NAMED: RegExp;
 export declare const TAUGHT_BY_A_WORD: RegExp;

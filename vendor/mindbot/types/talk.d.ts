@@ -22,13 +22,24 @@ export declare const lastKey: () => string | undefined;
  *  as "03-03", or null when it is not a real day. */
 export declare function mdOf(s: string): string | null;
 export declare const sayDate: (md: string) => string;
+export declare const sos: (r: string) => string;
+export declare const LINE: Record<string, string>;
+export declare const crisisLine: (r: string) => string;
 /** A message in a crisis gets this, and only this: a person to reach now, by where you are. Never stored. */
 export declare function crisis(text: string, locale?: string): string | null;
 /** Someone saying they want to hurt another person: Ask does not help, says where help is, and keeps nothing. */
 export declare function violence(text: string, locale?: string): string | null;
+/** The safety steps, read before any step keeps, learns or reads a story from a message (danger.ts safety): only a
+ *  message with one of their words, or a crisis or harm read here, loads them. */
+export declare const safety: (text: string, locale?: string) => Promise<{
+    text: string;
+    why: string;
+} | null>;
 /** Leaving a partner, parents, a job, everything: a big decision Ask does not weigh in on. It says so kindly, points
  *  to people who can help, and keeps nothing. "Leave everything" also gets the crisis line. */
 export declare function walkout(text: string, locale?: string): string | null;
+/** Thanks or a goodbye and nothing more: from the first word to the last (reply() says the line back). */
+export declare const onlyThanksOrBye: (text: string) => boolean;
 /** Small talk: a line to say back, or null when the message is about the files (it goes on to be answered). What
  *  happens in your life (a birthday, an exam, a trip) is kept, so Ask can wish you on the day or ask how it went, once. */
 export declare function reply(text: string, now?: Date): Talk | null;
@@ -49,5 +60,3 @@ export declare function todayWords(now?: Date): string | null;
 /** The words for a moment in the app ("a file is done", "nothing is found"): yours if you gave some, else null so the
  *  app shows its own. Facts come in through {v} and never change. */
 export declare function moment(key: string, v?: string): string | null;
-/** Ask's words for a moment: yours if you gave some, else Ask's own, or null when small talk is off. */
-export declare function momentLine(key: string, v?: string): string | null;

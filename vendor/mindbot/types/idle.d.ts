@@ -1,3 +1,5 @@
+/** How long that is unless an app says otherwise: a minute (Adeeb, 29 December 2026). The one place it is set. */
+export declare const RESTS_AFTER = 60000;
 /** A module that builds something big registers how to let it go. The same function is registered once; the
  *  returned function takes it back. */
 export declare const onIdle: (release: () => void) => (() => void);

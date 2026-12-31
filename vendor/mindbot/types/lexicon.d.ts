@@ -5,8 +5,8 @@ export declare function loadLex(words?: Iterable<string>): Promise<void>;
 export declare function loadLexFor(...texts: string[]): Promise<void>;
 /** Every word of these texts, as any reader may split them: whole ("warm-blooded"), and at hyphens and digits */
 export declare function wordsOf(...texts: string[]): Set<string>;
-export declare const lexMisses: () => string[];
 /** Whether WordNet has the word as a verb, an adjective, an adverb. */
+export declare const isNounWord: (w: string) => boolean;
 export declare const isVerbWord: (w: string) => boolean;
 export declare const isAdjWord: (w: string) => boolean;
 export declare const isAdvWord: (w: string) => boolean;

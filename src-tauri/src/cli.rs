@@ -120,7 +120,7 @@ Example
 ";
 
 /// `within`: the folders the input and --with files must be in when they are opened (resolved); none: anywhere.
-pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64, pub within: Vec<PathBuf>, /** started for an AI app (mcp.rs): see for_ai_name */ pub for_ai: bool }
+pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64, pub within: Vec<PathBuf>, /** started for an AI app (agents.rs): see for_ai_name */ pub for_ai: bool }
 
 /// 90, 90s, 10m, 1h → seconds; None when it is not a length of time.
 fn seconds(s: &str) -> Option<u64> {
@@ -585,7 +585,7 @@ pub fn cli_name(app: AppHandle, name: String) -> Result<String, String> { let s 
 #[tauri::command]
 pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { let (o, _) = for_ai_eyes(job(&app)?.job.for_ai, text, String::new()); print(&o, ""); Ok(()) }
 /// What is printed while an AI app is chosen in Settings, without the words the person hides from AI (an AI app with a
-/// skill reads the console). A run for mcp.rs is handed over whole: it hides them itself.
+/// skill reads the console). A run for agents.rs is handed over whole: it hides them itself.
 fn for_ai_eyes(mcp: bool, out: String, err: String) -> (String, String) {
     if mcp || crate::aiswitch::mode() != "mcp" { return (out, err); }
     match crate::hidden::Hidden::now() { Ok(h) => (h.hide_lines(&out), h.hide_lines(&err)), Err(e) => (String::new(), format!("{e}\n")) }
@@ -608,7 +608,7 @@ fn one_line(s: &str, most: usize, middle: bool) -> String {
 fn question(j: &Job, name: &str, steps: &[String]) -> String {
     const SHOWN: usize = 12;
     let n = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
-    let path = |p: &Path| one_line(&crate::mcp::usual(p), 90, true);
+    let path = |p: &Path| one_line(&crate::paths::usual(p), 90, true);
     let mut l = vec!["An AI app asks to run a workflow on your files.".to_string(), String::new(), format!("Workflow: {}", one_line(name, 70, false)), format!("File: {}", j.withs.first().map(|p| path(p)).unwrap_or_default()), String::new(), "Steps:".into()];
     l.extend(steps.iter().take(SHOWN).enumerate().map(|(i, s)| format!("  {}. {}", i + 1, one_line(s, 110, false))));
     if steps.len() > SHOWN { l.push(format!("  and {} more steps", steps.len() - SHOWN)); }
@@ -690,7 +690,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     if s.job.for_ai && written.len() >= MOST_FOR_AI { return Err(format!("more than {MOST_FOR_AI} files: the rest were not written")); }
     /* kept to folders: the folder is looked up again now, so a link put in its place during the run leads nowhere */
     /* (read_text's own result goes to the folder `pdfbrick mcp` made for that call) */
-    let own = std::fs::canonicalize(crate::mcp::temp_base()).ok();
+    let own = std::fs::canonicalize(crate::agents::temp_base()).ok();
     let target = if s.job.within.is_empty() { target } else {
         let dir = target.parent().and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| s.job.within.iter().chain(own.iter()).any(|f| d.starts_with(f))).ok_or("The result's folder is not one PDFBrick may use here.")?;
         dir.join(target.file_name().ok_or("No file name.")?)
@@ -704,7 +704,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         else { write_new(&target, &bytes)? };
     if s.job.for_ai { mark_from(&s.job, &target); }
     written.push(target.clone());
-    Ok(crate::mcp::usual(&target))
+    Ok(crate::paths::usual(&target))
 }
 
 /// What an AI app changed in the file just written, for the person to look at as they open it (review.rs).

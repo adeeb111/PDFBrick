@@ -1,16 +1,14 @@
-import type { MindBotV2 } from './developmental/v2';
 import type { Kept } from './space';
 import type { Ledger } from './ledger';
-/** What forgetting reaches that only the MindBot knows: its research engine (opened if needed, null when there is
- *  none to reach; it throws when there is one it could not open, so the forget stays pending), where its curriculum
- *  is kept, its indexing record, its ledger of sources (lifecycle.ts: the tombstone and the journal of what each
+/** What forgetting reaches that only the MindBot knows: where its fact table is kept, its indexing record, its ledger of sources (lifecycle.ts: the tombstone and the journal of what each
  *  forget still has to reach) and the documents waiting for a study pass. */
 export interface Reach {
-    engine?: () => Promise<MindBotV2 | null>;
     kept?: Pick<Kept, 'getItem' | 'setItem'>;
     indexing?: () => {
         forget(): void;
     };
+    /** lets go of what an older version's research engine kept, lines of files among it (old-engine.ts); throws when it would not go */
+    older?: () => Promise<void>;
     ledger?: Ledger;
     queued?: {
         drop(match: (path: string) => boolean): number;
@@ -29,17 +27,15 @@ export interface Forgotten {
     scholar: boolean;
     knowledge: boolean;
     graph: boolean;
-    engine: boolean;
-    claims: number;
     failed: string[];
-    vocab?: boolean; /** rows of the one fact table (fact-table.ts), from either engine */
+    vocab?: boolean; /** rows of the one fact table (fact-table.ts) */
     facts?: boolean; /** the folder index on disk */
     folder?: boolean; /** things you typed that held words hidden in the file (forgetTyped) */
     typed?: number; /** what was kept about it elsewhere: opened-for questions, notes, pins */
     derived?: boolean;
 }
 /** Every store a forget reaches, in order: the journal (lifecycle.ts) keeps those not yet reached. */
-export declare const STORES: readonly ['folder', 'files', 'scholar', 'knowledge', 'graph', 'vocab', 'engine', 'facts', 'claims', 'derived'];
+export declare const STORES: readonly ['folder', 'files', 'scholar', 'knowledge', 'graph', 'vocab', 'facts', 'derived', 'older'];
 /** Forgets one document from every store. A journalled operation: the tombstone (and the list of stores to reach) is
  *  written to the ledger first, then each store is reached and ticked off; a store that fails stays on the list and
  *  is retried each turn (finishForgets), and the tombstone keeps the document from being learned again meanwhile.
@@ -86,11 +82,9 @@ export declare function forgetFolder(folder: string, reach?: Reach): Promise<num
  *  the indexing record. How many documents any store held something of. Throws NotWhole, after doing all it could,
  *  when a store could not be reached. */
 export declare function forgetFiles(paths: string[], reach?: Reach): Promise<number>;
-/** Everything the namespace keeps, in storage and in memory. `before` runs first (the host's research refresh, the
- *  engine cleared), `after` last (a made engine opened again on the empty namespace). Never throws. */
+/** Everything the namespace keeps, in storage and in memory. `before` runs first. Never throws. */
 export declare function forgetEverything(o: {
     before?: (() => unknown)[];
-    after?: (() => unknown)[];
     space: string;
     indexing?: () => {
         forget(): void;

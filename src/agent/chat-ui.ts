@@ -638,11 +638,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       <button class="iconbtn press" data-settings aria-expanded="false" aria-label="${esc(en('Ask settings'))}" title="${esc(en('Ask settings'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
       <button class="iconbtn press" data-clear aria-label="${esc(en('Clear the chat'))}" title="${esc(en('Clear the chat'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       <button class="iconbtn press" data-close aria-label="${esc(en('Close'))}" title="${esc(en('Close'))} (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-    <div class="asktabs" role="tablist" aria-label="${esc(en('Ask'))}"><button role="tab" class="press" data-tab="chat" aria-selected="true">${esc(en('Chat'))}</button><button role="tab" class="press" data-tab="memory" aria-selected="false">${esc(en('Memory'))}</button><button role="tab" class="press" data-tab="academy" aria-selected="false">${esc(en('Academy'))}</button></div>
+    <div class="asktabs" role="tablist" aria-label="${esc(en('Ask'))}"><button role="tab" class="press" data-tab="chat" aria-selected="true">${esc(en('Chat'))}</button><button role="tab" class="press" data-tab="memory" aria-selected="false">${esc(en('Memory'))}</button></div>
     <section class="askbookbar" data-bookbar aria-label="${esc(en('What Ask reads here'))}" hidden></section>
     <div class="askmenu" role="menu" data-menu hidden></div>
     <section class="askpane" data-pane="memory" role="tabpanel" hidden></section>
-    <section class="askpane" data-pane="academy" role="tabpanel" hidden></section>
     <section class="asksheet" data-sheet aria-label="${esc(en('Ask settings'))}" hidden></section>
     <section class="asksetup" data-setupcard aria-label="${esc(en('Set up'))}" hidden></section>
     <div class="chatlog"></div>
@@ -662,8 +661,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   void import('../mindbot/client').then(c => c.warm()).catch(() => { /* it starts with the first question instead (no worker here) */ });
   document.querySelectorAll('[data-act="suggest"], [data-r="ask"], .nb-askbtn').forEach(b => b.setAttribute('aria-pressed', 'true'));
   if (bk) { const bar = el.querySelector<HTMLElement>('[data-bookbar]')!; bar.hidden = false; void bk.strip(bar); }
-  /* Chat, Memory and Academy (MindBot's three, trial): Memory and Academy are MindBot's own (src/mindbot/mind-ui.ts), and
-     Ask's own Memory window stays one button away */
+  /* Chat and Memory: Memory is MindBot's own (src/mindbot/mind-ui.ts), and Ask's own Memory window stays one button away */
   const tab = async (to: string) => {
     for (const b of el.querySelectorAll<HTMLElement>('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === to));
     for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askfoot, .asksetup, .askbookbar')) x.style.display = to === 'chat' ? '' : 'none';
@@ -671,7 +669,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (to === 'chat') { el.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
     const pane = el.querySelector<HTMLElement>(`[data-pane="${to}"]`)!;
     pane.innerHTML = `<div data-mbbox><p class="hint">${esc(en('Reading what MindBot keeps…'))}</p></div>`;
-    await (await import('../mindbot/mind-ui')).fillMind(pane.querySelector<HTMLElement>('[data-mbbox]')!, to === 'academy' ? 'academy' : 'memory', { start: true });
+    await (await import('../mindbot/mind-ui')).fillMind(pane.querySelector<HTMLElement>('[data-mbbox]')!, { start: true });
   };
   el.querySelector('.asktabs')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]'); if (b) void tab(b.dataset.tab!); });
   const log = el.querySelector<HTMLElement>('.chatlog')!, input = el.querySelector<HTMLInputElement>('[data-say]')!;
@@ -755,7 +753,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         <p class="asklbl">${esc(en('Acts'))}</p><p class="askline">${esc(en('Flows run only when you press Run. Your text changes only when you press Replace or Insert below, and Undo takes it back.'))}</p>
         <p class="asklbl">${esc(en('Your agent (MCP)'))}</p><p class="askline">${esc(agentOn() ? en('On. Talk to it in its own app: it can use PDFBrick\'s tools once PDFBrick is in its settings.') : en('Off. Choose Your agent above to let an AI app on this PC use PDFBrick\'s tools.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
       <section><h4>${esc(en('Answers'))}</h4>
-        <p class="askline">${esc(en('MindBot answers, on this PC. What it keeps and learns is in its Memory and Academy tabs.'))}</p></section>`;
+        <p class="askline">${esc(en('MindBot answers, on this PC. What it keeps and learns is in its Memory tab.'))}</p></section>`;
   };
   const toggleSheet = async (show = sheet.hidden) => {
     if (show) { void toggleMenu(false); sheet.style.top = `${el.querySelector('header')!.offsetHeight}px`; await drawSheet(); }

@@ -289,7 +289,7 @@ export async function runCli(job: CliJob) {
             /* (a form that did not take an answer: what those fields take, so that the next call can give it) */
             if (def.id === 'form-data' && given && flags.has('answers')) { const s = await refusedAnswers(locked && id ? controller.current(id).bytes : given, flags.get('answers')!, [...said, ...warned].join('\n')).catch(() => ''); if (s) { if (json) warned.push(s); else warn(s); } }
             if (unlike) { const s = `${unlike === 1 ? '1 page' : `${unlike} pages`} could not be compared with the original: look through the file before you rely on it`; if (json) warned.push(s); else warn(s); }
-            /* an AI app reading a file is told what a person looking at it would not see (mcp.rs hands this on apart from the text) */
+            /* an AI app reading a file is told what a person looking at it would not see (agents.rs hands this on apart from the text) */
             if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(locked && id ? controller.current(id).bytes : given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
             if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */

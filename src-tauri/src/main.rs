@@ -3,7 +3,8 @@
 
 mod acrobat;
 mod rights;
-mod mcp;
+mod agents;
+mod paths;
 mod skill;
 mod hidden;
 mod review;
@@ -59,8 +60,8 @@ fn main() {
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     #[cfg(target_os = "linux")]
     { linux::where_started(true); linux::own_folders(); }
-    // pdfbrick mcp: an MCP server for AI apps on this PC, over stdin and stdout (mcp.rs); no window
-    if args.get(1).map(String::as_str) == Some("mcp") { mcp::serve(&args[2..]); }
+    // pdfbrick mcp: what an AI app on this PC starts; it passes messages to the PDFBrick that is open (agents.rs); no window
+    if args.get(1).map(String::as_str) .is_some_and(|a| matches!(a, "mcp" | "--mcp")) { std::process::exit(agents::helper()); }
     let args = match cli::with_settings(args, &mut std::io::stdin()) { Ok(a) => a, Err(e) => cli::finish("", &format!("{e}\n"), 2) };
     let job = match cli::parse(&args) {
         cli::Parsed::App => { #[cfg(target_os = "linux")] linux::with_full_paths(); None }
@@ -137,6 +138,8 @@ fn main() {
                 .on_navigation(own_page)
                 .build()?;
             if in_tray { tray::start_hidden(app.handle()); }
+            // AI apps come in only while Your agent is chosen; one that cannot is told in Settings (agents_get)
+            if let Err(e) = agents::follow_switch(app.handle()) { eprintln!("PDFBrick: AI apps cannot come in: {e}"); }
             Ok(())
         })
         // Files dropped on the window are the person's choice: the page may read them.
@@ -163,7 +166,7 @@ fn main() {
         // the app's commands answer the main window only: another window (the audience's in presenter view, a print
         // preview) can call none of them
         .invoke_handler({
-            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::cut_save, files::cut_save_end, files::saves_done, files::saves_from, files::pick_files, files::import_recent, files::forget_opened, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, acrobat::has_acrobat, acrobat::open_in_acrobat, acrobat::open_with, rights::rights_call, rights::rights_keep, rights::rights_kept, rights::rights_device, incoming::incoming_new, incoming::incoming_write, incoming::incoming_done, incoming::incoming_drop, ai::ai_save_key, ai::ai_has_key, ai::ai_addresses, ai::ai_forget_address, ai::ai_ask_first_get, ai::ai_ask_first_set, ai::ai_dont_send, ai::ai_cancel, ai::ai_ask, ai::ai_models, ai::ai_shown, ai::ai_answer, ai::ai_exe_path, skill::skill_state, hidden::ai_hidden_get, hidden::ai_hidden_set, hidden::ai_hidden_show, review::review_get, review::review_original, review::review_done, cli::cli_review, skill::skill_set, ai::ai_mcp_folder, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, files::allow_again, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::forget_watch_folder, together::together_folders, together::together_pick, together::together_forget, together::together_records, together::together_files, together::together_read, together::together_write, site::pick_site_folder, site::list_site_files, site::read_site_file, site::write_site_file, site::finish_site_files, site::open_site_page, archive::archive_open, archive::archive_read, archive::archive_new, archive::archive_add, archive::archive_copy, archive::archive_drop, archive::archive_done, asklang::ask_languages, asklang::ask_languages_open, aiswitch::ai_switch_get, aiswitch::ai_switch_set, index::search_folders, index::add_search_folder, index::remove_search_folder, index::known_folders, index::add_known_folder, index::trash_search_file, index::look_search_file, index::rename_search_file, index::list_search_files, index::read_search_file, pageview::show_page, pageview::open_page, pageview::spell_in, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done, taskicon::set_task_icon, bricks::brick_disk, bricks::brick_read, bricks::brick_write, tray::set_tray, tray::set_autostart, meaning::meaning_read, meaning::meaning_ready, meaning::pack_read, tray::tray_stay, tray::tray_hides, kept::kept_list, kept::kept_read, kept::kept_restore, kept::kept_forget, cli::cli_name, cli::cli_part, cli::flow_ask]);
+            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::cut_save, files::cut_save_end, files::saves_done, files::saves_from, files::pick_files, files::import_recent, files::forget_opened, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, acrobat::has_acrobat, acrobat::open_in_acrobat, acrobat::open_with, rights::rights_call, rights::rights_keep, rights::rights_kept, rights::rights_device, incoming::incoming_new, incoming::incoming_write, incoming::incoming_done, incoming::incoming_drop, ai::ai_save_key, ai::ai_has_key, ai::ai_addresses, ai::ai_forget_address, ai::ai_ask_first_get, ai::ai_ask_first_set, ai::ai_dont_send, ai::ai_cancel, ai::ai_ask, ai::ai_models, ai::ai_shown, ai::ai_answer, ai::ai_exe_path, skill::skill_state, hidden::ai_hidden_get, hidden::ai_hidden_set, hidden::ai_hidden_show, review::review_get, review::review_original, review::review_done, cli::cli_review, skill::skill_set, agents::agents_get, agents::agents_allow, agents::agents_add_folder, agents::agents_drop_folder, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, files::allow_again, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::forget_watch_folder, together::together_folders, together::together_pick, together::together_forget, together::together_records, together::together_files, together::together_read, together::together_write, site::pick_site_folder, site::list_site_files, site::read_site_file, site::write_site_file, site::finish_site_files, site::open_site_page, archive::archive_open, archive::archive_read, archive::archive_new, archive::archive_add, archive::archive_copy, archive::archive_drop, archive::archive_done, asklang::ask_languages, asklang::ask_languages_open, aiswitch::ai_switch_get, aiswitch::ai_switch_set, index::search_folders, index::add_search_folder, index::remove_search_folder, index::known_folders, index::add_known_folder, index::trash_search_file, index::look_search_file, index::rename_search_file, index::list_search_files, index::read_search_file, pageview::show_page, pageview::open_page, pageview::spell_in, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done, taskicon::set_task_icon, bricks::brick_disk, bricks::brick_read, bricks::brick_write, tray::set_tray, tray::set_autostart, meaning::meaning_read, meaning::meaning_ready, meaning::pack_read, tray::tray_stay, tray::tray_hides, kept::kept_list, kept::kept_read, kept::kept_restore, kept::kept_forget, cli::cli_name, cli::cli_part, cli::flow_ask]);
             move |invoke: tauri::ipc::Invoke| {
                 let (label, own) = (invoke.message.webview().label().to_string(), ai::WINDOW_COMMANDS.contains(&invoke.message.command()));
                 // (the window that shows what will go to an AI model has its two commands, and the main window has not)
@@ -178,6 +181,7 @@ fn main() {
             tauri::RunEvent::ExitRequested { code: None, api, .. } if cli_run && cli::CLOSING.load(std::sync::atomic::Ordering::SeqCst) => api.prevent_exit(),
             // owner files (~$Report.docx) this run left beside shared files go, so Office users stop seeing it open
             tauri::RunEvent::Exit => {
+                agents::close();
                 /* (the window is gone, but a save that writes into its file is never ended half way) */
                 #[cfg(target_os = "linux")]
                 files::writes_done(true);

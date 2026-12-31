@@ -171,7 +171,7 @@ pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
     crate::files::off_thread(move || {
         /* one answer whether the path is missing or outside the font folders, so this never tells the page which files exist */
         const NO: &str = "Only installed fonts can be read.";
-        if crate::mcp::network(&path) { return Err(NO.into()); }
+        if crate::paths::network(&path) { return Err(NO.into()); }
         installed(&font_dirs(), Path::new(&path)).map(tauri::ipc::Response::new).ok_or_else(|| NO.to_string())
     }).await
 }

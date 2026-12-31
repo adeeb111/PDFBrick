@@ -1,7 +1,6 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
    (no automatic uploads, no telemetry, editing offline) say so. Also: PDFBrick's tools for AI apps on this PC (MCP). */
-import { onLinux } from '../core/system';
 import { agentOn, aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
@@ -43,7 +42,8 @@ export function intelligenceHtml(): string {
   const mcp = `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
     <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>
+    <p class="hint packs-hint">${esc(t('Keep PDFBrick open while the AI app uses it.'))}</p>
+    <div data-door></div>
     <h1 class="packs-h">${esc(t('Teach your AI app'))}</h1>
     <p class="hint packs-hint">${esc(t('A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.'))}</p>
     <div class="kept airows">${SKILL_APPS.map(([id, name, where]) => `<div class="pack"><div><p class="lbl">${esc(name)}</p><p class="hint" dir="ltr">${esc(where)}</p></div><button class="secondary press" data-skill="${id}" disabled>${esc(t('Add'))}</button></div>`).join('')}</div>`;
@@ -168,10 +168,8 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   })());
   void (async () => {
     const pre = root.querySelector<HTMLElement>('[data-mcp]'); if (!pre) return;
-    const { invoke } = await import('@tauri-apps/api/core');
-    const exe = await invoke<string>('ai_exe_path').catch(() => (onLinux() ? 'pdfbrick' : 'PDFBrick.exe'));
-    const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || (onLinux() ? '/home/you/Documents' : 'C:\\Work');
-    pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
+    pre.textContent = await (await import('../agent/ask-setup')).agentSettings();
+    void (await import('./agent-door')).wireDoor(root);
     root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
   })();
 }

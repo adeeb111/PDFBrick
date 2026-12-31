@@ -19,6 +19,10 @@ export declare const MOMENTS: [string, string, RegExp][];
 export declare const MOMENT_NAME: Record<string, string>;
 /** Ask's own words for a moment, when you have given it none: what the app shows (a toast, a busy card) uses this. */
 export declare const MOMENT_LINES: Record<string, string[]>;
+/** The day of a reminder said once, or null for one that comes back. */
+export declare const onceDay: (r: string) => string | null;
+/** A time of day as said in a message. */
+export declare const SAID_TIME: RegExp;
 /** "8", "8pm", "20:30", "8:15 am" as "HH:MM", or null. */
 export declare function timeOf(s: string): string | null;
 export interface Every {
@@ -53,6 +57,10 @@ export type Instruction = {
 } | {
     kind: 'every';
     every: Every;
+} | {
+    kind: 'when';
+    what: string;
+    not?: string;
 };
 /** What a message asks of Ask's voice, or null. `lastKey` is the moment Ask last spoke for ("say it like ... instead"). */
 export declare function instruction(text: string, lastKey?: string, mdOf?: (s: string) => string | null): Instruction | null;

@@ -1,3 +1,4 @@
+import { opposites } from './wordnet';
 /** what chain needs of a kept claim */
 export interface Fact {
     q: string;
@@ -15,12 +16,14 @@ export interface Fact {
 }
 export interface Chained {
     text: string;
-    why: string;
+    why: string; /** the sentences it rests on */
+    rests: string[];
 }
-/** Loads the table once (about 10 KB). A failure leaves it empty for now: comparisons are then read only as said, and
+/** Loads the roles of roles once, and the packed WordNet with them. A failure leaves it empty for now: comparisons are then read only as said, and
  *  the next call tries again. */
 export declare function loadRelations(): Promise<void>;
-/** an adjective's direct opposites ("old" -> "young", "new") */
-export declare function opposites(a: string): string[];
+export { opposites };
+/** Whether a role is one of a role: "grandmother", "sister-in-law". */
+export declare const composed: (r: string) => boolean;
 /** An answer worked out along a chain of told facts, or null when the question isn't one or no chain answers it. */
 export declare function chained(facts: Fact[], question: string, quote: (s: string) => string, isKind: (thing: string, kind: string) => boolean): Chained | null;

@@ -784,13 +784,6 @@ fn names(r: &Value) -> Vec<String> {
         .filter_map(|m| m["name"].as_str().map(|n| n.trim_start_matches("models/").to_string())).collect()
 }
 
-/// The folder an AI app is kept to in the settings shown for it: the person's Documents (PB-A13).
-#[tauri::command]
-pub fn ai_mcp_folder(app: tauri::AppHandle) -> Option<String> {
-    use tauri::Manager;
-    app.path().document_dir().ok().filter(|d| d.is_dir()).map(|d| d.to_string_lossy().into_owned())
-}
-
 /// Where this PDFBrick is, for an AI app's MCP settings (pdfbrick mcp).
 #[tauri::command]
 pub fn ai_exe_path() -> String { crate::store::exe_for_others() }

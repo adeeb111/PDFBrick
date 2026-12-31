@@ -127,8 +127,3 @@ export async function grammar(text: string): Promise<{ issues: import('./bridge'
   const r = await call<FromWorker>({ type: 'grammar', id: next++, text }, 20_000);
   return r.type === 'grammared' ? { issues: r.issues, fixed: r.fixed } : null;
 }
-/** "Study a little now": two slices of MindBot's curriculum, in its worker (it never studies on its own here). */
-export async function studyNow(): Promise<number> {
-  const r = await call<FromWorker>({ type: 'study', id: next++ }, WARM_WAIT);
-  return r.type === 'studied' ? r.slices : 0;
-}

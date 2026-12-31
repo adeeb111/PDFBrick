@@ -9682,7 +9682,6 @@
     "one": "{n}টি পরীক্ষা ব্যর্থ।",
     "other": "{n}টি পরীক্ষা ব্যর্থ।"
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "এটি AI অ্যাপটিকে আপনার Documents ফোল্ডারে সীমিত রাখে। অন্য ফোল্ডারের জন্য পাথ বদলান।",
   "{n} of {m} pages compared.": "{m}টির মধ্যে {n}টি পৃষ্ঠা তুলনা করা হয়েছে।",
   "parts that could not be compared": "যে অংশগুলো তুলনা করা যায়নি",
   "Use {value} instead": "{value} ব্যবহার করুন",
@@ -11416,5 +11415,19 @@
   "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "যে অংশ রাখবেন তার ওপর টানুন, অথবা তীর কী ও Shift + তীর কী দিয়ে বেছে নিন। Enter সেটি রাখে, কিছু বাছা না থাকলে পুরোটা। Esc বাতিল করে।",
   "Screenshot": "স্ক্রিনশট",
   "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "কীবোর্ডে, ছবির ওপর: Enter একটি চিহ্ন যোগ করে, তীর কী সেটি সরায়, Shift + তীর কী মাপ বদলায়।",
-  "The regex search took too long and was stopped. Try a narrower pattern.": "রেগেক্স খোঁজায় অনেক বেশি সময় লাগছিল, তাই থামানো হয়েছে। আরও নির্দিষ্ট প্যাটার্ন চেষ্টা করুন।"
+  "The regex search took too long and was stopped. Try a narrower pattern.": "রেগেক্স খোঁজায় অনেক বেশি সময় লাগছিল, তাই থামানো হয়েছে। আরও নির্দিষ্ট প্যাটার্ন চেষ্টা করুন।",
+  "AI apps can’t reach PDFBrick: {why}": "AI অ্যাপ PDFBrick-এ পৌঁছাতে পারছে না: {why}",
+  "Add a folder": "ফোল্ডার যোগ করুন",
+  "Asks you each time, with Windows Hello.": "প্রতিবার Windows Hello দিয়ে আপনাকে জিজ্ঞাসা করে।",
+  "Asks you each time. Your own files are never changed.": "প্রতিবার আপনাকে জিজ্ঞাসা করে। আপনার নিজের ফাইল কখনও বদলায় না।",
+  "Did not work": "কাজ হয়নি",
+  "Folders AI apps may use": "যেসব ফোল্ডার AI অ্যাপ ব্যবহার করতে পারে",
+  "Keep PDFBrick open while the AI app uses it.": "AI অ্যাপ ব্যবহার করার সময় PDFBrick খোলা রাখুন।",
+  "Make new files": "নতুন ফাইল তৈরি করা",
+  "None. An AI app can’t open any file.": "কোনোটি নয়। AI অ্যাপ কোনো ফাইল খুলতে পারবে না।",
+  "Read and check files": "ফাইল পড়া ও পরীক্ষা করা",
+  "Run your workflows": "আপনার ওয়ার্কফ্লো চালানো",
+  "What AI apps may do": "AI অ্যাপ যা করতে পারে",
+  "What they did last": "শেষবার যা করেছে",
+  "Without asking you.": "আপনাকে জিজ্ঞাসা না করে।"
 }

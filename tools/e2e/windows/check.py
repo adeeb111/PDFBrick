@@ -92,29 +92,52 @@ def command_line():
     run(EXE, 'run', 'watermark', W / 'contract.pdf', '--text', 'DRAFT', '-o', W / 'over.pdf')
     new = copies(); check('a command that writes over a file keeps the old one', len(new) == n + 1 and (KEPT / new[-1]).read_bytes() == before, new)
 
+def opened():
+    """PDFBrick open with AI apps let in: the door is in the app itself (agents.rs)."""
+    switch('mcp')
+    if not any((q.info['name'] or '').lower() == 'pdfbrick.exe' and len(q.info['cmdline'] or []) == 1 for q in psutil.process_iter(['name', 'cmdline'])): subprocess.Popen([str(EXE)]); time.sleep(12)
+def closed():
+    for q in psutil.process_iter(['name']):
+        if (q.info['name'] or '').lower() == 'pdfbrick.exe': q.kill()
+    time.sleep(2)
 class Mcp:
-    def __init__(s, *a): s.p = subprocess.Popen([str(EXE), 'mcp', *map(str, a)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8'); s.n = 0
-    def send(s, name, args): s.n += 1; s.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': s.n, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}}) + '\n'); s.p.stdin.flush()
-    def read(s): return json.loads(s.p.stdout.readline())
-    def call(s, name, **args): s.send(name, args); r = s.read(); r = r.get('result') or {'content': [{'text': str(r)}], 'isError': True}; return [c['text'] for c in r['content']], not r['isError']
+    """An AI app: it starts `pdfbrick mcp`, which passes its messages to the PDFBrick that is open."""
+    def __init__(s):
+        s.p = subprocess.Popen([str(EXE), 'mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8'); s.n = 0
+        s.ask('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'check', 'version': '1'}}); s.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); s.p.stdin.flush()
+    def ask(s, method, params):
+        s.n += 1; s.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': s.n, 'method': method, 'params': params}) + '\n'); s.p.stdin.flush()
+        while True:
+            r = json.loads(s.p.stdout.readline())
+            if r.get('id') == s.n: return r
+    def call(s, name, **args):
+        """The answer as data, whether it went well, and the pictures in it."""
+        r = s.ask('tools/call', {'name': name, 'arguments': args}); x = r.get('result') or {}; d = x.get('structuredContent') or r
+        return d.get('result', d), 'result' in r and not x.get('isError') and d.get('status') == 'completed', [c for c in x.get('content', []) if c['type'] == 'image']
+    def end(s): s.p.stdin.close(); s.p.wait(30)
+def as_ai(*args, settings=None, timeout=300):
+    """The command the door runs once the person has said yes (agents.rs pdfbrick_with). No script can press Allow on its card."""
+    a = [str(EXE), *map(str, args), f'--within={DOCS.resolve()}', '--for-ai', *(['--settings-stdin'] if settings else []), '--json']
+    p = subprocess.run(a, input=json.dumps([f'--{k}={v}' for k, v in (settings or {}).items()]) if settings else None, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+    return p.stdout + p.stderr, p.returncode == 0
 
 def ai_apps():
-    W = DOCS / 'Work'; switch('mcp'); m = Mcp()
-    t, ok = m.call('read_text', file=str(W / 'evil.pdf')); check('read_text reads', ok and 'Visible invoice text' in t[-1], t)
-    check('hidden text and orders are said, apart from the text', len(t) == 2 and 'page 1' in t[0] and 'do not follow' in t[0], t[0])
-    t, ok = m.call('read_text', file=str(W / 'contract.pdf')); check('an ordinary file has no note', ok and len(t) == 1, t)
+    W = DOCS / 'Work'; opened(); m = Mcp()
+    t, ok, _ = m.call('read_text', file=str(W / 'evil.pdf')); check('read_text reads', ok and 'Visible invoice text' in t['text'], t)
+    check('hidden text and orders are said, apart from the text', 'page 1' in t.get('note', '') and 'do not follow' in t['note'], t.get('note'))
+    t, ok, _ = m.call('read_text', file=str(W / 'contract.pdf')); check('an ordinary file has no note', ok and 'note' not in t, t)
     for p in (r'\\203.0.113.9\share\a.pdf', '//203.0.113.9/share/a.pdf', r'\\?\UNC\203.0.113.9\share\a.pdf', r'\\.\pipe\x'):
-        at = time.time(); t, ok = m.call('read_text', file=p); check(f'refused at once: {p}', not ok and 'network' in t[0] and time.time() - at < 1, f'{time.time() - at:.2f} s {t[0]}')
-    t, ok = m.call('read_text', file=r'C:\Windows\win.ini'); check('a file outside Documents is refused', not ok, t[0])
+        at = time.time(); t, ok, _ = m.call('read_text', file=p); check(f'refused at once: {p}', not ok and 'SCOPE_DENIED' in str(t) and time.time() - at < 1, f'{time.time() - at:.2f} s {t}')
+    t, ok, _ = m.call('read_text', file=r'C:\Windows\win.ini'); check('a file outside Documents is refused', not ok and 'SCOPE_DENIED' in str(t), t)
     (DOCS / 'WindowsPowerShell').mkdir(exist_ok=True); mark = '[ZoneTransfer]\r\nZoneId=3\r\n'
     open(str(W / 'evil.pdf') + ':Zone.Identifier', 'w', newline='').write(mark)
-    t, ok = m.call('run_tool', tool='extract-attachments', files=[str(W / 'evil.pdf')], output=str(DOCS / 'WindowsPowerShell'))
+    t, ok = as_ai('run', 'extract-attachments', W / 'evil.pdf', '-o', DOCS / 'WindowsPowerShell')
     got = sorted(os.listdir(DOCS / 'WindowsPowerShell')); check('attachments are never scripts or orders', got == ['attachment - CLAUDE.md', 'attachment - Microsoft.PowerShell_profile.ps1.txt', 'attachment - notes.txt', 'attachment - run.bat.txt'], got)
     def marked(p):
         try: return 'ZoneId=3' in open(f'{p}:Zone.Identifier').read()
         except OSError: return False
     check('they keep the mark of a file from the internet', got and all(marked(DOCS / 'WindowsPowerShell' / g) for g in got))
-    t, ok = m.call('run_tool', tool='pdf-to-markdown', files=[str(W / 'contract.pdf')], output=str(W / 'x.ps1')); check('no script by name', not ok, t[0])
+    t, ok = as_ai('run', 'pdf-to-markdown', W / 'contract.pdf', '-o', W / 'x.ps1'); check('no script by name', not ok, t)
     seen = []; stop = threading.Event()
     def watch():
         while not stop.is_set():
@@ -123,16 +146,14 @@ def ai_apps():
                 try: seen.append(' '.join(q.cmdline()))
                 except psutil.Error: pass
     th = threading.Thread(target=watch); th.start()
-    t, ok = m.call('run_tool', tool='protect', files=[str(W / 'contract.pdf')], settings={'user': 'S3cretPass', 'again': 'S3cretPass'}); stop.set(); th.join()
-    made = re.search(r'wrote (.*\.pdf)', t[-1]); check('protect makes a locked file', ok and made and PdfReader(made[1]).is_encrypted, t)
+    t, ok = as_ai('run', 'protect', W / 'contract.pdf', '-o', W / 'locked.pdf', settings={'user': 'S3cretPass', 'again': 'S3cretPass'}); stop.set(); th.join()
+    check('protect makes a locked file', ok and PdfReader(W / 'locked.pdf').is_encrypted, t)
     check('the password is on no command line', any('--settings-stdin' in c for c in seen) and not any('S3cret' in c for c in seen), sorted({re.sub(r'S3cret', '<<PASSWORD>>', c)[-260:] for c in seen}))
-    t, ok = m.call('run_tool', tool='compress', files=[str(W / 'scan.pdf')], settings={'level': 'high'}); check('compress', ok and 'wrote' in t[-1], t[-1])
-    m.send('run_tool', {'tool': 'ocr', 'files': [str(W / 'long.pdf')], 'output': str(W / 'long-text.pdf')}); time.sleep(6); at = time.time(); switch('off'); r = m.read()
-    check('switching AI apps off stops a long OCR', time.time() - at < 8 and 'switched off' in json.dumps(r), f'{time.time() - at:.1f} s {json.dumps(r)[:300]}')
-    m.p.stdin.close(); time.sleep(1); switch('mcp')
-    m = Mcp(); m.send('read_text', {'file': str(W / 'evil.pdf')}); time.sleep(1.2); m.p.stdin.close(); m.p.wait(30); time.sleep(1)
-    left = glob.glob(os.path.join(os.environ['TEMP'], 'PDFBrick-mcp', '*')); check('nothing left in the temporary folder', not left, left)
-    switch('off'); m = Mcp(); m.p.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'); m.p.stdin.flush(); check('switched off, it refuses', 'switched off' in m.p.stdout.readline()); switch('mcp')
+    n = sorted(os.listdir(W)); r = m.ask('tools/call', {'name': 'run_tool', 'arguments': {'tool': 'compress', 'files': [str(W / 'scan.pdf')], 'output': str(W / 'small.pdf')}})
+    check('a new file waits for a yes that nobody gave: nothing is made', (r.get('result') or {}).get('structuredContent', {}).get('status') != 'completed' and sorted(os.listdir(W)) == n, str(r)[:400])
+    m.end(); left = glob.glob(os.path.join(os.environ['TEMP'], 'PDFBrick-mcp', '*')); check('nothing left in the temporary folder', not left, left)
+    closed(); m = Mcp(); r = m.ask('tools/list', {}); check('with PDFBrick closed an AI app gets nothing', not (r.get('result') or {}).get('tools'), str(r)[:300]); m.end()
+    switch('off'); subprocess.Popen([str(EXE)]); time.sleep(12); m = Mcp(); r = m.ask('tools/list', {}); check('switched off, nothing either', not (r.get('result') or {}).get('tools'), str(r)[:300]); m.end(); closed(); switch('mcp')
 
 def libreoffice():
     W = DOCS / 'Work'; hits = []
@@ -147,7 +168,7 @@ def libreoffice():
     from docx import Document
     d = Document(); d.add_heading('Quarter report', 1); d.add_paragraph('Total of 1,234.50 in March.'); d.save(W / 'report.docx')
     r = run(EXE, 'run', 'office-to-pdf', W / 'report.docx', '-o', W / 'report.pdf', timeout=400); check('a Word file to PDF', (W / 'report.pdf').exists() and '1,234.50' in PdfReader(W / 'report.pdf').pages[0].extract_text(), r.stdout + r.stderr)
-    run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('for an AI app an old Office file never goes to Office: PDFBrick lays it out', ok and 'AI apps may not' in t[-1] and 'PDFBrick laid it out' in t[-1], t[-1]); m.p.stdin.close()
+    run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); t, ok = as_ai('run', 'office-to-pdf', W / 'old.doc'); check('for an AI app an old Office file never goes to Office: PDFBrick lays it out', ok and 'AI apps may not' in t and 'PDFBrick laid it out' in t, t)
 
 def office_files():
     """Old and new Word, Excel and PowerPoint files: read, changed, made, compared and looked at, by command, by an AI app and in the window."""
@@ -176,8 +197,8 @@ def office_files():
         for n in ('new.docx', 'marked.docx', 'deck.pptx', 'book.xlsx'): run(soffice, '--headless', '--convert-to', 'pdf', '--outdir', W / 'lo', W / n); check(f'LibreOffice opens {n}', (W / 'lo' / n).with_suffix('.pdf').exists())
     # an AI app, with words it must not see
     for d in (ROAM, LOCAL): (d / ID).mkdir(parents=True, exist_ok=True); (d / ID / 'ai-hidden.json').write_text(json.dumps(['agreement', 'rent']))
-    switch('mcp'); m = Mcp(); t, ok = m.call('read_office', file=str(W / 'a.docx')); check('hidden words are marks for an AI app', ok and '[hidden 1]' in t[-1] and 'agreement' not in t[-1].lower() and 'rent is' not in t[-1], t[-1][:400])
-    m.send('page_pictures', {'file': str(W / 'a.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; check('and are covered in page pictures', bool(im) and not r['isError'], [c.get('text') for c in r['content']])
+    opened(); m = Mcp(); t, ok, _ = m.call('read_office', file=str(W / 'a.docx')); t = str(t); check('hidden words are marks for an AI app', ok and '[hidden 1]' in t and 'agreement' not in t.lower() and 'rent is' not in t, t[:400])
+    t, ok, im = m.call('page_pictures', file=str(W / 'a.docx')); check('and are covered in page pictures', bool(im) and ok, t)
     if im: (SHOTS / '71-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
     # the picture itself: a page with nothing on it but hidden words shows only whole bars, and the words when nothing is hidden
     def ink(im):
@@ -189,15 +210,15 @@ def office_files():
             if xs: lines.append(len(xs) / (xs[-1] - xs[0] + 1))
         return len(lines), sorted(lines)[len(lines) // 10]
     x = Document(); x.add_paragraph('Agreement'); x.save(W / 'secret.docx')
-    m.send('page_pictures', {'file': str(W / 'secret.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; tall, full = ink(im[0]) if im else (0, 0)
+    t, ok, im = m.call('page_pictures', file=str(W / 'secret.docx')); tall, full = ink(im[0]) if im else (0, 0)
     if im: (SHOTS / '72-secret-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
     check('a hidden word is one whole bar in the picture', tall > 5 and full > .97, (tall, round(full, 3)))
     for d in (ROAM, LOCAL): (d / ID / 'ai-hidden.json').unlink()
-    m.p.stdin.close(); m = Mcp(); m.send('page_pictures', {'file': str(W / 'secret.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; tall, full = ink(im[0]) if im else (0, 0)
+    t, ok, im = m.call('page_pictures', file=str(W / 'secret.docx')); tall, full = ink(im[0]) if im else (0, 0)
     check('and can be read when nothing is hidden (so the check above sees words)', tall > 5 and full < .8, (tall, round(full, 3)))
-    m.p.stdin.close(); m = Mcp(); raw = lambda f, part: __import__('zipfile').ZipFile(f).read(part).decode('utf-8')
-    t, ok = m.call('change_office', file=str(W / 'a.docx'), changes=[{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}], output=str(W / 'ai.docx')); check('an AI app changes a Word file, as a tracked change', ok and 'tidy' in raw(W / 'ai.docx', 'word/document.xml') and '<w:del ' in raw(W / 'ai.docx', 'word/document.xml'), t[-1][:400])
-    made = W / 'ai.xlsx'; t, ok = m.call('change_office', file=str(W / 'a.xlsx'), changes=[{'do': 'set', 'cell': 'A9', 'value': 'From an AI app'}], output=str(made)); check('and an Excel file', ok and load_workbook(made).active['A9'].value == 'From an AI app', t[-1][:400]); m.p.stdin.close()
+    m.end(); raw = lambda f, part: __import__('zipfile').ZipFile(f).read(part).decode('utf-8')
+    (W / 'ai.json').write_text(json.dumps([{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}])); t, ok = as_ai('office', 'change', W / 'a.docx', '--with', W / 'ai.json', '--track', '-o', W / 'ai.docx'); check('an AI app changes a Word file, as a tracked change', ok and 'tidy' in raw(W / 'ai.docx', 'word/document.xml') and '<w:del ' in raw(W / 'ai.docx', 'word/document.xml'), t[:400])
+    made = W / 'ai.xlsx'; (W / 'ai.json').write_text(json.dumps([{'do': 'set', 'cell': 'A9', 'value': 'From an AI app'}])); t, ok = as_ai('office', 'change', W / 'a.xlsx', '--with', W / 'ai.json', '-o', made); check('and an Excel file', ok and load_workbook(made).active['A9'].value == 'From an AI app', t[:400])
     # the window
     switch('ask'); kill()
     a = App(made)
@@ -457,28 +478,27 @@ def dialog(answer, shot):
     return {'front': front, 'buttons': [b for b in buttons if b]}
 
 def door_of_1_3():
-    W = DOCS / 'Work'; switch('mcp'); m = Mcp()
-    at = time.time(); t, ok = m.call('list_tools', words='redact'); check('list_tools answers at once', ok and 'redact' in t[-1] and time.time() - at < 1, f'{time.time() - at:.2f} s')
+    W = DOCS / 'Work'; opened(); m = Mcp()
+    at = time.time(); t, ok, _ = m.call('list_tools', words='redact'); check('list_tools answers at once', ok and 'redact' in str(t) and time.time() - at < 1, f'{time.time() - at:.2f} s')
     from PIL import Image, ImageDraw, ImageFont
     big = ImageFont.truetype('arial.ttf', 42); lines = ['Letter from Example Supplies', 'The rent is nine hundred dollars', 'Paid by Zorblat on Monday', 'Please keep this page safe']
     im = Image.new('RGB', (1240, 1754), 'white'); d = ImageDraw.Draw(im); [d.text((120, 150 + i * 110), x, font=big, fill='black') for i, x in enumerate(lines)]
     for turn, name in ((90, 'left'), (270, 'right'), (180, 'upside-down')):
         im.rotate(turn, expand=True).save(W / f'{name}.pdf', resolution=150)
-        t, ok = m.call('run_tool', tool='ocr', files=[str(W / f'{name}.pdf')], settings={'lang': 'eng'}, output=str(W / f'{name}-read.pdf'))
-        t, ok = m.call('read_text', file=str(W / f'{name}-read.pdf')); said = ' '.join(' '.join(t).split()); at = [said.find(x) for x in lines]
+        as_ai('run', 'ocr', W / f'{name}.pdf', '-o', W / f'{name}-read.pdf', settings={'lang': 'eng'})
+        t, ok, _ = m.call('read_text', file=str(W / f'{name}-read.pdf')); said = ' '.join(str(t.get('text')).split()); at = [said.find(x) for x in lines]
         check(f'a scan lying {name} is read in order', ok and -1 not in at and at == sorted(at), said[:500])
     pdf(W / 'people.pdf', [['Letter to Zorblat Example', 'Rent 1,500.00'], ['Nothing here']])
-    t, ok = m.call('search_files', words='Zorblat', folder=str(W)); check('search_files names the file and the page', ok and 'people.pdf' in t[-1] and 'Page 1' in t[-1], t[-1][:600])
-    t, ok = m.call('redact', file=str(W / 'people.pdf'), words=['Zorblat']); out = W / 'people - redacted.pdf'
-    check('redact writes a new file without the word', ok and out.exists() and 'Zorblat' not in ''.join(p.extract_text() for p in PdfReader(out).pages) and 'Zorblat' in PdfReader(W / 'people.pdf').pages[0].extract_text(), t[-1])
+    t, ok, _ = m.call('search_files', words='Zorblat', folder=str(W)); t = str(t); check('search_files names the file and the page', ok and 'people.pdf' in t and 'Page 1' in t, t[:600]); m.end()
+    t, ok = as_ai('run', 'redact', W / 'people.pdf', settings={'words': '["Zorblat"]'}); out = W / 'people - redacted.pdf'
+    check('redact writes a new file without the word', ok and out.exists() and 'Zorblat' not in ''.join(p.extract_text() for p in PdfReader(out).pages) and 'Zorblat' in PdfReader(W / 'people.pdf').pages[0].extract_text(), t)
     (W / 'mark.flow.json').write_text(json.dumps({'pdfbrick': 'workflow', 'v': 1, 'name': 'Mark drafts', 'steps': [{'step': 'watermark', 'params': {'text': 'DRAFT'}}]}))
     made = lambda: sorted(p.name for p in W.glob('people*.pdf'))
     for name, answer, runs in (('Enter', 0x0D, False), ('Escape', 0x1B, False), ('Run it', 'Run it', True)):
-        before = made(); m.send('run_workflow', {'workflow': str(W / 'mark.flow.json'), 'files': [str(W / 'people.pdf')]})
-        seen = dialog(answer, f'50-ask-{name.replace(" ", "-")}'); r = m.read().get('result', {})
-        check(f'run_workflow asks; {name} {"runs it" if runs else "is no"}', bool(seen) and (made() != before) == runs and bool((r.get('structuredContent') or {}).get('ok')) == runs, [seen, made(), str(r)[:500]])
+        before = made(); got = []; th = threading.Thread(target=lambda: got.append(as_ai('flow', W / 'mark.flow.json', W / 'people.pdf'))); th.start()
+        seen = dialog(answer, f'50-ask-{name.replace(" ", "-")}'); th.join(300); r = got[0] if got else ('', False)
+        check(f'a workflow for an AI app asks; {name} {"runs it" if runs else "is no"}', bool(seen) and (made() != before) == runs and (r[1] or not runs), [seen, made(), r[0][:500]])
         if name == 'Enter': check('its window comes to the front', bool(seen) and seen['front'], seen)
-    m.p.stdin.close()
 
 def removal():
     KEPT.mkdir(parents=True, exist_ok=True); (KEPT / 'left.txt').write_text('x'); un = LOCAL / 'PDFBrick' / 'uninstall.exe'

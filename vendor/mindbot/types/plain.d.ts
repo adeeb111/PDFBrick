@@ -14,6 +14,9 @@ interface Words {
     doubled_not_a_slip: string[];
     real_words: string[];
 }
+export interface Lookup {
+    has(w: string): boolean;
+}
 /** The word tables, read once (about 300 KB, loaded only when Ask first reads a message). */
 export declare function loadPlain(): Promise<void>;
 /** Builds the tables from the word lists (tests pass them in directly). */
@@ -29,7 +32,7 @@ export interface Plain {
     guessed?: string[];
 }
 /** The message in plain words; what changed, word by word. Before the tables are loaded, the message as typed. */
-export declare function plain(text: string): Plain;
+export declare function plain(text: string, /** the words of what was told, when the message asks about it */ told?: Lookup): Plain;
 /** The real question inside a long, rambling message ("so yeah I was thinking… anyway how do I make my laptop
  *  faster"): its last part that is asked, when the rest is chatter. null when the message is short, is one question, or
  *  says something before it that is not chatter (a lesson, a fact: those are read whole). */

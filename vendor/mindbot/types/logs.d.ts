@@ -11,7 +11,6 @@ export declare function readLog(text: string): Line[] | null;
 export declare function keepLog(text: string): string | null;
 /** Forgets the log kept. */
 export declare const forgetLog: () => void;
-export declare const hasLog: () => boolean;
 /** A question about the kept log, or null. */
 export declare function askLog(text: string): string | null;
 export {};

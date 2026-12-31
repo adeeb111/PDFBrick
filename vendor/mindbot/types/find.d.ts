@@ -2,6 +2,9 @@ import { type Meaning } from './meaning';
 import { sentencesOf } from './sentences';
 export { sentencesOf };
 export interface Doc {
+    aimed?: string[]; /** what the folder index saved of the file when it read it (ontology Facts), and the version and
+       length of the text it was worked out from: a file given this way has no units, and a question about every file is
+       answered from these without reading the file (PDFBrick pilot MB-15) */
     facts?: import('./ontology').Facts;
     version?: string;
     chars?: number;
@@ -41,12 +44,10 @@ export interface Passage {
     withFile?: number;
     coveredWithFile?: number;
 }
-export declare function terms(text: string): string[];
+export { terms, stem, QUIET, NOT_WORD } from './terms';
 /** A word's root, for telling forms of one word apart from other words: "plumber", "plumbing" and "plumb" are one;
  *  "ends" and "end" are one. Only to match forms already in the files, never to read a word as another. */
 export declare function rootOf(w: string): string;
-/** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
-export declare function stem(w: string): string;
 export declare class Counts {
     private readonly v;
     private readonly ids;
@@ -136,12 +137,6 @@ export declare const ramUsed: () => {
 export declare function freeRam(): void;
 /** The budgets of the two caches, in bytes (the memory governor lowers them under pressure and puts them back). */
 export declare function capRam(pieces: number, meaning: number): void;
-/** Works out the meaning of every piece ahead of the first question, a few hundred at a time so the window stays
- *  responsive (the Linux pack is searched by words only). */
-/** Reads the facts of every piece of the files once, in small steps (the learner, while the app is open), so a question
- *  later finds them read. */
-export declare function warmFacts(docs: Doc[], pause: () => Promise<unknown>): Promise<void>;
-export declare function warmMeaning(docs: Doc[], m: Meaning): Promise<void>;
 /** True when the passages hold enough of the question to answer from. */
 /** A passage that answers: enough of the question's weight, more than one shared word unless that word is rare, and
  *  every word when it is from a built-in pack. A file's name alone is never an answer. */

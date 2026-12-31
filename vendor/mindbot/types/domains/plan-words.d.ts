@@ -1,27 +1,41 @@
-export declare const FILLER: Set<string>;
-export declare const OP: {
-    change: RegExp;
-    avg: RegExp;
-    count: RegExp;
-    top: RegExp;
-    sum: RegExp;
-};
-export declare const LEAST: RegExp;
-export declare const WHO: RegExp;
-export declare const QTY: RegExp;
-export declare const MONTHLY: RegExp;
-export declare const UNPAID: RegExp;
-export declare const OWES: RegExp;
-export declare const RECURRING: RegExp;
-export declare const EXCEPT: RegExp;
-export declare const ONE_BY_NUMBER: RegExp;
-export declare const RECORD_HEAD: RegExp;
-export declare const RECORDS_SAID: RegExp;
-export declare const PAID_BILLS: RegExp;
-export declare const BEFORE_KIND: RegExp;
-export declare const BILL_WORD: RegExp;
-export declare const INVOICE_WORD: RegExp;
-export declare const MONEY_ASKED: RegExp;
-export declare const KINDS_PLURAL: RegExp;
-export declare const PAID_ASKED: RegExp;
-export declare const UNIT: RegExp;
+/** The pages an order names: "page 3", "pages 2-5", "pages 2 to 5", "pages 1, 4 and 7" (the first group, as said). */
+export declare const PAGES_SAID: RegExp;
+/** Pages as a command takes them: "2 to 5" is 2-5, "1 and 2" is 1,2. */
+export declare const pagesOf: (said: string) => string;
+/** A how-to: "how do I crop", "how to compress", "can I join two PDFs", "is there a way to cut the borders" (what is
+ *  after it is planned as the order it asks about, and the tool that does it is said, not run). */
+export declare const HOW_TO_DO: RegExp;
+/** Asked to forget, by its first word (chat.ts: when no store held it). */
+export declare const FORGET_SAID: RegExp;
+/** Things one deletes that were never told (an app without a shell: "delete the old logs" is not a forget). */
+export declare const NOT_TOLD_THINGS: RegExp;
+/** An explain or what-is question: "what do the five dots mean", "what is the Structure view for", "whats the little
+ *  face in the corner" (the app's answer and knowledge say it; no command is run for it). */
+export declare const EXPLAIN_ASKED: RegExp;
+/** How something works or why: "how does Ask work without the internet", "why is it orange", "how far back can I undo".
+ *  How a thing is now ("how warm is the room", "how full is the disk") is no such question: it is looked at. */
+export declare const WORKS_ASKED: RegExp;
+/** What a kind of thing is: "what is a router", "what's an alarm", or one bare word ("what is latency"). What is yours, or the
+ *  one there is ("what is my address", "what is the temperature"), is no such question. */
+export declare const KIND_ASKED: RegExp;
+/** An order that takes something away or ends it, by the doing word it opens with (after "please", "can you"...). */
+export declare const UNDOES: RegExp;
+/** Words by which a command says that it takes away or ends, and those by which one says that it sets or begins. */
+export declare const TAKES_AWAY: RegExp;
+export declare const SETS_UP: RegExp;
+/** The person's own word for a reminder: what they ask for is one, whatever else the app can set. */
+export declare const REMINDER_SAID: RegExp;
+/** A switch said on or off ("turn on alerts", "disable sounds"): a setting's 1 or 0. */
+export declare const ON_SAID: RegExp;
+export declare const OFF_SAID: RegExp;
+/** The value a setting is changed to, said after "to" or "into" ("change the mood to chill", "switch to gamer view"). */
+export declare const VALUE_SAID: RegExp;
+/** Small words that are never a setting's value. */
+export declare const NOT_A_VALUE: Set<string>;
+/** Everyday words that alone never choose a command to run (a look on "see" or "rest" alone is a guess). */
+export declare const COMMON_WORDS: Set<string>;
+/** A file named with its ending ("lease.pdf"), which looks like a site's name and is none. */
+export declare const FILE_SAID: RegExp;
+/** What a connected app calls an input that takes a file, or pages. */
+export declare const FILE_INPUT: RegExp;
+export declare const PAGES_INPUT: RegExp;

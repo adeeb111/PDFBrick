@@ -10284,7 +10284,6 @@
     "many": "{n} tests échouent.",
     "other": "{n} tests échouent."
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "Ceci limite l'application d'IA à votre dossier Documents. Changez le chemin pour un autre dossier.",
   "{n} of {m} pages compared.": "{n} pages sur {m} comparées.",
   "parts that could not be compared": "des éléments qui n'ont pas pu être comparés",
   "Use {value} instead": "Utiliser {value}",
@@ -12108,5 +12107,19 @@
   "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "Faites glisser sur la partie à conserver, ou choisissez-la avec les touches fléchées et Shift + touches fléchées. Enter la conserve, ou tout si rien n’est choisi. Esc annule.",
   "Screenshot": "Capture d’écran",
   "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "Au clavier, sur l’image : Enter ajoute une marque, les touches fléchées la déplacent, Shift + touches fléchées la redimensionnent.",
-  "The regex search took too long and was stopped. Try a narrower pattern.": "La recherche par expression régulière a pris trop de temps et a été arrêtée. Essayez un motif plus précis."
+  "The regex search took too long and was stopped. Try a narrower pattern.": "La recherche par expression régulière a pris trop de temps et a été arrêtée. Essayez un motif plus précis.",
+  "AI apps can’t reach PDFBrick: {why}": "Les applis d’IA ne peuvent pas joindre PDFBrick : {why}",
+  "Add a folder": "Ajouter un dossier",
+  "Asks you each time, with Windows Hello.": "Vous demande à chaque fois, avec Windows Hello.",
+  "Asks you each time. Your own files are never changed.": "Vous demande à chaque fois. Vos propres fichiers ne sont jamais modifiés.",
+  "Did not work": "Cela n’a pas marché",
+  "Folders AI apps may use": "Dossiers que les applis d’IA peuvent utiliser",
+  "Keep PDFBrick open while the AI app uses it.": "Gardez PDFBrick ouvert pendant que l’appli d’IA l’utilise.",
+  "Make new files": "Créer de nouveaux fichiers",
+  "None. An AI app can’t open any file.": "Aucun. Une appli d’IA ne peut ouvrir aucun fichier.",
+  "Read and check files": "Lire et vérifier des fichiers",
+  "Run your workflows": "Lancer vos workflows",
+  "What AI apps may do": "Ce que les applis d’IA peuvent faire",
+  "What they did last": "Ce qu’elles ont fait en dernier",
+  "Without asking you.": "Sans vous demander."
 }

@@ -1,5 +1,5 @@
 // A file's pages as pictures (PDF, Word, Excel, PowerPoint), so that an AI app or a script can look at what it made:
-// pdfbrick office pictures, and the AI door's page_pictures (mcp.rs). Drawn by PDFBrick itself, never by Office: how it
+// pdfbrick office pictures, and the AI door's page_pictures (agents.rs). Drawn by PDFBrick itself, never by Office: how it
 // looks in Office can differ in small things. Nothing is kept.
 import { renderer } from '../app/state';
 import { parsePages } from '../app/form';

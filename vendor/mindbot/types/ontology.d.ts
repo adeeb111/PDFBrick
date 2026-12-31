@@ -12,18 +12,35 @@ export interface Amount {
 /** What is known of a document's payment: never assumed from a total. */
 export type Status = 'quote' | 'paid' | 'partly' | 'unpaid' | 'cancelled' | 'refunded' | 'unknown';
 export interface Facts {
+    papers?: Facts[]; /** paid, partly paid, unpaid, cancelled, refunded, a quote, or unknown when the file does not say */
     status?: Status;
     kind: Kind;
-    dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */
+    dates: number[]; /** the document's own date: the one its label gives ("Date:", "Invoice date:"), or the only date in it that is not when it is due; none when neither says */
+    dated?: number; /** what the document bills (its total; the amount due when it gives no total) */
     total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */
     owed?: Amount;
     parties: string[];
-    ids: string[];
+    ids: string[]; /** those of `ids` that are the customer's, not this document's (an account, a policy, a contract): every bill of the company carries them */
+    standing?: string[];
     due?: number; /** another kind it also is: a paid invoice ("Invoice 55102 … Payment VISA") is a receipt that is still an invoice */
     also?: Kind[];
 }
 /** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56. */
 export declare function money(s: string, /** a currency is written with it: a dot before three digits groups ("EUR 1.234") */ withCurrency?: boolean): number;
+export declare const lead: (d: Doc, pages: number) => {
+    where: string;
+    page?: number;
+    text: string;
+}[];
+/** A document's total (what it bills) and what is still owed on it, each with its own label. */
+export declare function totalOf(d: Doc): {
+    total?: Amount;
+    owed?: Amount;
+};
+/** Who a document says it is for: its labelled customer, none when it names nobody so. */
+export declare const madeFor: (d: Doc) => string | undefined;
+/** The numbers of the document itself (its invoice, order or reference number): what two papers about one purchase share. */
+export declare const refsOf: (f: Facts) => string[];
 export declare function kindOf(d: Doc): Kind;
 /** A file's facts, worked out once while it is unchanged. */
 export declare function factsOf(d: Doc): Facts;
@@ -60,7 +77,6 @@ export declare function settledBy(rows: {
     d: Doc;
     f: Facts;
 }[], docs: Doc[]): Map<Doc, Doc>;
-/** The files that fit, with their facts. */
 export declare function filterBy(a: Ask, docs: Doc[]): {
     d: Doc;
     f: Facts;

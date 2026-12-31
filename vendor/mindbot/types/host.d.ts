@@ -21,7 +21,8 @@ export interface Knows {
 export interface Said {
     text: string;
     cites: Passage[]; /** a list or a fact of the app's own: not for a model to word again */
-    plain?: boolean;
+    plain?: boolean; /** what the app can do about it at once (open the page it names, run the check it names, with what the question gave it): shown as buttons, at most two, each run only by the person's press (and the app's own yes) */
+    offers?: Offer[];
 }
 export interface Context {
     kinds?: Partial<Record<Kind, number>>;
@@ -52,40 +53,62 @@ export interface Understood {
      *  own reading did not see a problem in it */
     problem?: boolean;
 }
+/** How bad a measured reply or figure is: coloured by the chat view and checked against the lead words. */
+export type MeasuredLevel = 'bad' | 'warn' | 'fine' | 'unknown';
+/** One measured figure as structured data: shown with a small bar, never reworded or kept. */
+export interface MeasuredFact {
+    name: string;
+    value: string;
+    usual?: string;
+    level?: MeasuredLevel;
+    /** 0 to 1 fraction drawn as a small bar */
+    frac?: number;
+    icon?: string;
+}
 /** What the app measured for a problem it was told about (Host.measure): its own figures, worded by the app. */
 export interface Measured {
     /** one short line first: what the figures say ("Your line is fine; the Wi-Fi signal is weak.") */
     lead?: string;
     /** the figures and what they mean, one a line, shown as they are (never reworded, never kept) */
     lines: string[];
+    /** how bad the measured state is: coloured on the lead and checked so bad/warn/unknown never says fine */
+    level?: MeasuredLevel;
+    /** structured figures shown as rows with small bars (never reworded, never kept) */
+    facts?: MeasuredFact[];
     /** a longer check the app can run next to learn more: shown as a button (Reply `offer`), run only by the app and
      *  only when the person presses it; never run from chat */
     offer?: Offer;
+    /** up to two next actions (first is the main one); shown as buttons, run only by the app when pressed */
+    offers?: Offer[];
     /** true: some figures are not measured yet (a reading still pending): the reply never says the thing is fine */
     unmeasured?: boolean;
 }
 /** Something the app can run for the person, by its own name for it (`call`), with the words for its button. */
 export interface Offer {
     call: string;
-    label: string;
+    label: string; /** what it does, in one line, shown under the label */
+    note?: string; /** it only opens a place in the app (a tool's own page), where nothing runs without the person: a plain button, no yes */
+    opens?: boolean; /** it only reads (looks at this device, sends and changes nothing): a plain Run button that shows what it found, no yes */
+    reads?: boolean;
 }
 /** What MindBot gives `measure` besides the question. */
 export interface MeasureContext {
     /** the question before this one, for "and now?" or "still slow" */
     prev?: string;
-    /** why `measure` was asked: MindBot read a problem in the words ('words'), the app's `understand` said so ('app'), or
-     *  nothing else took the statement and the app may know it as one of its problems in its own words ('last': MindBot
-     *  read no problem in it) */
-    by: 'words' | 'app' | 'last';
+    /** why `measure` was asked: MindBot read a problem in the words ('words'), a sure match from `Host.problems`
+     *  ('problems'), the app's `understand` said so ('app'), or nothing else took the statement and the app may know it
+     *  as one of its problems in its own words ('last': MindBot read no problem in it) */
+    by: 'words' | 'problems' | 'app' | 'last';
     /** which of the app's problems (Host.problems) it is about, by its id; undefined when none is close enough */
     kind?: string;
     /** false: the nearest problem was not clearly nearest; the app may still measure, and say it guessed */
     sure?: boolean;
 }
-/** One of the app's problems, as data: an id and sentences people say about it (no code). MindBot reads a complaint
- *  against them (problems.ts) and gives `measure` the id as `kind`. */
+/** One of the app's problems, as data: an id, an optional short label and sentences people say about it (no code).
+ *  MindBot reads a complaint against them (problems.ts) and gives `measure` the id as `kind`. */
 export interface HostProblem {
     id: string;
+    label?: string;
     examples: string[];
 }
 export interface AskBook {
@@ -169,6 +192,9 @@ export interface Teacher {
     ask(req: TeachRequest, signal: AbortSignal): Promise<string>;
 }
 export interface Host {
+    /** A library to look things up in (scripts/library builds one from an encyclopedia), read a piece at a time from where
+     *  the app keeps it; asked only when nothing told, in the files or built in answers. Without it nothing is looked up. */
+    library?: () => import('./library/ask').Given | null | Promise<import('./library/ask').Given | null>;
     /** The app's own name ("PDFBrick"): "can PDFBrick …", "how does Ask PDFBrick work" are then read as about the app,
      *  as "this app" and "the app" always are. MindBot names no app of its own. */
     name?: string;
@@ -205,14 +231,21 @@ export interface Host {
     }): void;
     /** Stop reading a folder ("forget Downloads"): the app removes it from the folders it reads. */
     dropFolder?(folder: string): void | Promise<void>;
-    /** Heavy work run by the app in a process it can end, with the operating system's limits (docs/ARCHITECTURE.md F):
-     *  a study pass now, big indexing later. The app starts a process that calls MindBot's `runJob(job)` (index.ts) on
-     *  the same store and resolves with what it returns; ending the process gives every byte back. Without it, MindBot
-     *  runs the job in a worker it ends after the pass, watched by its governor. */
-    run?(job: HeavyJob, limits: {
-        heapMb: number;
-        ms: number;
-    }): Promise<unknown>;
+    /** The app's own shell, the one engine for its features: runs one command line ("dns check", "compress --files a.pdf")
+     *  and answers with its exit code, its text and its structured result. Do, @Do, Auto's offers and the planner
+     *  (investigate.ts) turn an order or a question into the app's commands and run them here; an act runs only after the
+     *  person's yes for that exact command line. A command the app refuses (past its traffic allowance, a setting that
+     *  opens an agent's door) answers a non-zero exit and its message in `out`, which is shown as it is. With run and
+     *  catalog given, this is the one way the app's features are run: the screen's `act`/`onOffer` path is for apps
+     *  without a shell (VeraXfer), and is not used for a run: command. */
+    run?(command: string, o: {
+        signal: AbortSignal;
+        id?: string;
+    }): Promise<ShellRun>;
+    /** The commands of the app's shell, as data: what the planner chooses from, by their own words. */
+    catalog?(): ShellTool[] | Promise<ShellTool[]>;
+    /** What a whole command line needs, as the app reads it (Shell.needsOf). */
+    needsOf?(command: string): 'look' | 'traffic' | 'act' | Promise<'look' | 'traffic' | 'act'>;
     /** teachers to study with ("study Tambers"); none: it learns only from you */
     teachers?: Teacher[];
     /** what it says when asked what it is ("what's this", "what can you do") */
@@ -329,6 +362,78 @@ export interface Host {
      *  a quiet spell is really freed; without it, the copy bundled in the engine is used and kept for the session. In
      *  Node, `nodeData(dir)` (src/node-data.ts) reads them. */
     data?(path: string): Promise<string | null>;
+    /** The facts the app can tell of one file without reading its text (a PDF's page size, whether it is signed, its
+     *  word count, its fonts): each with its name, the words that ask for it, and how it is said ("12 pages.", "Not
+     *  signed."). A question that names the file and asks one of them is answered with it (lanes/file-facts.ts). */
+    fileFacts?(file: {
+        path: string;
+        name: string;
+    }): Promise<FileFact[] | null> | FileFact[] | null;
+}
+/** What one command of the app's shell answered: its exit code (0 is done), its text, and its structured result.
+ *  `data.verdict` (a line) with `data.level` ('bad' | 'warn' | 'fine' | 'unknown') says what it found; a look or traffic
+ *  command that gives a verdict with `level` 'bad' has found the cause, and the planner stops there. */
+export interface ShellRun {
+    exit: number;
+    out: string; /** an object of named fields (read as above), or a list (read as its items and their count) */
+    data?: Record<string, unknown> | unknown[];
+}
+/** One input of a command. Given as `--name value`, or bare in its place when `positional`. `pages` takes the pages the order names, as "3" or "2-5,7" (never filled with pages it did not name).
+ *  `time`/`range` takes a
+ *  stretch of time (time-range.ts): `--name 2026-12-19T21:00..2026-12-19T22:00`. */
+export interface ShellInput {
+    name: string;
+    type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'target' | 'time' | 'range' | 'choice' | 'pages';
+    required?: boolean;
+    positional?: boolean; /** the values it takes, for choice (and text that has a set of them) */
+    choices?: string[]; /** what it is, in a few words */
+    what?: string; /** a password: AppDoor's yes card shows it as dots */
+    secret?: boolean; /** its shape for agents, when the type does not say it (JSON Schema's format: "date-time", "hostname", "uri"...) */
+    format?: string;
+}
+/** One command of the app's shell (`Host.catalog`). `needs`: look only reads; traffic sends something over the network
+ *  and counts against the app's allowance (its run refuses past it); act changes something and waits for a yes. */
+export interface ShellTool {
+    name: string;
+    group?: string;
+    what: string;
+    inputs?: ShellInput[];
+    needs: 'look' | 'traffic' | 'act'; /** how long it takes, in seconds */
+    time_s?: number; /** the fields of its data */
+    outputs?: string[]; /** commands that go with it, by name */
+    related?: string[];
+    /** what an act changes: a new file, a setting of the app, the system (Windows, a service, a cache), the network; app_note:
+     *  only a labelled note or snapshot in the app's own record, which an agent may add with no yes (AppDoor P1, approval none) */ changes?: 'new_file' | 'setting' | 'system' | 'network' | 'app_note';
+    /** running it twice does what running it once does */ idempotent?: boolean;
+    /** what it shows is the person's own (their environment, what is in their browser): AppDoor data_class personal, which an
+     *  agent sees only where the person allowed personal data (never a remote one by default) */ personal?: boolean;
+    /** it takes `--dry-run`, and then changes nothing and says what it would do */ dry_run?: boolean;
+    /** a long list comes in pages: the inputs that choose the page and its size (e.g. { page: 'page', size: 'limit' }) */ paged?: {
+        page?: string;
+        size?: string;
+    };
+}
+/** The app's shell as the screen and the door take it: the same two hooks as the Host's. */
+export type Shell = {
+    /** `id`: the step's own id, the same one the yes was given for (Step.id), so the app can tell the approved line by it */
+    run(command: string, o: {
+        signal: AbortSignal;
+        id?: string;
+    }): Promise<ShellRun>;
+    catalog(): ShellTool[] | Promise<ShellTool[]>;
+    /** What a whole command line needs, as the app reads it (a pipe or a script can act though its first command only
+     *  looks); without it, the catalog's `needs` of its command. */
+    needsOf?(command: string): 'look' | 'traffic' | 'act' | Promise<'look' | 'traffic' | 'act'>;
+};
+/** Whether the app measures what it looks after: its own `measure`, or its shell (run and catalog) through the planner. */
+export declare const measures: (h?: Host) => boolean;
+/** The host's shell, when it gives both hooks. */
+export declare const shellOf: (h?: Pick<Host, 'run' | 'catalog'>) => Shell | null;
+/** One fact of a file, as the app tells it. */
+export interface FileFact {
+    name: string;
+    asked: RegExp;
+    said: string;
 }
 /** Hooks of the app that threw or rejected, newest last (at most 20): for the app's log. */
 export declare const hookFailures: () => readonly string[];
@@ -348,16 +453,15 @@ export interface AppFeature {
     /** one plain line on what it does */
     what?: string;
 }
-/** A heavy job MindBot hands to the app (Host.run) */
-export interface HeavyJob {
-    kind: 'study';
-    space: string;
-    slices: number;
-    deep: boolean;
-    now?: number;
-}
 /** A data file, parsed: from the app's folder when it ships this engine's and the file is as built (data-check.ts),
  *  else the bundled copy. */
 export declare function dataFile<T>(path: string, bundled: () => Promise<{
     default: unknown;
 }>): Promise<T>;
+/** The value of a bundled data file. In the built package a file asked for as it is needed is kept packed (scripts/build-lib.mjs `_open`, a
+ *  name no word of a word page has): it is unpacked for the one who asks, and goes when they let it go. Kept as the module's own value,
+ *  it stayed for good. */
+export declare const opened: <T>(_path: string, m: {
+    default: unknown;
+    _open?: () => Promise<unknown>;
+}) => Promise<T>;

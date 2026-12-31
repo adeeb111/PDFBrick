@@ -3,13 +3,14 @@ import type { AskBook, BookReply } from './book-ask';
 import type { State, Check } from './evidence';
 import type { Meaning } from './meaning';
 import type { Here } from './here';
-import type { WorkStep, Kind, Offer } from './host';
+import type { WorkStep, Kind, MeasuredFact, MeasuredLevel, Offer } from './host';
 import type { Comparison } from './compare';
 import type { Doc, Corpus } from './find';
 export interface Cite {
     path: string;
     name: string;
-    where: string; /** the file's opening lines (its title, number, sender): what each of its lines is about, for the checks on the reply */
+    where: string; /** the number of the paper it is from, where the file holds several: what the judge holds against the number asked (brain/judge.ts) */
+    no?: string; /** the file's opening lines (its title, number, sender): what each of its lines is about, for the checks on the reply */
     head?: string; /** the part of the file the line is in (its first 600 characters): what the answer rests on holds the names it holds, though the line itself doesn't name them */
     part?: string;
     page?: number; /** the file's version when it was cited */
@@ -27,8 +28,9 @@ export type Reply = ({
     note?: string;
     state?: State;
     checks?: Check[];
-    /** worked out in code from the files' facts, step by step (plan/run.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
+    /** worked out in code from the files' facts, step by step (book/exec.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
     /** a question back (records.ts: which of several records is meant): not an answer, so no check of an answer applies to it */ asks?: true;
+    /** how it is known (knowledge-first plan P3): read in a file, worked out across files, suspected (with its reasons and what would confirm it), or not known */ label?: 'known' | 'worked' | 'suspected' | 'unknown';
     /** the field asked, read from a record checked to be the one asked about (records.ts: who it is from, when, which field): the question's words for the record need not be in its line */ record?: true;
 } | {
     kind: 'compare';
@@ -51,7 +53,8 @@ export type Reply = ({
 } | {
     kind: 'none';
     text: string;
-    addFolders?: boolean; /** offer to choose a model */
+    addFolders?: boolean; /** nothing else can answer it (asked about files, none anywhere): no fallback is tried */
+    final?: boolean; /** offer to choose a model */
     pickModel?: boolean;
     /** the files were not all searched, so the answer may be in them: still being read, too slow to load this time,
      *  or they could not be read. Not "no file fits": nothing is suggested to teach, and nothing says it isn't there */
@@ -79,7 +82,8 @@ export type Reply = ({
     unit?: string; /** what the result rests on that is not exact */
     note?: string;
 } | BookReply | {
-    kind: 'sum';
+    kind: 'sum'; /** said as a suspicion: what was billed, shown for what was paid */
+    label?: 'suspected';
     totals: [string, number][];
     rows: (Cite & {
         amount: string;
@@ -149,7 +153,8 @@ export type Reply = ({
     kind: 'say';
     text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */
     undo?: {
-        q: string;
+        q: string; /** the chat it was said in */
+        chat?: string;
         prev?: {
             a: string;
             year?: number;
@@ -157,10 +162,15 @@ export type Reply = ({
         at?: number | null;
     }; /** where it came from, when it is MindBot's built-in knowledge (a pack): shown with it */
     from?: string;
+    /** looked up in the library: the articles gone through, the answer's own last, and how likely the answer is right (0 to 1) */ looked?: {
+        articles: string[];
+        sure: number;
+    };
     /** read from this computer by the app just now (Host.measure): its private details are held like those of your
      *  files, said only when asked for that kind (or a kind the app says is not private, Host.notPrivate) */ measured?: true;
 } | {
-    kind: 'ranked';
+    kind: 'ranked'; /** set when the book's question names the ranking (search.ts, fail closed) */
+    label?: 'worked' | 'suspected';
     op: import('./ontology').Op;
     basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */
     unknown?: Cite[];
@@ -187,6 +197,15 @@ export type Reply = ({
     done?: 'useful' | 'dull' | 'muted';
 } | {
     kind: 'tips';
+}
+/** a change to one of the app's settings, by its shell's settings command (Host.run): shown as that command line, run
+ *  only on the person's yes; the shell refuses a setting it keeps closed (one that opens an agent's door) */
+ | {
+    kind: 'setting';
+    key: string;
+    value: string;
+    command: string;
+    text: string;
 } | {
     kind: 'learned';
     seen: number;
@@ -200,10 +219,14 @@ export type Reply = ({
     }[];
 }) & {
     language?: string;
-    /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
+    /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the words asked about that none of the files has */
+    lacks?: string[]; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
     langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
     offer?: Offer;
+    /** up to two next actions (Host.measure's offers; first is the main one): buttons, run only by the app when pressed */ offers?: Offer[];
+    /** how bad a measured reply is: coloured on the lead and checked against fine words */ level?: MeasuredLevel;
+    /** structured figures from Host.measure: shown as rows with small bars, never reworded or kept */ facts?: MeasuredFact[];
     /** files left out because MindBot could not tell whether they fit (unknown, or saying both ways): named, never counted */ unsure?: {
         files: Cite[];
         why: string;
@@ -230,13 +253,16 @@ export interface Msg {
     };
 }
 export interface Sources {
-    /** The research engine, asked in the pipeline's "learned" stage (index.ts sets it when the app runs one). */
-    research?: {
-        ask(text: string): Promise<Reply | null>;
-    };
+    /** Which conversation the message is in, for an app with several over one memory (a chat with each bot, a group): what one waits for or was last
+     *  about never reaches another. None: the one conversation. */
+    chat?: string;
+    /** the sentences of this message an amount was kept from (src/amounts/), set by lanes/taught.ts */
+    amounts?: string[];
     /** Whether a source is forgotten (or its forget is still under way) in the MindBot's ledger: nothing learned from it
      *  answers, whichever store still holds it (index.ts sets it for each turn). */
     refused?(path: string): boolean;
+    /** Questions about bills in words no rule reads are read by what practice taught (learned-reader.ts). Off unless true. */
+    learnedReader?: boolean;
     /** The indexed files (Your files ▸ Folders). */
     docs(): Promise<Doc[]>;
     /** Every file, for what is asked about all of them (is there any file, which names the files hold, what was learned
@@ -263,6 +289,8 @@ export interface Sources {
         facts?(): Promise<Doc[]>;
         /** Files by path, loaded whole: the ones an answer about every file uses. */
         docs?(paths: string[]): Promise<Doc[]>;
+        /** The files nearest to a question in meaning, given as the small meaning model's numbers (small-meaning.ts). */
+        nearest?(q: Float32Array, n?: number): Promise<Doc[]>;
         /** How many files the index holds. Without it, all() is read once when a question finds nothing, to tell "none of
          *  your files fits" from "no folders are indexed". */
         size?(): number | Promise<number>;
@@ -307,12 +335,6 @@ export interface Sources {
     /** How long this turn waits for the files, in ms (chat.ts FILES_WAIT_MS unless set; createMindBot filesWaitMs sets
      *  it for every turn). Twice as long while preparing() says the files are still being read. */
     filesWaitMs?: number;
-    /** Runs a line in the Terminal (its commands, files and limits): "$ grep -i total *" typed in Ask. */
-    shell?: (line: string) => Promise<{
-        code: number;
-        out: string;
-        err: string;
-    }>;
     /** The question asked just before, for a follow-up ("and the deposit?", "what about last year?"). */
     prev?: string;
     /** the kind of Ask's reply before this message ("wow" after an answer is about the answer) */
@@ -342,8 +364,16 @@ export interface Sources {
     };
     /** Where the steps of working out the reply are written, to show as "how I got this". */
     why?: string[];
+    /** What the reading model pointed at in the files this turn, also where it was not sure enough to say it: a second reader that comes to the same makes it sure (brain/turn.ts). */
+    pointed?: string[];
     /** false: answer the text as one question (a part of a longer one). */
     whole?: boolean;
+    /** The turn only looks: nothing it says is kept, changed or forgotten (a question from an AI agent). */
+    looks?: boolean;
+    /** Said as an order to do (the screen's Do mode, or @Do): read as one whatever its form, and nothing of it is kept. */
+    doing?: boolean;
+    /** the answer already read for a question that names one file (names-turn.ts) */
+    said?: Reply;
     /** How long to wait for the model (ms); 180 s unless said, as long as the app waits for a model on this PC. */
     wait?: number;
     /** Find in the open file (the reading bar's search): its hits, marked on the pages. */

@@ -1,8 +1,8 @@
 // MindBot's part of Ask's Memory window (memory-ui.ts), in the trial: what MindBot keeps and learns, from MindBot
-// itself (bot.mind(), memory(), mode(), machine(), curriculum(), sources()). Ported from MindBot's own Memory and
-// Academy screens (site/mind-view.ts at the pinned commit) into Ask's window, not as screens of their own: this device,
+// itself (bot.mind(), memory(), mode(), machine(), sources()). Ported from MindBot's own Memory
+// screen (site/mind-view.ts) into Ask's window, not as a screen of its own: this device,
 // the map, what you told it (correct or forget each), taught answers, your words, a journal by day (what it learned
-// today first), storage, the curriculum with "Study a little now", and the files it read or forgot.
+// today first), storage, and the files it read or forgot.
 // Shown only when MindBot has been used on this PC; opening Memory does not start it otherwise.
 import type { Mind, MindFact } from 'mindbot';
 import { esc } from '../app/dom';
@@ -19,16 +19,15 @@ const bar = (part: number, whole: number) => { const p = Math.min(100, Math.roun
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>';
 
-/** Fills `box` with MindBot's Memory (`memory`: in Ask's Memory tab and Memory window) or its Academy (`academy`: Ask's
- *  Academy tab), and keeps it up to date as things are changed there. `start`: start MindBot for it when it has never
- *  been used (Ask's tabs); `none`: what to show when MindBot is not there. */
-export async function fillMind(box: HTMLElement, part: 'memory' | 'academy' = 'memory', o: { start?: boolean; none?: string } = {}): Promise<void> {
+/** Fills `box` with MindBot's Memory (in Ask's Memory tab and Memory window), and keeps it up to date as things are changed there. `start`: start MindBot for it when it has never
+ *  been used (Ask's tab); `none`: what to show when MindBot is not there. */
+export async function fillMind(box: HTMLElement, o: { start?: boolean; none?: string } = {}): Promise<void> {
   const C = await import('./client');
-  let about: string | null = null, map = false, studying = false;
+  let about: string | null = null, map = false;
   const draw = async () => {
     const v = await C.mindView(o.start).catch(() => null);
     if (!v) { box.innerHTML = o.none ?? ''; return; }
-    box.innerHTML = part === 'academy' ? academy(v, studying) : html(v, about, map);
+    box.innerHTML = html(v, about, map);
     if (map && v.mind.map.links.length) { const el = box.querySelector<HTMLElement>('[data-mbmap]'); if (el) (await import('./map')).drawMindMap(el, v.mind.map, id => { about = id; void draw(); }); }
   };
   box.addEventListener('click', async e => {
@@ -36,7 +35,6 @@ export async function fillMind(box: HTMLElement, part: 'memory' | 'academy' = 'm
     const ds = b.dataset, li = b.closest<HTMLElement>('li');
     if (ds.mbmap !== undefined) { map = true; await draw(); return; }
     if (ds.mball !== undefined) { about = null; await draw(); return; }
-    if (ds.mbstudy !== undefined) { studying = true; await draw(); try { await C.studyNow(); } finally { studying = false; } await draw(); return; }
     if (ds.mbedit !== undefined && li) {
       const what = li.querySelector('.mbwhat')!;
       what.innerHTML = `<input data-mbfix value="${esc(li.dataset.o ?? '')}" aria-label="${esc(en('Correct value'))}"> <button class="secondary press" data-mbsave>${esc(en('Save'))}</button>`;
@@ -80,24 +78,6 @@ function html(v: MindView, about: string | null, map: boolean): string {
     <section><div class="memhead"><b>${esc(en('Journal'))}</b></div>${journal(m)}</section>
     ${v.sources.length ? `<section><div class="memhead"><b>${esc(en('Files it read'))}</b><small>${v.sources.length}</small></div><ul class="memlist">${v.sources.slice(0, 50).map(source).join('')}</ul>${v.sources.length > 50 ? `<details><summary>${esc(enN(v.sources.length - 50, 'and {n} more', 'and {n} more'))}</summary><ul class="memlist">${v.sources.slice(50).map(source).join('')}</ul></details>` : ''}</section>` : ''}
     ${parts.length ? `<section><div class="memhead"><b>${esc(en('Storage'))}</b></div><ul class="memlist">${parts.map(p => `<li><span>${esc(PART[p.part] ?? p.part)} · ${p.count}</span>${bar(p.used, p.budget)}<small>${esc(en('{a} of {b}', { a: kb(p.used), b: kb(p.budget) }))}</small></li>`).join('')}</ul></section>` : ''}`;
-}
-
-/** A curriculum id as a person reads it: "foundations-english-1" is "Foundations english 1" (MindBot gives ids only:
- *  MindBot pilot MB-18). */
-const said = (id: string) => { const t = id.replace(/[-_.]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
-/** The Academy: what MindBot studied of its curriculum, levels by subject, claims checked, and "Study a little now". */
-function academy(v: MindView, studying: boolean): string {
-  const c = v.curriculum;
-  if (!c) return `<p class="hint">${esc(en('The curriculum isn\'t available here.'))}</p>`;
-  return `<section><div class="memhead"><b>${esc(en('Studied'))}</b></div><ul class="memlist">
-      <li><span>${esc(en('Lessons'))}</span>${bar(c.studied, c.items)}<small>${esc(en('{a} of {b}', { a: c.studied, b: c.items }))}</small></li>
-      <li><span>${esc(en('Due for review'))}</span><small>${c.due}</small></li>
-      <li><span>${esc(en('Words kept'))}</span><small>${c.words.toLocaleString('en-US')}</small></li>
-      ${c.next ? `<li><span>${esc(en('Next'))}</span><small>${esc(said(c.next))}</small></li>` : ''}
-      ${Object.entries(c.domains).filter(([, d]) => d.total).sort((a, b) => b[1].total - a[1].total).map(([k, d]) => `<li><span>${esc(said(k))} · ${esc(en('level {n}', { n: d.level }))}</span>${bar(d.mastered, d.total)}<small>${esc(en('{a} of {b} learned', { a: d.mastered, b: d.total }))}</small></li>`).join('')}
-      ${c.claims.pending + c.claims.accepted + c.claims.rejected ? `<li><span>${esc(en('Claims checked: {a} accepted, {r} rejected, {w} waiting', { a: c.claims.accepted, r: c.claims.rejected, w: c.claims.pending }))}</span></li>` : ''}</ul>
-      <p class="hint">${esc(en('MindBot does not study on its own in PDFBrick. It studies only when you ask, on this PC.'))}</p>
-      <button class="secondary press" data-mbstudy ${studying ? 'disabled' : ''}>${esc(studying ? en('Studying…') : en('Study a little now'))}</button></section>`;
 }
 
 /** What it learned from you, newest first, by day: today's first. */

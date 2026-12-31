@@ -10284,7 +10284,6 @@
     "many": "{n} pruebas fallan.",
     "other": "{n} pruebas fallan."
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "Esto limita la aplicación de IA a tu carpeta Documentos. Cambia la ruta para usar otra carpeta.",
   "{n} of {m} pages compared.": "{n} de {m} páginas comparadas.",
   "parts that could not be compared": "elementos que no se pudieron comparar",
   "Use {value} instead": "Usar {value}",
@@ -12108,5 +12107,19 @@
   "Drag over the part to keep, or choose it with the arrow keys and Shift + arrow keys. Enter keeps it, or all when nothing is chosen. Esc cancels.": "Arrastra sobre la parte que quieras conservar, o elígela con las teclas de flecha y Shift + teclas de flecha. Enter la conserva, o todo si no hay nada elegido. Esc cancela.",
   "Screenshot": "Captura de pantalla",
   "With the keyboard, on the picture: Enter adds a mark, the arrow keys move it, Shift + arrow keys size it.": "Con el teclado, sobre la imagen: Enter añade una marca, las teclas de flecha la mueven y Shift + teclas de flecha cambian su tamaño.",
-  "The regex search took too long and was stopped. Try a narrower pattern.": "La búsqueda con expresión regular tardó demasiado y se detuvo. Prueba con un patrón más preciso."
+  "The regex search took too long and was stopped. Try a narrower pattern.": "La búsqueda con expresión regular tardó demasiado y se detuvo. Prueba con un patrón más preciso.",
+  "AI apps can’t reach PDFBrick: {why}": "Las apps de IA no pueden llegar a PDFBrick: {why}",
+  "Add a folder": "Añadir una carpeta",
+  "Asks you each time, with Windows Hello.": "Te pregunta cada vez, con Windows Hello.",
+  "Asks you each time. Your own files are never changed.": "Te pregunta cada vez. Tus propios archivos nunca se cambian.",
+  "Did not work": "No funcionó",
+  "Folders AI apps may use": "Carpetas que pueden usar las apps de IA",
+  "Keep PDFBrick open while the AI app uses it.": "Mantén PDFBrick abierto mientras la app de IA lo usa.",
+  "Make new files": "Crear archivos nuevos",
+  "None. An AI app can’t open any file.": "Ninguna. Una app de IA no puede abrir ningún archivo.",
+  "Read and check files": "Leer y comprobar archivos",
+  "Run your workflows": "Ejecutar tus flujos de trabajo",
+  "What AI apps may do": "Lo que pueden hacer las apps de IA",
+  "What they did last": "Lo último que hicieron",
+  "Without asking you.": "Sin preguntarte."
 }

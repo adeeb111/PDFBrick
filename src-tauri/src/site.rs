@@ -244,7 +244,7 @@ pub fn open_site_page(app: AppHandle, path: String, rel: String) -> Result<(), S
     let file = target(&folder(&app, &path)?, &rel, false)?;
     if !file.is_file() || !matches!(file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("html" | "htm")) { return Err("Only a page of the site can be opened.".into()); }
     #[cfg(windows)]
-    let opened = crate::files::open_shell(&crate::mcp::usual(&file));
+    let opened = crate::files::open_shell(&crate::paths::usual(&file));
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
     #[cfg(target_os = "linux")]

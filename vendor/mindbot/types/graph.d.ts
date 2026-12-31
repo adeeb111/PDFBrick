@@ -29,7 +29,15 @@ export interface Graph {
     /** money documents past the limit, left out of the connections (said, never silent) */
     cut?: number;
 }
-/** The connections in these files, worked out now. */
+/** Whether one file is a version of another whose name is the same apart from dates and version words (versionKey). The
+ *  name alone proves nothing: every project has its README, every month its statement. Two files of one name in two
+ *  folders, two papers of a series (another date in the name, another number or date of a bill), and two texts that
+ *  share less than half their words are files of their own. */
+export declare function isVersion(a: Doc, b: Doc): boolean;
+/** The files that are versions of one another, each with the older one it takes the place of. */
+export declare function versionsIn(docs: Doc[], sameKind?: boolean): [Doc, Doc][];
+/** The connections in these files, worked out now. Each bill is looked up by its own number and its amount, never
+ *  compared with every other paper. */
 export declare function buildGraph(docs: Doc[], now?: number): Graph;
 export declare function saveGraph(g: Graph, o?: {
     forget?: boolean;

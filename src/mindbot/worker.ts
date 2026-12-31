@@ -48,20 +48,15 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       post({ type: 'relearned', id: m.id });
     } else if (m.type === 'mind') {
       const { bot } = (await start()).engine;
-      const [mind, machine, curriculum] = await Promise.all([bot.mind(), bot.machine().catch(() => null), bot.curriculum().catch(() => null)]);
+      const [mind, machine] = await Promise.all([bot.mind(), bot.machine().catch(() => null)]);
       /* (plain data only: what the window draws crosses to the page) */
-      const view = JSON.parse(JSON.stringify({ mind, mode: bot.mode(), memory: bot.memory(), machine, curriculum, sources: bot.sources() }));
+      const view = JSON.parse(JSON.stringify({ mind, mode: bot.mode(), memory: bot.memory(), machine, sources: bot.sources() }));
       post({ type: 'mindView', id: m.id, view });
     } else if (m.type === 'change') {
       const { engine, store } = await start();
       const ok = await engine.bot.change(m.change);
       await store.flush();
       post({ type: 'changed', id: m.id, ok });
-    } else if (m.type === 'study') {
-      const { engine, store } = await start();
-      const r = await engine.bot.study({ slices: 2 });
-      await store.flush();
-      post({ type: 'studied', id: m.id, slices: r.length });
     } else if (m.type === 'grammar') {
       /* (only the check's own parts load: no files, no memory, nothing learned from the text) */
       const r = await (await start()).engine.bot.grammar(m.text);

@@ -52,7 +52,7 @@ export async function readPages(f: File, want: Want): Promise<Read> {
 
 /** Characters that are not words: control characters, and those that turn the direction text is shown in. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g;
-/** The kinds of file whose words are read here (those search_files takes from a folder, in mcp.rs). Any other is read
+/** The kinds of file whose words are read here (those search_files takes from a folder, in agents.rs). Any other is read
  *  as text, when it is text. */
 const SEARCHED = /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|txt|md|json|epub|html)$/i;
 export interface Hit { page?: number; where: string; text: string }

@@ -28,6 +28,9 @@ export interface MoneyAt {
     at: number;
     end: number;
 }
+/** Whether a dot before three digits groups thousands in this money ("EUR 1.234"): dollars, pounds, rupees and taka are written with a decimal dot,
+ *  so "$3.459" a litre is under four dollars. */
+export declare const dotGroups: (cur: string) => boolean;
 /** The amounts of money in a text, with sign, currency and scale, and where each is. `loose` also reads "20 pounds" as
  *  money (for a question that is about money). */
 export declare function moneyIn(text: string, loose?: boolean): MoneyAt[];

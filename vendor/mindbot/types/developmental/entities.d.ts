@@ -114,8 +114,9 @@ export declare function merge(book: Book, a: string, b: string, o: {
     ok: false;
     conflicts: string[];
 };
-/** Undoes what joins two entities (the merges on the way from one to the other, newest first) and records them as
- *  different. The records stay, marked undone; the entities and their facts are as they were. The merges undone. */
+/** Undoes what joins two entities (the merges on the way from one to the other, newest first). The records stay,
+ *  marked undone; the entities and their facts are as they were. Nothing else is recorded: forgetting "they are the
+ *  same" is not saying "they are different", so a later guess may take them as one again, said as a guess. */
 export declare function unmerge(book: Book, a: string, b: string, said: string): MergeRecord[];
 /** Records that two entities are different things, so the resolver never takes one for the other. */
 export declare function markDistinct(book: Book, a: string, b: string, by: 'you' | 'resolver', said: string): void;

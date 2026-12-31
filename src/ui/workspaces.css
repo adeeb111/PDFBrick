@@ -1146,6 +1146,7 @@ body.mobile .sc-name { flex: 1; font-size: 16px; height: 44px; } body.mobile .sc
 :root:not([data-pack-network="on"]) [data-pack="network"], :root:not([data-pack-dev="on"]) [data-pack="dev"], :root:not([data-pack-media="on"]) [data-pack="media"], :root:not([data-pack-research="on"]) [data-pack="research"], :root:not([data-pack-research="on"]):not([data-pack-office="on"]) [data-pack="publish"], :root:not([data-pack-research="on"]):not([data-pack-office="on"]) [data-pack="database"] { display: none !important; }
 .packs-h { margin-top: 28px; }
 .packs-hint { margin: -6px 0 14px; }
+[data-door] { display: contents; }
 .packs { display: flex; flex-direction: column; gap: 10px; }
 .pack { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .pack .seg { flex: none; min-width: 140px; }
@@ -3757,7 +3758,7 @@ body.asking:has(> :is(.webstudio, .storyapp, .studio, .webview).tabbed:not([hidd
 .membar { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; } .membar i { display: block; height: 100%; background: var(--text); }
 .memlist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .memlist li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; } .memlist li > span { flex: 1; overflow-wrap: anywhere; } .memlist small { color: var(--muted); }
-/* Ask's three tabs (trial): Chat, Memory and Academy, MindBot's own two shown in the panel */
+/* Ask's two tabs: Chat, and Memory, MindBot's own */
 .asktabs { display: flex; gap: 4px; padding: 4px 12px 8px; border-bottom: 1px solid var(--line); }
 .asktabs button { all: unset; box-sizing: border-box; padding: 4px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .asktabs button[aria-selected="true"] { background: var(--hover); color: var(--text); font-weight: 600; }
