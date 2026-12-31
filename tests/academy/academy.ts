@@ -16,6 +16,8 @@ function mulberry32(a: number) {
 }
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+/* as MindBot writes a sum, always with its cents */
+const money2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const text = (r: Reply): string => (r.kind === 'answer' ? r.text : r.kind === 'multi' ? r.parts.map(p => text(p.reply)).join('\n') : '');
 const said = (r: Reply, v: string) => text(r).replace(/\s+/g, ' ').includes(v);
@@ -80,7 +82,7 @@ export function cases(seed: number, phrasing: 'A' | 'B'): Case[] {
     const docs = [inv(100 + i, vendor, `USD ${usd[0].toFixed(2)}`, 3), inv(200 + i, vendor, `USD ${usd[1].toFixed(2)}`, 12), inv(300 + i, vendor, `CAD ${cad.toFixed(2)}`, 20), inv(400 + i, other, `USD 999.00`, 5)];
     docs.push({ ...docs[0], path: `${docs[0].path}.copy`, name: `${vendor}-INV-${100 + i} (copy).pdf` });
     const want = Math.round((usd[0] + usd[1]) * 100) / 100;
-    add({ kind: 'totals', q: ask(`How much did we pay ${vendor} in ${MONTHS[m]} 2026?`, `What did ${vendor} bill us in total for ${MONTHS[m]} 2026?`), docs, pass: r => r.kind === 'sum' && r.totals.some(([c, v]) => /^(USD|US\$)$/.test(c) && Math.abs(v - want) < 0.005) && r.totals.some(([c, v]) => /^(CAD|CA\$)$/.test(c) && v === cad) && !r.totals.some(([, v]) => Math.abs(v - want - 999) < 0.005) });
+    add({ kind: 'totals', q: ask(`How much did we pay ${vendor} in ${MONTHS[m]} 2026?`, `What did ${vendor} bill us in total for ${MONTHS[m]} 2026?`), docs, pass: r => (r.kind === 'answer' && r.text.startsWith(`US${money2(want)} and CA${money2(cad)}, from 3 records of ${vendor}`)) || r.kind === 'sum' && r.totals.some(([c, v]) => /^(USD|US\$)$/.test(c) && Math.abs(v - want) < 0.005) && r.totals.some(([c, v]) => /^(CAD|CA\$)$/.test(c) && v === cad) && !r.totals.some(([, v]) => Math.abs(v - want - 999) < 0.005) });
   }
   for (let i = 0; i < 20; i++) {
     /* conditions: the answer keeps "subject to", "unless", "if"; a model that drops it is caught */

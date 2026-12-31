@@ -4,8 +4,8 @@
 import { it, expect } from 'vitest';
 import { cases, run, KINDS } from './academy';
 
-/* the score when the set was first run, before any change was made for it; it may rise, never fall */
-const FLOOR = 126;
+/* the score with MindBot when it took over (the engine before it had 126); it may rise, never fall */
+const FLOOR = 190;
 
 it('Ask Academy: sealed set', async () => {
   const { score } = await run(cases(9001, 'B'));
