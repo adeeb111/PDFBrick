@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { parsePages } from '../../app/form';
+import { parsePages } from '../../core/page-range';
 import { Stamper } from '../_text';
 import { t } from '../../i18n/i18n';
 

@@ -5,7 +5,7 @@ name: Kit
 on:
   push:
     branches: ["dev-*", linux-kit]
-    paths: ["kit/**", "pi/**", "public/fonts/**", "vendor/mindbot/**", "src/**", "tests/kit*", "scripts/kit-*.sh", "NOTICE", "THIRD-PARTY-NOTICES.md", "package-lock.json", ".github/workflows/kit.yml"]
+    paths: ["kit/**", "pi/**", "public/fonts/**", "vendor/mindbot/**", "src/**", "tests/kit*", "tests/one-core.test.ts", "package.json", "tsconfig.json", "public/favicon.svg", "LICENSE", "THIRD-PARTY-LICENSES.txt", "scripts/kit-*.sh", "NOTICE", "THIRD-PARTY-NOTICES.md", "package-lock.json", ".github/workflows/kit.yml"]
 permissions:
   contents: read
 concurrency:

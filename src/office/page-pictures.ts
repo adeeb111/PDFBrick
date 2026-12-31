@@ -2,7 +2,7 @@
 // pdfbrick office pictures, and the AI door's page_pictures (agents.rs). Drawn by PDFBrick itself, never by Office: how it
 // looks in Office can differ in small things. Nothing is kept.
 import { renderer } from '../app/state';
-import { parsePages } from '../app/form';
+import { parsePages } from '../core/page-range';
 
 type File = { name: string; bytes: Uint8Array };
 export interface PagePicture { page: number; w: number; h: number; jpeg: Uint8Array }

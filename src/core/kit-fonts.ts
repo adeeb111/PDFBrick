@@ -1,5 +1,5 @@
 // The kit's worker in the app asks the page for the whole fonts it names a PDF's letters with (a worker cannot ask
-// Windows for the installed ones, and knows no address for PDFBrick's own). app/kit.ts answers.
+// Windows for the installed ones, and knows no address for PDFBrick's own). core/kit.ts answers.
 import { fontFiles } from '../text/font-files';
 
 export interface FontAsk { font: number; kind: 'own' | 'installed'; name: string }

@@ -17,9 +17,10 @@ Windows, Linux, PDFBrick Web, the Raspberry Pi version (`pi/`) and the kit (`kit
 branch. A change there is in all of them at their next build. An edition's own folder holds only its start page and what it
 leaves out; what it does differently it says in `src/core/edition.ts`, and shared code reads that instead of asking which
 edition it is in. The core (`src/core`, `engine`, `formats`, `text`, `inspect`, `secure`, `rights` and the others named in
-`tests/one-core.test.ts`) does not use the window (`src/app`, `ui`, `workspaces`, `mobile`), so every edition can use it.
-The few files that still do are listed in that test, and the list only gets shorter. GitHub builds every edition on each
-push with code in it. PDFBrick Rights is a program and a repository of its own.
+`tests/one-core.test.ts`) does not load the window (`src/app`, `ui`, `workspaces`, `mobile`), itself or through a file it
+imports, so every edition can use it. The few files that still do are listed in that test, and the list only gets shorter.
+Some reach it later, through a file they load only when it is needed (a message, a question): the test does not follow
+those. GitHub builds every edition on each push to a `dev-` branch with code in it. PDFBrick Rights is a program and a repository of its own.
 
 ## How a change to a PDF is made
 

@@ -145,7 +145,7 @@ const SMALL_FIRST = 5 * 1024 * 1024;
 export const FILE_LIMIT = 20_000;
 class TooLong extends Error {}
 
-/* A file's words, read by the kit in a worker of its own (src/app/kit.ts): the window keeps drawing, and a file over its
+/* A file's words, read by the kit in a worker of its own (src/core/kit.ts): the window keeps drawing, and a file over its
    time is really stopped, not only left behind. A worker that cannot start, or runs out of memory on a file, fails that
    file only (it is tried again at the next look). */
 /* that a file was read only in part is kept with its words (what it holds besides, as pictures, is not said: it is all read) */

@@ -2,7 +2,8 @@
 import { PDFDocument, degrees } from 'pdf-lib';
 import { langFields, langOf, langName } from '../tools/optimize/ocr-langs';
 import type { Renderer } from '../engine/pdfium';
-import { fromText, type Field } from '../app/form';
+import { fromText } from '../core/bytes-text';
+import type { Field } from '../app/form';
 import { compress, levels } from '../tools/optimize/compress';
 import { turns, watermarkPlaces, signPlaces, blankPlaces, bookletPapers, paperSizes } from '../tools/choices';
 import { secureClean, CLEAN_DEFAULTS } from '../secure/clean';

@@ -3,7 +3,7 @@ import { PDFDocument, PDFDict, PDFName } from 'pdf-lib';
 import { langFields, langOf } from './ocr-langs';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { parsePages } from '../../app/form';
+import { parsePages } from '../../core/page-range';
 import { Stamper } from '../_text';
 import { quality, unsure, better, turned, pieceOf, putBack, kept, SURE, JUNK, type OcrBox, type Pixels } from '../../text/ocr-turn';
 import { greyOf, paperShare, photoWords, PAPER } from '../../text/photo-text';

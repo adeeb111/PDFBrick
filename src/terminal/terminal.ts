@@ -5,7 +5,7 @@
 // as text, read-only, and ~ is the Terminal's own folder, kept on this computer.
 import { esc } from '../core/esc';
 import { t } from '../i18n/i18n';
-import { parsePages } from '../app/form';
+import { parsePages } from '../core/page-range';
 import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
 import { drawings } from '../draw/store';

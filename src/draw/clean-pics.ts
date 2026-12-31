@@ -1,5 +1,5 @@
 // The pictures of a drawing as they may leave it: without the place, date and camera a photo says about the person who
-// took it. A photo is cleaned when it is put in (app/photo.ts toKeep); drawings made before that still hold it whole, so
+// took it. A photo is cleaned when it is put in (core/photo.ts toKeep); drawings made before that still hold it whole, so
 // every way out of a drawing (its PDF, SVG, draw.io, Visio, PowerPoint) goes through here too. What is on the screen, and
 // the file the photo came from, stay as they are.
 import { cleanPicture, iccProfile } from '../formats/photo-meta';

@@ -4,7 +4,7 @@
 import type { ToolContext } from '../types';
 import { langFields, langOf } from '../optimize/ocr-langs';
 import { requireDoc } from '../organize/_shared';
-import { parsePages } from '../../app/form';
+import { parsePages } from '../../core/page-range';
 import { recognise } from '../optimize/ocr';
 import { readPaper, paperBook } from '../../paper/table';
 import { newPassport, keepPassport } from '../../formats/passport';

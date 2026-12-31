@@ -2,7 +2,7 @@ import { visibleBox } from '../../core/page-size';
 import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { parsePages } from '../../app/form';
+import { parsePages } from '../../core/page-range';
 import { collectGarbage } from '../../core/gc';
 import { stopIfAborted } from '../../core/controller';
 import { t, tn } from '../../i18n/i18n';

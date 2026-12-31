@@ -1,6 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { parsePages } from '../../app/form';
+import { parsePages } from '../../core/page-range';
 import { t, tn } from '../../i18n/i18n';
 
 /** A rubber stamp (Approved, Paid, Draft…) with the date and a name, on the pages you pick. */
