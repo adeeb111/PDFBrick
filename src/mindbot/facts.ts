@@ -1,14 +1,45 @@
 // MindBot's facts of each file (kind, dates, totals, parties, ids, status), saved beside the file when PDFBrick's index
 // reads it, so a question about every file ("which invoices are unpaid?") is answered from them and only the files the
 // answer uses are read (MindBot pilot MB-15; MindBot's docs/SDK.md, "An app with its own index"). The facts are made
-// by MindBot's own savedFacts (mindbot/folder), loaded only while files are read.
+// by MindBot's own savedFacts (mindbot/folder), in a worker, loaded only while files are read.
 import type { Doc } from '../agent/find';
 import type { Entry } from '../search/store';
 
 /** What the saved facts were made by: a new MindBot that makes them another way changes this, and they are made again. */
 export const FACTS_V = 'mb3';
 
-const make = async (e: Entry) => ({ v: FACTS_V, x: (await import('mindbot/folder')).savedFacts({ path: e.path, name: e.name, modified: e.modified, units: e.units } as Parameters<typeof import('mindbot/folder').savedFacts>[0]) });
+type Given = Parameters<typeof import('mindbot/folder').savedFacts>[0];
+/** How long one file may take: past it the file is left without facts, and docs() gives it whole if an answer needs it. */
+const ONE_FILE = 20_000;
+let worker: Worker | null = null, next = 1;
+const waiting = new Map<number, { ok(x: unknown): void; no(e: Error): void }>();
+function end(why: string) {
+  worker?.terminate(); worker = null;
+  for (const w of waiting.values()) w.no(new Error(why));
+  waiting.clear();
+}
+let line: Promise<unknown> = Promise.resolve();
+/** MindBot's facts of one file, made in a worker (facts-worker.ts), one file after another. */
+function facts(doc: Given): Promise<unknown> {
+  const run = () => new Promise<unknown>((ok, no) => {
+    if (!worker) {
+      worker = new Worker(new URL('./facts-worker.ts', import.meta.url), { type: 'module', name: 'mindbot-facts' });
+      worker.onmessage = (e: MessageEvent<{ id: number; x?: unknown; error?: string }>) => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.error) w?.no(new Error(e.data.error)); else w?.ok(e.data.x); };
+      worker.onerror = () => end('The facts worker failed.');
+    }
+    const id = next++, timer = setTimeout(() => end('That file took too long.'), ONE_FILE);
+    waiting.set(id, { ok: x => { clearTimeout(timer); ok(x); }, no: e => { clearTimeout(timer); no(e); } });
+    worker.postMessage({ id, doc });
+  });
+  const p = line.then(run, run);
+  line = p.catch(() => undefined);
+  return p;
+}
+const make = async (e: Entry) => {
+  const doc = { path: e.path, name: e.name, modified: e.modified, units: e.units } as Given;
+  /* (without workers, as in the tests and the command line's own page, they are made here) */
+  return { v: FACTS_V, x: typeof Worker === 'undefined' ? (await import('mindbot/folder')).savedFacts(doc) : await facts(doc) };
+};
 
 let hooked = false;
 /** From now on, MindBot's facts are saved for every file the index reads (one reading serves Your files, Ask and
