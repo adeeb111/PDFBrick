@@ -6,6 +6,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+/* (MindBot's facts are made in a worker, and the one above never answers) */
+vi.mock('../src/mindbot/facts', () => ({ saveFacts: () => undefined }));
 const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void), forgot: [] as string[], asked: [] as string[], answer: {} as Record<string, string> | null, changed: false }));
 vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1 << 28, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {} } }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: () => {}, download: () => undefined }));
