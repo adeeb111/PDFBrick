@@ -34,17 +34,19 @@ export function remoteFrom(src: Sources, o: { /** the question */ text?: string;
   const files = () => (docs ??= src.docs().catch(() => [] as Doc[]));
   /* the file in front is MindBot's "here" already: it is one of the files only where all of them are counted */
   const others = async () => (await files()).filter(d => !(d as TabDoc).front);
-  /* a question about the file on screen alone is worked out from that file, never from another one like it */
-  const here = o.text && aboutFront(o.text) ? src.here : undefined;
+  /* a question about the file on screen alone ("this lease", or its own name) is worked out from that file, never from
+     another one like it: the word search hands over none, since MindBot has the file in front already */
+  const front = src.here?.name, asked = front && o.text ? o.text.replaceAll(front, 'this file') : o.text;
+  const here = asked && aboutFront(asked) ? src.here : undefined;
   let shown: Promise<Doc> | undefined;
   const onScreen = (h: NonNullable<Sources['here']>) => (shown ??= (async () => (await files()).find(d => (d as TabDoc).front && d.units.length) ?? (await import('../agent/chat')).openDoc(h))());
   return {
     /* (MindBot counts the words of the files handed over itself since d77814d: MindBot pilot MB-32) */
-    around: async (q, n) => ({ docs: await around(await others(), q, n) }),
+    around: async (q, n) => ({ docs: here ? [] : await around(await others(), q, n) }),
     /* every file, for a question about all of them: the newest up to a fixed budget of words (MindBot pilot MB-15:
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
-    all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },
-    size: async () => (await files()).length,
+    all: async () => { if (here) return [await onScreen(here)]; const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },
+    size: async () => (here ? 1 : (await files()).length),
     facts: async () => { if (here) return [await onScreen(here)]; const ds = await files(); return ds.some(d => d.lazy) ? (await import('./facts')).factsOf(ds) : ds; },
     docs: async paths => { const f = here && await onScreen(here); return f && paths.includes(f.path) ? [f] : (await import('./facts')).docsOf(await files(), paths); },
     tools: async q => (await src.tools?.(q)) ?? [],

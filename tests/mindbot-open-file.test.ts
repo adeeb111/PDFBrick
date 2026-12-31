@@ -52,3 +52,16 @@ it('only a question about the file on screen alone is kept to it', async () => {
   expect(['what is the total of my invoices?', 'is this invoice higher than the others?', 'compare this invoice with INV-7', 'which invoices are unpaid?', 'how much did I spend this month?'].map(aboutFront)).toEqual([false, false, false, false, false]);
   expect(await remoteFrom(sources(tabs), { text: 'what is the total of my invoices?' }).facts()).toHaveLength(lazy.length + 2);
 });
+
+it('a question about the file on screen is answered from it alone, however it is named', async () => {
+  const [{ createEngine }, { remoteFrom, askFrom }] = await Promise.all([import('../src/mindbot/engine'), import('../src/mindbot/remote')]);
+  const text = 'Residential lease\nThe monthly rent is $1,450.00, due on the first day of each month.\nThe tenant pays a security deposit of $900.00 before moving in.\nThe lease begins on 1 May 2026 and ends on 30 April 2027.';
+  const other = { path: 'C:\\Docs\\notes.md', name: 'notes.md', modified: 1, units: [{ where: 'Page 1', page: 1, text: 'Lease v1: Monthly rent: $1,700. Deposit: $500.\nThe lease ends on June 30, 2027.' }] };
+  for (const [q, right] of [['what is the monthly rent in this file?', '1,450'], ['how much is the deposit on this page?', '900'], ['when does this lease end?', '30 April 2027'], ['how much is the deposit in lease.pdf?', '900']]) {
+    const src = { docs: async () => [tab('1', 'lease.pdf', text, true), other], attached: [], model: false, here: { ...here, name: 'lease.pdf', text: async () => text } } as unknown as Sources;
+    const { reply } = await createEngine(remoteFrom(src, { text: q }) as Remote).respond(askFrom(q, src), src as never);
+    const said = JSON.stringify(reply);
+    expect(said, q).toContain(right);
+    expect(said, q).not.toMatch(/notes\.md|1,700|\$500|June/);
+  }
+}, 40_000);
