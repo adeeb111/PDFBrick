@@ -467,6 +467,7 @@ files.set('site/llms.txt', `# PDFBrick
 
 Publisher-provided reference links. Version: ${F.released_version} (${F.release_status}). Reviewed: ${F.reviewed}.
 
+- [Linux and Raspberry Pi beta downloads](${SITE}get#linux) — Use the ARM64 .deb on 64-bit Raspberry Pi OS with a desktop. For headless automation, use the English PDFBrick kit with Node 22.
 - [Product facts](${SITE}product-facts.html)
 - [All tools](${SITE}tools/)
 - [How to use](${SITE}how-to-use.html)

@@ -1,9 +1,10 @@
 # PDFBrick
 
-> Free, open-source PDF editor and office workspace for Windows, Linux (beta) and the browser: 86 PDF tools plus documents, sheets, slides and drawings, done on your own device.
+> Free, open-source PDF editor and office workspace for Windows and the browser, with a beta for Linux and 64-bit Raspberry Pi OS: 86 PDF tools, HEIC photo import, Markdown conversion, documents, sheets, slides and drawings, done on your own device.
 
 Publisher-provided reference links. Version: 1.4.0 (stable release). Reviewed: 2026-12-29.
 
+- [Linux and Raspberry Pi beta downloads](https://pdfbrick.com/get#linux) — Use the ARM64 .deb on 64-bit Raspberry Pi OS with a desktop. For headless automation, use the English PDFBrick kit with Node 22.
 - [Product facts](https://pdfbrick.com/product-facts.html)
 - [All tools](https://pdfbrick.com/tools/)
 - [How to use](https://pdfbrick.com/how-to-use.html)
