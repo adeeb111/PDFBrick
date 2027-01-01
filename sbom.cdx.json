@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:68585f76-9e28-4036-9370-f52904497d3e",
+  "serialNumber": "urn:uuid:6dcdf09e-3d67-433b-b7b7-615b2cef8aff",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-31T00:57:01.332Z",
+    "timestamp": "2027-01-01T06:13:14.005Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -8480,12 +8480,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zbus@5.19.2",
+      "bom-ref": "cargo:zbus@5.19.3",
       "type": "library",
       "name": "zbus",
-      "version": "5.19.2",
+      "version": "5.19.3",
       "scope": "required",
-      "purl": "pkg:cargo/zbus@5.19.2",
+      "purl": "pkg:cargo/zbus@5.19.3",
       "licenses": [
         {
           "expression": "MIT"
@@ -8493,12 +8493,12 @@
       ]
     },
     {
-      "bom-ref": "cargo:zbus_macros@5.19.2",
+      "bom-ref": "cargo:zbus_macros@5.19.3",
       "type": "library",
       "name": "zbus_macros",
-      "version": "5.19.2",
+      "version": "5.19.3",
       "scope": "required",
-      "purl": "pkg:cargo/zbus_macros@5.19.2",
+      "purl": "pkg:cargo/zbus_macros@5.19.3",
       "licenses": [
         {
           "expression": "MIT"
