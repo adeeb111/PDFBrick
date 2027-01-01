@@ -9,6 +9,7 @@
 
 import { lifeGet, lifeSet, lineFor, talkOn, MOMENT_LINES } from './voice';
 import { tr } from './lang';
+import { toldMoment, toldWords } from './told';
 import { choose, said, shape } from './style';
 
 export interface Talk { text: string; key: string }
@@ -354,6 +355,9 @@ export function frustrated(text: string, now = Date.now()): string | null {
  *  Picked once and kept for the day, but words of the morning only until noon. */
 export function opener(now = new Date()): string | null {
   const day = dayOf(now), s = state();
+  /* (what you gave MindBot for today comes first, also when the day's first words were picked before it was read) */
+  const given = toldWords(now);
+  if (given) return given;
   if (s.day === day) { const k = s as State & { said?: string; till?: number }; return k.till && now.getHours() >= k.till ? null : k.said ?? null; }
   let till: number | undefined;
   const md = ymd(now).slice(5);
@@ -377,7 +381,7 @@ export function opener(now = new Date()): string | null {
   return out;
 }
 /** Today's first words as they are written ("Working late tonight, {addr}."), or null when they are your own. */
-export const openerLine = (): string | null => (state() as State & { line?: string }).line ?? null;
+export const openerLine = (): string | null => toldWords(new Date()) ? null : (state() as State & { line?: string }).line ?? null;
 
 /** The year a day ("02-29") next comes in, today counted: Feb 29 only in a leap year. */
 export function nextYear(md: string, now = new Date()): number {
@@ -388,6 +392,8 @@ export function nextYear(md: string, now = new Date()): number {
 }
 /** A date you gave Ask ("on Oct 22 wish me happy anniversary", "remind me Dec 26 I'm off to NYC"), for today. */
 export function todayWords(now = new Date()): string | null {
+  const told = toldWords(now);
+  if (told) return told;
   const md = ymd(now).slice(5);
   const w = lifeGet(`wish ${md}`);
   if (!w || (w.year && w.year !== now.getFullYear())) return null;
@@ -401,7 +407,7 @@ export function todayWords(now = new Date()): string | null {
  *  app shows its own. Facts come in through {v} and never change. */
 export function moment(key: string, v = ''): string | null {
   const own = lineFor(key);
-  return own ? fill(own, v) : null;
+  return toldMoment(key, v) ?? (own ? fill(own, v) : null);
 }
 
 /** Ask's words for a moment: yours if you gave some, else Ask's own, or null when small talk is off. */

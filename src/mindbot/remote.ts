@@ -69,6 +69,11 @@ export function remoteFrom(src: Sources, o: { /** the question */ text?: string;
     hiddenPages: async (bytes, pages) => [...(await (await import('../agent/hidden')).hiddenPages(bytes, pages))],
     hereText: async p => { if (!src.here) throw new Error('No file is open.'); return src.here.text(p); },
     hereOutline: async () => { if (!src.here) return []; return src.here.outline(); },
+    languages: async () => {
+      let got: { dir: string; files: [string, string][] } = { dir: '', files: [] };
+      if (src.languages) await (await import('../agent/lang')).loadPacks(async own => (got = await src.languages!(own)));
+      return got;
+    },
     findHere: async q => o.hits?.get(q) ?? (o.hits ? [] : (await src.findHere?.(q)) ?? []),
   };
 }
@@ -82,5 +87,6 @@ export function askFrom(text: string, src: Sources): import('./bridge').Ask {
     preparing: src.preparing?.() ?? null,
     here: h ? { name: h.name, rev: h.rev ?? '', pages: h.pages, current: h.current } : undefined,
     now: src.now ? +src.now : undefined,
+    languages: !!src.languages,
   };
 }

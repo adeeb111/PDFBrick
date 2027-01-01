@@ -37,10 +37,13 @@ export interface Remote {
   hereOutline(): Promise<unknown>;
   /** Find in the open file: the hits the reading bar already found for this question (it is not run again) */
   findHere(q: string): Promise<{ k: number; page: number; before: string; match: string; after: string }[]>;
+  /** the translations in Ask's languages folder. Nothing of MindBot's goes there: the file to translate holds the app's
+   *  own lines, and the app writes it */
+  languages(): Promise<{ dir: string; files: [string, string][] }>;
 }
 
 /** The only calls the page answers. */
-export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere'];
+export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere', 'languages'];
 
 /** What the page sends with a question: data only (chat.ts Sources without its functions). */
 export interface Ask {
@@ -58,6 +61,8 @@ export interface Ask {
   /** the open file, without its functions (its text and outline come through hereText and hereOutline) */
   here?: { name: string; rev: string; pages: number; current: number };
   now?: number;
+  /** there is a languages folder (the desktop app) */
+  languages?: boolean;
 }
 
 /** One mistake MindBot's grammar check found: where it is in the text, what to write instead (when there is one clear
@@ -77,7 +82,11 @@ export type ToWorker =
   | { type: 'mind'; id: number }
   | { type: 'change'; id: number; change: import('mindbot').MindChange }
   /* (Check grammar with no model: MindBot's offline check of English, by rules) */
-  | { type: 'grammar'; id: number; text: string };
+  | { type: 'grammar'; id: number; text: string }
+  /* what the app says itself (../agent/told.ts); `due`: and the reminders due now, each given once */
+  | { type: 'told'; id: number; due: boolean }
+  /* takes back what one reply kept (its Undo) */
+  | { type: 'undo'; id: number; reply: unknown };
 export type FromWorker =
   | { type: 'answered'; id: number; reply: unknown; why: string[]; ms: number; heapMB?: number }
   | { type: 'call'; id: number; name: string; args: unknown[] }
@@ -88,6 +97,8 @@ export type FromWorker =
   | { type: 'mindView'; id: number; view: MindView }
   | { type: 'changed'; id: number; ok: boolean }
   | { type: 'grammared'; id: number; issues: GrammarIssue[]; fixed: string }
+  | { type: 'told'; id: number; told: import('../agent/told').Told; due: string[] }
+  | { type: 'undone'; id: number; ok: boolean }
   | { type: 'failed'; id: number; error: string };
 
 /** What Ask's Memory window shows of MindBot: everything comes from MindBot itself. */

@@ -3,8 +3,9 @@
 // what it learns from your files. The checks that caught real bugs in Topogram's Ask, brought over.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SAY, pick, reply, techy, frustrated, opener, todayWords, nextYear, crisis, mdOf } from '../src/agent/talk';
+import { toldNow } from '../src/agent/told';
 import { instruction, MOMENT_LINES, lifeGet, lifeSet } from '../src/agent/voice';
-import { respond } from './ask-engine';
+import { dayComes, respond } from './ask-engine';
 
 beforeEach(() => localStorage.clear());
 const src = (docs: { path: string; name: string; units: { where: string; page?: number; text: string }[] }[] = []) => ({ docs: async () => docs, attached: [], model: false } as never);
@@ -98,17 +99,28 @@ describe('what you tell Ask', () => {
     expect(instruction('on Feb 31 wish me', undefined, mdOf)).toBeNull();
     expect(instruction('keep it short', undefined, mdOf)).toBeNull();
   });
-  it.fails('PDFBrick, not connected yet: a wish comes back every year, a reminder only once', async () => {
+  it('a wish comes back every year, a reminder only once', async () => {
     /* (told in June: at the end of December "Dec 26" is next year's) */
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 1, 9) }); try {
     await respond('on Dec 25 wish me merry christmas', src());
     await respond('remind me Dec 26 to pack for NYC', src());
     const y = new Date().getFullYear();
-    expect(todayWords(new Date(y, 11, 25, 9))).toMatch(/merry christmas/i);
-    expect(todayWords(new Date(y + 3, 11, 25, 9))).toMatch(/merry christmas/i);
-    expect(todayWords(new Date(y, 11, 26, 9))).toMatch(/pack for NYC/);
-    expect(todayWords(new Date(y + 1, 11, 26, 9))).toBeNull();
+    const on = async (d: Date) => { await dayComes(d); return todayWords(d); };
+    expect(await on(new Date(y, 11, 25, 9))).toMatch(/merry christmas/i);
+    expect(await on(new Date(y, 11, 26, 9))).toMatch(/pack for NYC/);
+    expect(await on(new Date(y + 1, 11, 26, 9))).toBeNull();
+    expect(await on(new Date(y + 3, 11, 25, 9))).toMatch(/merry christmas/i);
+    expect(opener(new Date(y + 3, 11, 25, 10))).toMatch(/merry christmas/i);
     } finally { vi.useRealTimers(); }
+  });
+  it('a reminder with a time is given once that day, at its time, and again the next day', async () => {
+    await respond('remind me every day at 8pm to take my pills', src());
+    const d = (day: number, h: number) => new Date(2027, 0, day, h, 5);
+    expect(toldNow()?.timed).toBe(true);
+    expect(await dayComes(d(5, 9))).toEqual([]);
+    expect(await dayComes(d(5, 20))).toEqual([expect.stringMatching(/take my pills/)]);
+    expect(await dayComes(d(5, 21))).toEqual([]);
+    expect(await dayComes(d(6, 20))).toHaveLength(1);
   });
   it('your words for a moment, for your own words, and for the line it just said', async () => {
     const r = await respond('when a file is done say Sorted, boss', src());
@@ -172,7 +184,7 @@ describe('your usual choices and your words in the app', () => {
     expect(await p).toEqual({ level: 'balanced' });
     setFormTool('');
   });
-  it.fails('PDFBrick, not connected yet: a flow\'s end says your words for "done" and keeps the reason for "stopped"', async () => {
+  it('a flow\'s end says your words for "done" and keeps the reason for "stopped"', async () => {
     const { verdict } = await import('../src/workflow/bricks-ui');
     expect(verdict({ review: [], stopped: undefined } as never, 0)).toBe('Done');
     await respond('when a file is done say Sorted, boss', src());

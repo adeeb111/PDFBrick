@@ -10,8 +10,7 @@ import type { Ask, Remote } from './bridge';
 export interface Engine {
   bot: MindBot;
   /** `direct`: in the same thread only (the tests), PDFBrick's own functions that the
-   *  worker never gets: tools found as you type, going to a page, "check my files", "forget my files"
-   *  and the languages folder. */
+   *  worker never gets: tools found as you type, going to a page, "check my files" and "forget my files". */
   respond(ask: Ask, direct?: Partial<Sources>): Promise<{ reply: Reply; why: string[] }>;
 }
 
@@ -67,7 +66,7 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
       const src = sources(ask, remote, why, packsOnce);
       if (direct) {
         const d = direct as Sources & { here?: { go(p: number): void } };
-        Object.assign(src, { tools: d.tools, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });
+        Object.assign(src, { tools: d.tools, check: d.check, forgetFiles: d.forgetFiles, preparing: d.preparing ?? src.preparing });
         if (src.here && d.here) src.here.go = (p: number) => d.here!.go(p);
       }
       const reply = await bot.respond(ask.text, src);
@@ -103,6 +102,7 @@ export function sources(a: Ask, remote: Remote, why: string[], packs: () => Prom
     here: a.here ? { ...a.here, text: (p: number) => remote.hereText(p), outline: () => remote.hereOutline() as never, go: () => undefined } : undefined,
     why,
     findHere: (q: string) => remote.findHere(q),
+    languages: a.languages ? () => remote.languages() : undefined,
     /* (asked of the page, with MindBot's own words: MB-2, fixed in MindBot 31472da) */
     tools: (q: string) => remote.tools(q),
     now: a.now === undefined ? undefined : new Date(a.now),

@@ -51,7 +51,7 @@ it('a language without a translation: Ask says so in English and gives the folde
   expect(s.langDir).toBeTruthy();
 });
 
-it.fails('PDFBrick, not connected yet: with a translation in the folder, writing in it switches Ask, and "speak English" switches back', async () => {
+it('with a translation in the folder, writing in it switches Ask, and "speak English" switches back', async () => {
   const ok = someLine();
   const files: [string, string][] = [['bn.json', JSON.stringify({ language: 'বাংলা', code: 'bn', lines: { [ok]: 'অনুবাদ' } })]];
   const src = { docs: async () => [], attached: [], model: false, languages: async () => ({ dir: 'D', files }) } as never;

@@ -954,7 +954,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (bk && got0) { const all = bk.allFiles(); Object.assign(sources, { docs: async () => [...got0.docs, ...(all ? await askDocs() : [])], here: page0, findHere: undefined, ...(all ? {} : { books: undefined, preparing: () => null }) }); }
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
       let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined, plain = false;
-      const done = preset ? null : await filesCommand(text, sources);
+      const done = preset ? null : await filesCommand(text, sources) ?? await (await import('./ask-command')).ownCommand(text, sources);
       const shut = preset || done || mine.length || bk ? '' : await shutHere(text);
       const kept = shut || preset || done || mine.length ? null : await keptAnswer(text, bk ? async () => bk.mark() : openMark, got0?.docs);
       const differs = bk && !preset && !done && !kept && !mine.length ? await bk.changed(text, got0!.docs) : null;
@@ -1122,7 +1122,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const m = msgs.find(x => x.id === ds.unsay), r = m?.reply;
       if (r?.kind !== 'say' || !r.undo) return;
       const V = await import('./voice');
-      V.lifeSet(r.undo.q, r.undo.prev?.a ?? null, r.undo.prev?.year ? { year: r.undo.prev.year } : {});
+      /* (what MindBot kept is taken back there) */
+      if (m!.by === 'mindbot') { if (!await (await import('../mindbot/client')).undoReply(r)) return; }
+      else V.lifeSet(r.undo.q, r.undo.prev?.a ?? null, r.undo.prev?.year ? { year: r.undo.prev.year } : {});
       m!.reply = { kind: 'say', text: en('Undone.') };
       keep(msgs); await draw(); return;
     }

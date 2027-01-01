@@ -9,16 +9,21 @@ beforeEach(() => localStorage.clear());
 const ran: string[] = [];
 const src = { docs: async () => [], attached: [], model: false, shell: async (line: string) => { ran.push(line); return { code: line.includes('nope') ? 127 : 0, out: `ran ${line}\n`, err: '' }; } } as never;
 
-it.fails('PDFBrick, not connected yet: "$ command" runs as typed; "> command" and run `command` too', async () => {
+it('"$ command" runs as typed; "> command" and run `command` too', async () => {
   expect(await respond('$ grep -i total * | sort', src)).toMatchObject({ kind: 'shell', line: 'grep -i total * | sort', code: 0, out: 'ran grep -i total * | sort\n' });
   expect(await respond('> pages', src)).toMatchObject({ kind: 'shell', line: 'pages' });
   expect(await respond('run `wcdoc`', src)).toMatchObject({ kind: 'shell', line: 'wcdoc' });
   expect(await respond('$ nope', src)).toMatchObject({ kind: 'shell', code: 127 });
 });
-it.fails('PDFBrick, not connected yet: a workflow or a tool named in words becomes its Terminal command', async () => {
+it('a workflow or a tool named in words becomes its Terminal command', async () => {
   expect(await respond('run the Monthly invoices workflow on these files', src)).toMatchObject({ kind: 'shell', line: 'flow "Monthly invoices" /files/*' });
   const r = await respond('open the redact tool', src);
   expect(r.kind === 'shell' && r.line).toMatch(/^tool redact/);
+});
+it('an amount is not a command', async () => {
+  const before = ran.length;
+  for (const q of ['$500 a month is the rent', '$ 20 was paid', '$.50']) expect((await respond(q, src)).kind, q).not.toBe('shell');
+  expect(ran.length).toBe(before);
 });
 it('without a Terminal, a "$" line is not taken as a command', async () => {
   expect((await respond('$ ls', { docs: async () => [], attached: [], model: false } as never)).kind).not.toBe('shell');

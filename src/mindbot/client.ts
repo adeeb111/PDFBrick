@@ -69,6 +69,9 @@ export function answerWith(text: string, src: Sources, hits?: Map<string, { k: n
     reads = null;
     if (r.type !== 'answered') return { error: r.type === 'failed' ? r.error : 'unexpected' };
     const reply = r.reply as Reply;
+    /* (a reply that switched Ask's language: the app's own words follow) */
+    if (reply.language !== undefined) (await import('../agent/lang')).setLanguage(reply.language);
+    if (reply.kind === 'say' || reply.kind === 'multi') void refreshTold();
     return { reply, why: r.why, ms: r.ms, heapMB: r.heapMB };
   };
   return inLine(run);
@@ -119,8 +122,25 @@ export async function mindView(start = false): Promise<MindView | null> {
 /** Forgets or corrects one thing MindBot keeps (from the Memory window: the person asked). */
 export async function changeMind(change: import('mindbot').MindChange): Promise<boolean> {
   const r = await call<FromWorker>({ type: 'change', id: next++, change }, 20_000);
+  void refreshTold();
   return r.type === 'changed' && r.ok;
 }
+/** Takes back what one reply of MindBot kept. */
+export async function undoReply(reply: Reply): Promise<boolean> {
+  const r = await call<FromWorker>({ type: 'undo', id: next++, reply }, 20_000);
+  void refreshTold();
+  return r.type === 'undone' && r.ok;
+}
+async function told(due: boolean): Promise<string[]> {
+  const r = await call<FromWorker>({ type: 'told', id: next++, due });
+  if (r.type !== 'told') return [];
+  if ((await import('../agent/told')).keepTold(r.told)) document.dispatchEvent(new Event('pdfbrick-told'));
+  return r.due;
+}
+/** What you told Ask that the app says itself, copied again (../agent/told.ts). */
+export const refreshTold = (): Promise<unknown> => told(false).catch(() => undefined);
+/** The reminders due now, each given once. None when MindBot has never been used here (it is not started for this). */
+export const dueNow = async (): Promise<string[]> => (await mindbotHasData() ? told(true) : []);
 /** Check grammar with no model: MindBot's offline check of English spelling, grammar and punctuation, by rules. Each
  *  mistake with its fix and why, and the text with the sure fixes made; null when MindBot could not run. */
 export async function grammar(text: string): Promise<{ issues: import('./bridge').GrammarIssue[]; fixed: string } | null> {

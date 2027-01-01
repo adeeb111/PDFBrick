@@ -169,13 +169,15 @@ export function mountStart(el: HTMLElement) {
       <button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></footer>
   </div></div>`;
   /* Ask's words for today (a date you gave it, your birthday, the time of day): the same line as in Ask, all day */
-  void Promise.all([import('../agent/talk'), import('../agent/voice')]).then(([T, V]) => {
+  const words = () => void Promise.all([import('../agent/talk'), import('../agent/voice')]).then(([T, V]) => {
     const w = V.talkOn() ? T.opener() : null, p = el.querySelector<HTMLElement>('.stwords');
     if (!w || !p) return;
     /* (Ask speaks English; the start screen speaks the app's language) */
     const said = GREETINGS.find(g => g.label === T.openerLine()), here = said && t(said.label);
     p.textContent = here && here !== said.label ? T.fill(here) : t(w); p.hidden = false;
   });
+  words();
+  document.addEventListener('pdfbrick-told', function again() { if (el.isConnected) words(); else document.removeEventListener('pdfbrick-told', again); });
 
   const moreBtn = el.querySelector<HTMLElement>('[data-more]'), restRow = el.querySelector<HTMLElement>('.strest');
   moreBtn?.addEventListener('click', () => { const open = restRow!.hidden; restRow!.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) restRow!.querySelector<HTMLElement>('.stile')?.focus(); });

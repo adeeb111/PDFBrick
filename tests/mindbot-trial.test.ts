@@ -87,8 +87,15 @@ describe('what MindBot may read', () => {
     expect(findHere).not.toHaveBeenCalled();
   });
 
+  it('nothing of MindBot\'s is written to the languages folder: the app\'s own lines are', async () => {
+    const languages = vi.fn(async () => ({ dir: 'D', files: [] as [string, string][] })), L = await import('../src/agent/lang');
+    const r = remoteFrom({ docs: async () => [], attached: [], model: false, languages });
+    await (r.languages as (x?: string) => Promise<unknown>)('words of the worker');
+    expect(languages).toHaveBeenCalledWith(L.template());
+  });
+
   it('the bridge answers reads only', () => {
-    expect([...READS].sort()).toEqual(['all', 'around', 'askApp', 'askBooks', 'books', 'docs', 'facts', 'findHere', 'hereOutline', 'hereText', 'hiddenPages', 'packs', 'pdfText', 'propose', 'read', 'size', 'tools', 'understand']);
+    expect([...READS].sort()).toEqual(['all', 'around', 'askApp', 'askBooks', 'books', 'docs', 'facts', 'findHere', 'hereOutline', 'hereText', 'hiddenPages', 'languages', 'packs', 'pdfText', 'propose', 'read', 'size', 'tools', 'understand']);
     for (const name of READS) expect(name).not.toMatch(/write|save|delete|trash|redact|export|shell|run|forget|remove|go\b|check/i);
   });
 });

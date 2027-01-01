@@ -61,6 +61,17 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       /* (only the check's own parts load: no files, no memory, nothing learned from the text) */
       const r = await (await start()).engine.bot.grammar(m.text);
       post({ type: 'grammared', id: m.id, issues: r.issues.map(x => ({ at: x.at, len: x.len, kind: x.kind, said: x.said, fix: x.fix, why: x.why, sure: x.sure })), fixed: r.fixed });
+    } else if (m.type === 'told') {
+      const { engine, store } = await start();
+      /* (today's words first: a reminder for one day is gone from MindBot once it is given) */
+      const told = await (await import('./own-words')).toldBy(engine.bot), due = m.due ? await engine.bot.dueReminders() : [];
+      if (due.length) await store.flush();
+      post({ type: 'told', id: m.id, told, due });
+    } else if (m.type === 'undo') {
+      const { engine, store } = await start();
+      const ok = await engine.bot.undo(m.reply as never);
+      await store.flush();
+      post({ type: 'undone', id: m.id, ok });
     } else if (m.type === 'warm') {
       const t0 = performance.now();
       await (await start()).engine.bot.warm();
