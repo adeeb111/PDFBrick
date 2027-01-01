@@ -7,6 +7,10 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 ### New
 - Raspberry Pi: the program PDFBrick's page stands in can ask for a PDF of a Word, Excel, PowerPoint or CSV file, without
   anything being opened. It hears what the PDF leaves out, or why there is none
+- A PDF that PDFBrick makes of a Word file has the file's charts, drawn from their numbers
+
+### Fixed
+- Raspberry Pi: pictures are in the PDFs it makes. All of them were missing, without a word
 
 ### Changed
 - A PDF opened with its password keeps that password, and its author's limits, when it is saved. One opened with a

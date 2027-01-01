@@ -4,6 +4,7 @@
 // message says which made the PDF.
 import { onLinux } from '../core/system';
 import { PDFDocument } from 'pdf-lib';
+import type { ChartsDrawn, ImportedDoc } from './docx-io';
 import { t, tn } from '../i18n/i18n';
 
 /** The kinds PDFBrick can turn into a PDF itself. */
@@ -17,20 +18,31 @@ export async function ownPdf(name: string, bytes: Uint8Array, /** hidden slides 
   if (!bytes.length) throw new Error(t('{name} could not be opened: the file is empty.', { name }));
   if (/\.(docx|pptx|ppsx|xlsx|xlsm)$/i.test(name) && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('{name} is protected with a password. Open it in Office, remove the password, and convert it again.', { name }));
   await (await import('../formats/open')).checkContents({ name: name.replace(/\.ppsx$/i, '.pptx'), bytes });
-  const notes: string[] = [];
+  const notes: string[] = []; let lost: string[] = [];
   if (/\.(docx|pptx|ppsx)$/i.test(name)) {
-    const { officeLosses, pdfLossNote } = await import('./losses');
+    const { officeLosses } = await import('./losses');
     /* charts and SmartArt are drawn on the slides here (pptx-io), so they are not among what the PDF leaves out */
-    const lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes).filter(l => !/\.(pptx|ppsx)$/i.test(name) || (l !== t('charts') && l !== 'SmartArt'));
-    if (lost.length) notes.push(pdfLossNote(name, lost));
+    lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes).filter(l => !/\.(pptx|ppsx)$/i.test(name) || (l !== t('charts') && l !== 'SmartArt'));
   }
-  return { bytes: await draw(name, bytes, notes, hidden), notes };
+  const charts: ChartsDrawn = { svgs: [], simpler: 0, missed: 0 }, pdf = await draw(name, bytes, notes, hidden, charts);
+  /* (Word's charts are drawn too: they are left out only when one could not be) */
+  if (charts.svgs.length || charts.missed) lost = [...(charts.missed ? [t('charts')] : []), ...lost.filter(l => l !== t('charts'))];
+  if (lost.length) notes.unshift((await import('./losses')).pdfLossNote(name, lost));
+  if (charts.simpler) notes.push(tn(charts.simpler, '{name}: {n} chart is drawn as a simpler kind.', '{name}: {n} charts are drawn as a simpler kind.', { name }));
+  return { bytes: pdf, notes };
 }
-async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: boolean): Promise<Uint8Array> {
+/** Each of Word's charts as a picture in the place its mark keeps; one that cannot be made is counted as missed. */
+async function chartPictures(d: ImportedDoc, charts: ChartsDrawn): Promise<void> {
+  if (!charts.svgs.length) return;
+  const { chartMark } = await import('./docx-io'), { chartPng } = await import('./chart'), made: string[] = [];
+  for (const svg of charts.svgs) made.push(await chartPng(svg, 3).then(p => p.src, () => { charts.missed++; return ''; }));
+  made.forEach((src, n) => { d.html = src ? d.html.replaceAll(`src="${chartMark(n)}"`, () => `src="${src}"`) : d.html.replace(new RegExp(`<img[^>]*src="${chartMark(n)}"[^>]*>`, 'g'), ''); });
+}
+async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: boolean, charts: ChartsDrawn): Promise<Uint8Array> {
   if (/\.docx$/i.test(name)) {
     const { docxToHtml } = await import('./docx-io');
     const { wordPages, layOut, knownPaper } = await import('./newfile');
-    await (await import('./shown-pictures')).readyPictures(bytes); const d = docxToHtml(bytes);
+    await (await import('./shown-pictures')).readyPictures(bytes); const d = docxToHtml(bytes, charts); await chartPictures(d, charts);
     const w = await wordPages(d.html, d.page);
     /* the file's own paper (A5, Legal, a label), when its margins leave room for words; a file whose sections have
        papers of their own is laid out on A4 or Letter, and that is said */

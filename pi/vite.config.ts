@@ -9,9 +9,9 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url)), { versio
 const SRC = here('../src').replace(/\\/g, '/');
 /** Parts of PDFBrick that are not in this version. Only what is loaded when it is used is left out; a part the editors
  *  are made with stays. */
-const OUT = new RegExp(`^(?:${[
+export const OUT = new RegExp(`^(?:${[
   '(?:agent|ai|apps|capture|counter|forms|library|mindbot|onboard|packets|pair|publish|story|terminal|together|vnotes|web|workflow)/',
-  'i18n/\\w+\\.json$', 'tools/', 'rights/', 'reader/(?!marks)', 'notes/ask', 'workspaces/(?!edit|home|toolbox|placeholder|font|draw|sketch-check|slide|present|audience)', 'draw/fromdoc', 'viz/', 'phone/(?!share|camera|scan)',
+  'i18n/\\w+\\.json$', /* (the one that puts a picture into a PDF stays) */ 'tools/(?!convert/images-to-pdf)', 'rights/', 'reader/(?!marks)', 'notes/ask', 'workspaces/(?!edit|home|toolbox|placeholder|font|draw|sketch-check|slide|present|audience)', 'draw/fromdoc', 'viz/', 'phone/(?!share|camera|scan)',
   'office/(?:old-ppt|templates|smartart|make-ui|make-file|dashboard|ai-review)', 'text/indic-ocr', 'search/(?:folders|omni)', 'mobile/(?:install|pageedit)',
 ].join('|')})`);
 const LEFT = '\0left-out:';

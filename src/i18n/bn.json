@@ -5584,6 +5584,10 @@
     "one": "{name} থেকে {n}টি স্লাইড নেই (ফাইলটি ক্ষতিগ্রস্ত হতে পারে); বাকিগুলো PDF-এ আছে।",
     "other": "{name} থেকে {n}টি স্লাইড নেই (ফাইলটি ক্ষতিগ্রস্ত হতে পারে); বাকিগুলো PDF-এ আছে।"
   },
+  "{name}: {n} chart is drawn as a simpler kind.|{name}: {n} charts are drawn as a simpler kind.": {
+    "one": "{name}: {n}টি চার্ট সহজ ধরনে আঁকা হয়েছে।",
+    "other": "{name}: {n}টি চার্ট সহজ ধরনে আঁকা হয়েছে।"
+  },
   "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
     "one": "{n}টি লুকানো স্লাইড বাদ দেওয়া হয়েছে, PowerPoint যেমন করে।",
     "other": "{n}টি লুকানো স্লাইড বাদ দেওয়া হয়েছে, PowerPoint যেমন করে।"

@@ -8561,6 +8561,7 @@
   "{name}: {items} on {layers} opened in Draw, fitted to the page.",
   "{name}: {km} km",
   "{name}: {km} km, climb {up} m, descent {down} m",
+  "{name}: {n} chart is drawn as a simpler kind.|{name}: {n} charts are drawn as a simpler kind.",
   "{name}: {n} damaged triangle was left out.|{name}: {n} damaged triangles were left out.",
   "{name}: {n} formula uses a hidden sheet, another workbook or the web, so its value is written|{name}: {n} formulas use a hidden sheet, another workbook or the web, so their values are written",
   "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out",

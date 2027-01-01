@@ -7080,6 +7080,14 @@
     "many": "{n} شريحة ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي.",
     "other": "{n} شريحة ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي."
   },
+  "{name}: {n} chart is drawn as a simpler kind.|{name}: {n} charts are drawn as a simpler kind.": {
+    "zero": "{name}: لم يُرسم أي مخطط بنوع أبسط.",
+    "one": "{name}: رُسم مخطط واحد بنوع أبسط.",
+    "two": "{name}: رُسم مخططان بنوع أبسط.",
+    "few": "{name}: رُسمت {n} مخططات بنوع أبسط.",
+    "many": "{name}: رُسم {n} مخططًا بنوع أبسط.",
+    "other": "{name}: رُسم {n} مخطط بنوع أبسط."
+  },
   "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
     "zero": "لم تُحذف أي شريحة مخفية.",
     "one": "حُذفت شريحة مخفية واحدة، كما يفعل PowerPoint.",

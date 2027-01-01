@@ -743,7 +743,14 @@ export function symChar(font: string, hex: string): string {
   return String.fromCharCode(c);
 }
 
-export function docxToHtml(bytes: Uint8Array): ImportedDoc {
+/** Word's own charts as they come into a PDF: each drawn one (an SVG), how many as a simpler kind (a ring as a pie), and
+ *  how many could not be drawn (their numbers are not in the file, or a kind this engine does not know). */
+export interface ChartsDrawn { svgs: string[]; simpler: number; missed: number }
+/** The picture a chart has in the page until its own is made (sanitizeHtml lets only PNG and JPEG through). */
+export const chartMark = (n: number) => `data:image/png;base64,wordchart${n}`;
+/** `charts`: for a PDF, Word's charts are drawn from their numbers and counted here. Without it they are not shown, and
+ *  saving back keeps them as Word wrote them. */
+export function docxToHtml(bytes: Uint8Array, charts?: ChartsDrawn): ImportedDoc {
   const z = safeUnzip(bytes);
   /** Other _Ref bookmarks on a heading, to the one Write keeps for it. */
   const refAlias = new Map<string, string>();
@@ -867,6 +874,15 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const fl = wrap ? `float:${wrap};margin:${wrap === 'left' ? '0 9px 6px 0' : '0 0 6px 9px'}` : '';
     return `<img src="${drawn ?? `data:image/${kind};base64,${toBase64(data)}`}"${wrap ? ` data-wrap="${wrap}"` : ''}${held ? ` data-fl="${held}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
   };
+  /** One of Word's own charts, drawn from the numbers kept in it, as wide as Word has it (never wider than a page). One in
+   *  a header, a footer or a note is not drawn. */
+  const wordChart = (chart: Element, ext: Element | undefined, wrap: string): string => {
+    const target = rel.get(rAttr(chart, 'id') ?? ''), part = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : undefined;
+    const spec = part ? chartSpecFromXml(strFromU8(part)) : null; if (!spec || rel !== bodyRel) { charts!.missed++; return ''; }
+    const w0 = Number(ext?.getAttribute('cx')) / 12700 || 440, h0 = Number(ext?.getAttribute('cy')) / 12700 || w0 * 0.6, w = Math.max(80, Math.min(600, w0)), h = Math.max(60, h0 * w / w0);
+    const n = charts!.svgs.push(chartSvg(spec.type, spec.data, spec.title, w, h, spec.opts)) - 1; if (spec.was) charts!.simpler++;
+    return `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" src="${chartMark(n)}" style="width:${Math.round(w)}px${wrap ? `;float:${wrap};margin:${wrap === 'left' ? '0 9px 6px 0' : '0 0 6px 9px'}` : ''}">`;
+  };
   const runHtml = (r: Element, inherited: Element[]): string => {
     const own = kid(r, 'rPr');
     // the run's own formatting first, then its character style's, then its paragraph style's
@@ -897,7 +913,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
        effects): the newer one when it holds a picture, else the older copy (Fallback) when that holds one; else it is
        not shown (the opening note says so) and saving back puts it back as written */
     const altPic = (c: Element) => {
-      if (byLocal(c, 'chart').length) { const fb = kid(c, 'Fallback'); return fb && byLocal(fb, 'blip').length ? fb : null; }
+      if (byLocal(c, 'chart').length) { const fb = kid(c, 'Fallback'); return fb && byLocal(fb, 'blip').length ? fb : charts ? kid(c, 'Choice') : null; }
       const ch = kid(c, 'Choice'), fb = kid(c, 'Fallback');
       if (ch && byLocal(ch, 'pic').some(p => byLocal(p, 'blip').length)) return ch;
       return fb && (byLocal(fb, 'blip').length || byLocal(fb, 'imagedata').length) ? fb : null;
@@ -944,8 +960,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const inAlt = !spec && /^(Choice|Fallback)$/.test(c.parentElement?.localName ?? '');
         let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic && !inAlt ? '' : 'inline');
         /* (its picture is a kind that cannot be shown: the chart is drawn from its own numbers) */
-        if (spec && !pic) { const w = Math.min(600, Number(ext?.getAttribute('cx')) / 12700 || 440), h = Number(ext?.getAttribute('cy')) / 12700 || w * 0.6; pic = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(spec.type, spec.data, spec.title, Math.max(80, w), Math.max(60, h), spec.opts))}" style="width:${Math.round(w)}px">`; }
-        if (spec) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
+        if (spec && !pic && !charts) { const w = Math.min(600, Number(ext?.getAttribute('cx')) / 12700 || 440), h = Number(ext?.getAttribute('cy')) / 12700 || w * 0.6; pic = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(spec.type, spec.data, spec.title, Math.max(80, w), Math.max(60, h), spec.opts))}" style="width:${Math.round(w)}px">`; }
+        if (spec && pic) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
+        const own = charts && !pic ? byLocal(c, 'chart')[0] ?? (alt ? byLocal(alt, 'chart')[0] : undefined) : undefined; if (own) pic = wordChart(own, ext, wrap);
         s += pic;
       } else if (c.localName === 'pict' || c.localName === 'object') {
         // a picture as older Word versions and converters write it (VML): its size is in the shape's style

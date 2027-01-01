@@ -5210,6 +5210,9 @@
   "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
     "other": "{name} 中缺少 {n} 张幻灯片（文件可能已损坏）；PDF 包含其余部分。"
   },
+  "{name}: {n} chart is drawn as a simpler kind.|{name}: {n} charts are drawn as a simpler kind.": {
+    "other": "{name}：{n} 个图表以较简单的类型绘制。"
+  },
   "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
     "other": "已省略 {n} 张隐藏的幻灯片，与 PowerPoint 的做法相同。"
   },

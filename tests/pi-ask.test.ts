@@ -28,3 +28,4 @@ it('says why when it cannot, and goes on with the next', async () => {
 });
 it('reads an old file as today\'s kind first, and keeps its name', async () => { const names: string[] = []; made.run = async n => { names.push(n); return { bytes: new Uint8Array([1]), notes: [] }; }; ask('1', 'Old.doc'); expect((await until(1))[0]).toMatchObject({ name: 'Old.pdf', note: 'Left out: macros.' }); expect(names).toEqual(['Old.docx']); });
 it('knows what it makes', () => { expect(['a.docx', 'a.DOC', 'a.xls', 'a.csv', 'a.pptx'].every(makes)).toBe(true); expect(['a.ppt', 'a.pdf', 'docx', 'a.zip'].some(makes)).toBe(false); });
+it('the Pi version has the part that puts a picture into a PDF (without it every picture was left out, unsaid)', async () => { const { OUT } = await import('../pi/vite.config'); expect(OUT.test('tools/convert/images-to-pdf')).toBe(false); expect(OUT.test('tools/edit/watermark')).toBe(true); });
