@@ -98,6 +98,20 @@ export declare function recordMiss(q: string, path: string, name: string, page?:
  *  mean the new one ("finish" -> "terminate"). It is only offered: Ask asks before keeping it, since a rewording can be a
  *  different question ("revenue" is not "profit"). Only a change of one word for one or two is offered. */
 export declare function suggestRephrase(before: string, after: string): Glossed | null;
+/** The answer pinned to this very question, the newest first. */
+export declare const pinFor: (q: string) => Pin | undefined;
+/** What the person said of the answers so far, as one text: an answer kept for reuse rests on it too. */
+export declare const saidOfAnswers: () => string;
+/** The files without what the person said was not right for a question like this one: a line of the version he said it of, or the whole file. Every reader gets them so. */
+export declare function withoutWrong<D extends {
+    path: string;
+    modified?: number;
+    version?: string;
+    facts?: unknown;
+    units: {
+        text: string;
+    }[];
+}>(docs: D[], q: string): D[];
 /** Files you opened before for questions like this one (most of the same words), and how much more they count. */
 /** The lines you said were not right for questions like this one, each with its file and the version it was in. */
 export declare function wrongFor(q: string): {

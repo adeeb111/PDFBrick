@@ -5,7 +5,8 @@ export interface Term {
     w: string; /** a name, number, code or month: held to as written */
     key: boolean; /** the one meant, by its letter ("machine a") */
     which?: string; /** what the question does or wants done */
-    act?: true; /** the thing asked for ("which vendor", "what colour") */
+    act?: true; /** the verb the question asks with ("which tool displays ..."): it weighs nothing where no line has it */
+    asks?: true; /** the thing asked for ("which vendor", "what colour") */
     focus?: true;
 }
 export interface Ask {
@@ -30,6 +31,8 @@ export interface Ask {
 export declare const LABEL_ASKED: RegExp;
 /** The question as the evidence path reads it. */
 export declare function readAsk(text: string, now: Date): Ask;
+/** The light words a question says a state with: one that ends it, or has only when or where after it ("which port went down?", "what was off at noon?"). */
+export declare const states: (a: Ask) => string[];
 /** What an amount asked for is paid for, the word right before the cost: "water" in "the water bill". A bill that never speaks of it is
- *  another one's. No other question has one: "who sent the invoice" is told by a line that need not say "sent". */
+ *  another one's; and what a day is asked of, "the work" in "when does the work end". No other question has one: "who sent the invoice" is told by a line that need not say "sent". */
 export declare const whose: (a: Ask) => Term[];

@@ -1,13 +1,12 @@
 export type Move = {
     key: 'react_awe' | 'handoff' | 'nudge' | 'laugh' | 'insulted' | 'vent' | 'listen' | 'loss' | 'receiving' | 'recall_none';
 } | {
-    key: 'good_news' | 'setback' | 'plan' | 'listen_echo' | 'recall' | 'kept';
+    key: 'good_news' | 'setback' | 'plan' | 'listen_echo' | 'recall';
     v: string;
-    keep?: string;
 };
 /** "I got the job" said back as "you got the job": the person's words, turned to face them. */
 export declare function turned(s: string): string;
-export declare const keepPeople: () => 'ask' | 'always' | 'never';
+export declare const keepPeople: () => 'ask' | 'always' | 'never' | undefined;
 export declare const setKeepPeople: (v: 'ask' | 'always' | 'never') => void;
 export declare const askToKeep: (text: string) => void;
 /** What Ask asked to remember in the last 5 minutes, waiting for yes or no. */
@@ -23,3 +22,8 @@ export declare function moveOf(text: string, raw: string, opts: {
     now?: number; /** the message is a thanks, a bye, a "never mind" (intent.ts): not a thing to listen to */
     chat?: boolean;
 }): Move | null;
+/** The same as it is read: `does` is what it sets for the messages after it, done when its line is the one said. */
+export declare function moveRead(text: string, raw: string, opts: Parameters<typeof moveOf>[2]): {
+    move: Move;
+    does?: () => void;
+} | null;

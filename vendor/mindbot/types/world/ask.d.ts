@@ -8,6 +8,7 @@ export interface Known {
     text: string;
     from: string;
 }
+export declare const WORDS = "Everyday words (WordNet)";
 export declare const load: () => Promise<{
     by: Map<string, Thing>;
     w: World;

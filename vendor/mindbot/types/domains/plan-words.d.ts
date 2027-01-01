@@ -12,9 +12,6 @@ export declare const NOT_TOLD_THINGS: RegExp;
 /** An explain or what-is question: "what do the five dots mean", "what is the Structure view for", "whats the little
  *  face in the corner" (the app's answer and knowledge say it; no command is run for it). */
 export declare const EXPLAIN_ASKED: RegExp;
-/** How something works or why: "how does Ask work without the internet", "why is it orange", "how far back can I undo".
- *  How a thing is now ("how warm is the room", "how full is the disk") is no such question: it is looked at. */
-export declare const WORKS_ASKED: RegExp;
 /** What a kind of thing is: "what is a router", "what's an alarm", or one bare word ("what is latency"). What is yours, or the
  *  one there is ("what is my address", "what is the temperature"), is no such question. */
 export declare const KIND_ASKED: RegExp;

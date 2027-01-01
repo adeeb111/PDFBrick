@@ -59,6 +59,8 @@ export declare function forgetTyped(words: readonly string[]): Promise<{
 export declare function finishForgets(reach: Reach): Promise<number>;
 /** Every source a store holds under a folder (or one path), from every store that can list them. */
 export declare function sourcesUnder(folder: string, reach?: Reach): Promise<string[]>;
+/** What an order to stop reading, or to forget what was read, names; null for any other message. */
+export declare const letGo: (text: string) => string | null;
 /** The folder a "forget Downloads" names, among the folders read: by its last name, or its whole path; with "my",
  *  "the", "folder" or "files" around it. null when the words name none of them (so they are some other forget). */
 export declare function folderNamed(text: string, folders: string[]): {

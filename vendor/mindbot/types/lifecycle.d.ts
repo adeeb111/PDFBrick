@@ -35,6 +35,9 @@ export declare function docVersion(d: {
         text: string;
     }[];
 }): string;
+/** The key of anything read out of a file's text. A file given by its saved facts has the version of its text and not the text: what is read of it then is
+ *  nothing, and that nothing was once kept as what the file says. */
+export declare const textVersion: (d: Parameters<typeof docVersion>[0]) => string;
 /** A source's identity: a Windows path ("C:\\Docs\\a.txt", or any with a backslash) is the same file
  *  in any case and with either separator; any other path is itself (on Linux, A.txt and a.txt are two files). */
 export declare function sourceKey(path: string): string;

@@ -15,10 +15,16 @@ export declare function topicOf(text: string): string;
 export declare function opened(kind: Kind, said: string, text: string, now?: number): void;
 /** "it's still not fixed", "they fixed it", "it went well": a short line about the last thing you told Ask (in the
  *  last 2 days), answered about that thing. */
-export declare function followOn(text: string, now?: number): string | null;
+export declare const followOn: (text: string, now?: number) => string | null;
+/** The same as it is read, with nothing settled yet: what is called settles it and says so. */
+export declare function followRead(text: string, now?: number): (() => string) | null;
 /** "the laptop", "my car": the answer to "do you mean your car or your laptop?" (asked in the last 10 minutes). */
-export declare function whichOne(text: string, now?: number): string | null;
+export declare const whichOne: (text: string, now?: number) => string | null;
+/** The same as it is read, with nothing settled yet. */
+export declare function whichRead(text: string, now?: number): (() => string) | null;
 /** The follow-up just asked, answered: settled as followOn settles a thing. */
-export declare function answerAsked(good: boolean, now?: number): string | null;
+export declare const answerAsked: (good: boolean, now?: number) => string | null;
+/** The same as it is read, with nothing settled yet. */
+export declare function answerRead(good: boolean, now?: number): (() => string) | null;
 /** "what did I say about my boss?", "did I tell you about the move?": your own words from the thread, with when. */
 export declare function earlier(text: string, now?: number): string | null;

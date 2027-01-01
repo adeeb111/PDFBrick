@@ -1,5 +1,7 @@
 import type { Num } from './exact';
 export { sumShaped } from './turn';
+/** The unit the result of a conversion is in, in the words it was asked in; undefined for any other sum. */
+export declare const unitAsked: (f: string) => string | undefined;
 /** What a unit word measures and its size in that kind's base unit, exactly ("cm": length, 0.01 of a metre); null when it
  *  is no unit. The one table of units: src/amounts/read.ts reads every amount with it. */
 export declare function sizeOf(word: string): [string, Num] | null;

@@ -1,6 +1,3 @@
 import { Reply, Sources } from '../chat';
-export declare function answerFront(text: string, src: Sources, carry: {
-    text: string;
-    typed: string;
-    followed?: [string, string];
-}): Promise<Reply | null>;
+/** A workbook, attached, open or named: a formula, worked out by the engine Sheets uses. */
+export declare function inBooks(text: string, src: Sources): Promise<Reply | null>;

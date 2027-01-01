@@ -57,10 +57,6 @@ export interface Answered {
 }
 /** After a study pass: the numbers of what the studied files say, ready for a question. Gives way at once, and goes on in the next pass. */
 export declare function tie(pages: Pages, refused: (path: string) => boolean, idle: () => boolean): Promise<void>;
-/** Whether lines found for a question say nothing that answers it, as the reading model reads them: a line with the question's words in it
-    may be about another person or another thing. (The lines alone: beside a
-    heading it would read the heading.) Without the model nobody can say, and the lines stand. */
-export declare function sayNothing(a: Ask, lines: readonly Line[]): Promise<boolean>;
 /** The answer two or more facts give together, with the lines it goes through; null when none does, or it is not clear. */
 export declare function linked(a: Ask, docs: readonly Doc[], W: Words, more?: More, note?: (s: string) => void, pointed?: (v: string) => void): Promise<Answered | null>;
 export {};

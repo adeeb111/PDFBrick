@@ -82,7 +82,9 @@ export type Told = {
 export type Now = {
     now: Date;
     name?: string; /** the events the last answer rested on: what a correction right after it means */
-    on?: readonly number[]; /** it is read, not said to it: nobody speaks of himself there */
+    on?: readonly number[]; /** messages have come between what was told last and this one */
+    quiet?: boolean; /** the last telling before this talk began */
+    from?: number; /** it is read, not said to it: nobody speaks of himself there */
     read?: boolean;
 };
 /** How many numbers the finder turns a text, or a part of a long one, into. */

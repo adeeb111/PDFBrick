@@ -21,7 +21,12 @@ export interface Doc {
     }[];
 }
 export interface Passage {
-    path: string;
+    path: string; /** the line under it, when it holds only words of the question (a heading) */
+    under?: {
+        text: string;
+        where: string;
+        page?: number;
+    };
     name: string; /** the file's version (when it last changed), so an answer can tell when its source has changed since */
     modified?: number;
     where: string;
@@ -113,7 +118,7 @@ export declare function groupsOf(qs: string[], df: Map<string, number>): {
 /** The thing a "what is the …" question asks for: the last word of what it names, before "for", "of", "in" or a time
  *  ("the wifi password for the office" asks for a password). It names the kind of answer, and a file
  *  need not say it ("what is the deadline" is answered by "Submit by 3 June"), so it alone never makes lines
- *  "not the answer": only with lines that label some other field (lanes/search.ts); in a search it weighs nothing when no file has it
+ *  "not the answer": only with lines that label some other field (brain/places.ts); in a search it weighs nothing when no file has it
  *  (retrieve). */
 export declare function whatHead(question: string): string | undefined;
 /** Words that ask for whatever there is about what follows ("status of port 1/1/2", "details on the lease", "health of
@@ -207,8 +212,8 @@ export declare function answer(question: string, all: Passage[], ask?: (system: 
     passages?: number;
     length?: 'short' | 'normal' | 'long';
 }): Promise<Answer>;
-export type Intent = 'ask' | 'act' | 'find' | 'hello' | 'help';
-/** A question to answer, files to find, something to do with files, or a greeting. Doing wins when the message asks for
+export type Intent = 'ask' | 'act' | 'hello' | 'help';
+/** A question, something to do with files, or a greeting. What a question is about, and who is asked, is the gate's to say (brain/one.ts). Doing wins when the message asks for
  *  bricks ("combine...", "make ... searchable"); a question shape wins otherwise. */
 export declare function intent(text: string, hasSteps: boolean, doing?: RegExp): Intent;
 export { DOING_WORDS, doingPattern, DOING_VERBS } from './words';

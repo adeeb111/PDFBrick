@@ -1,4 +1,10 @@
+export declare const OWN_SECRET: string;
 import './space.js';
+/** What is asked for is itself a secret: "bank password", not "car insurance broker" or "house key". */
+export declare const SECRET_NAME: string;
+export declare const secretName: (name: string) => boolean;
+/** A password, a PIN or a code (else a key). */
+export declare const isPassword: (named?: string) => boolean;
 export interface Secret {
     value: string;
     at: number;
@@ -12,6 +18,7 @@ export declare const SECRET_WORD: RegExp;
 export declare const maySecret: (text: string) => boolean;
 /** The secrets in a text, each with where it is. */
 export declare function secretsIn(text: string): Secret[];
+export declare function toldSecret(text: string): boolean;
 /** The text with every secret's value replaced ("[hidden]"); the name it was given stays. */
 export declare function hideSecrets(text: string, mark?: string, /** account numbers are asked for, so they stay */ account?: boolean): string;
 /** A question that asks for an account number by name: only then is one shown (the owner's decision, 20 December 2026).

@@ -1,5 +1,5 @@
+import type { Reply } from '../chat';
 import type { Doc } from '../find';
-import type { Stage } from '../runtime';
 import type { ProseClaim } from '../developmental/paragraphs';
 import { type Kept } from '../space.js';
 import { FactTable, type StudyRow } from '../fact-table.js';
@@ -71,5 +71,6 @@ type Ask = {
 };
 /** What is asked, read from a few plain shapes; null for anything else. */
 export declare function readQuestion(text: string): Ask | null;
-export declare const stage: Stage;
+/** What the plain sentences of the files say of a thing, each cited, and where they disagree. */
+export declare function read(text: string, src: import('../chat-types').Sources): Promise<Reply | null>;
 export {};

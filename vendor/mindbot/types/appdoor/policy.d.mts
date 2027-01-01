@@ -11,6 +11,8 @@ export declare class PolicyEngine {
     maxEnabledLevel: "P0";
     allowPersonalData: boolean;
     allowSensitiveData: boolean;
+    shareActivity: boolean;
+    heardStop: any;
     groupsEnabled: Map<any, any>;
     capabilityVisibility: Map<any, any>;
     capabilities: Map<any, any>;

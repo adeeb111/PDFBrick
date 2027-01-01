@@ -42,7 +42,11 @@ export declare function said(line: string, now?: number): void;
 /** One of Ask's lines in your shape: your words for things, your tone, calm when you never use "!". */
 export declare function shape(line: string): string;
 /** What you said to reshape Ask, done, with a line back; null when the message is not that. */
-export declare function shapeCommand(text: string): string | null;
+export declare const shapeCommand: (text: string) => string | null;
+/** The same as it is read, with nothing changed yet: what is called does it and says so. */
+export declare function shapeAsked(text: string): ((() => string) & {
+    open?: readonly string[];
+}) | null;
 /** How Ask talks with you, in a line (Memory shows it). */
 export declare function describe(s?: Shape): string | null;
 type Shown = {

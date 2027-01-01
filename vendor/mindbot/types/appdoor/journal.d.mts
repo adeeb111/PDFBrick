@@ -16,11 +16,6 @@ export declare class DurableOperationJournal {
     corruptedUnrecoverable: boolean;
     recoveredFromBackup: boolean;
     quarantinedPaths: any[];
-    /**
-     * On Windows a file can't be replaced in the instant another program reads it, nor read in the instant it is replaced:
-     * both are over in milliseconds, and neither means the record is damaged. Anything else is said at once.
-     */
-    static _patiently(fn: any): any;
     constructor(journalPath?: null, options?: {});
     get isDurable(): boolean;
     getHealth(): {
@@ -39,10 +34,19 @@ export declare class DurableOperationJournal {
      * Explicit host-only recovery acknowledgement after an operator reconciles quarantined corruption.
      */
     acknowledgeRecovery(): void;
+    /** What other copies of this app wrote since: read again before a name that was used is judged. */
+    refresh(): void;
     get(operationId: any): any;
     has(operationId: any): boolean;
     size(): number;
-    upsert(record: any): {
+    /**
+     * `begins`: this job takes the operation on, or starts it. Refused when another job has it by now (another copy of the app may be
+     * running), unless that one only waited for a yes: then it is taken over, and the other can't begin any more.
+     */
+    upsert(record: any, { begins, instead }?: {
+        begins?: boolean | undefined;
+        instead?: null | undefined;
+    }): {
         operation_id: any;
         job_id: any;
         capability_id: any;
@@ -54,6 +58,10 @@ export declare class DurableOperationJournal {
         staged_ref: any;
         committed_ref: any;
         result_summary: any;
+        caller: any;
+        pid: any;
+        until: any;
+        nothing_done: any;
         updated_at: any;
     };
     /**

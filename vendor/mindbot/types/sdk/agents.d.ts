@@ -36,11 +36,11 @@ export declare function askResult(r: Reply): {
     text: string;
     data: unknown;
 };
-/** An app's sources kept to some folders, for an agent's question: the files listed, the workbooks and what may be
- *  read are only those inside them (by inFolders: any way of writing a path). An item with no path is not a file
- *  and cannot be shown to be inside, so it is left out. The rest of the sources as they are; and the turn only looks
- *  (Sources.looks): nothing an agent says is kept, changed or forgotten. With no folders set every file is there, and
- *  the turn still only looks. */
+/** An app's sources kept to some folders, for an agent's question: what the app gives is only what lies inside them (by
+ *  inFolders: any way of writing a path), and MindBot keeps the whole turn to them, so what it learned, linked or
+ *  answered before from a file outside is not given either (Sources.within, limit.ts). An item with no path cannot be
+ *  shown to be inside, so it is left out. The turn only looks (Sources.looks): nothing an agent says is kept, changed
+ *  or forgotten. With no folders set every file is there, and the turn still only looks. */
 export declare function keptToFolders<S extends {
     docs?: () => Promise<{
         path?: string;

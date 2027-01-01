@@ -37,8 +37,6 @@ export declare function collectionNamed(text: string, names: string[]): string |
 export declare function evidenceOnly(paths: string[]): string | null;
 /** What a screen's words usually mean, or null. */
 export declare function screenWords(text: string): string | null;
-/** What the SHA-256 chain and black-out versions are, or null. */
-export declare function evidenceWords(text: string): string | null;
 /** A tutorial step's words from what was clicked: its role and its label. */
 export declare function stepWords(label: string, role?: string): string;
 /** "Click VPN" said as a step people follow: with the role of what was clicked when it is known. */

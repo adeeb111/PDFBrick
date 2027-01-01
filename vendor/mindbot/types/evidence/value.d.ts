@@ -11,7 +11,7 @@ export interface Value {
 }
 /** The name a sentence that opens with "she" or "it" speaks of: the one the sentences before it are about. */
 export declare function whoBefore(l: Line, all: readonly Line[]): string;
-/** One sentence of a line as it is read alone: with the name its "she" or "it" stands for. */
-export declare function alone(l: Line, sentence: string, all: readonly Line[]): string;
-/** What the model points at in the lines nearest to the question, when it is of the kind asked and clear; null when it is not, or there is no model. */
+/** A line as the reading model is given it, and as it is to be trained on it: the paper, then the line ("power oct: invoice, Tamarack Electric, Oct 2026: Amount due: $81.40"). */
+export declare const toldOf: (l: Line, all: readonly Line[]) => string;
+/** What the model points at in the lines nearest to the question, each with its paper, when it is of the kind asked; null when it is not, or there is no model. What it is not sure of is handed on as that. */
 export declare function valueOf(a: Ask, rs: readonly Ranked[], lines: readonly Line[], W: Words, note: (s: string) => void, pointed?: (v: string) => void): Promise<Value | null>;

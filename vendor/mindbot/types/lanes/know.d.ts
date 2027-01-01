@@ -21,6 +21,8 @@ export interface Known {
 export declare function computerKnows(asked: string, src: Sources, cued: boolean): Promise<Known | null>;
 /** The last word on a question nobody knew: what a pack says of a code or an error it does not know, or null. */
 export declare const notKnown: (asked: string, src: Sources) => Reply | null;
+/** Whether what is said is about computers: it says so, or a fair part of its words are things the packs explain. */
+export declare function ofComputers(said: string): Promise<boolean>;
 /** The packs asked in order; the first that knows answers. Exported for its tests. */
 type Pack = [string, (a: string) => boolean | Promise<boolean>, () => Promise<string | null>];
 export declare function firstAnswer(given: (Pack | [string, () => Promise<string | null>])[], asked: string, note: (w: string) => void, /** the packs without a cue are left alone */ only?: boolean): Promise<{

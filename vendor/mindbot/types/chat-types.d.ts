@@ -79,7 +79,8 @@ export type Reply = ({
     kind: 'calc';
     formula: string;
     result: string; /** the money it is in, shown before the result ("$") */
-    unit?: string; /** what the result rests on that is not exact */
+    unit?: string; /** the unit it is in, shown after the result ("km") */
+    in?: string; /** what the result rests on that is not exact */
     note?: string;
 } | BookReply | {
     kind: 'sum'; /** said as a suspicion: what was billed, shown for what was paid */
@@ -160,7 +161,8 @@ export type Reply = ({
             year?: number;
         }; /** when the card this reply left was made (null: it took the card away), so Undo never takes back a newer change */
         at?: number | null;
-    }; /** where it came from, when it is MindBot's built-in knowledge (a pack): shown with it */
+    }; /** what this reply did, said where it is made: it listed what is kept, as asked, or carried out what the person set. Neither is a guess, a fact kept or an answer to weigh */
+    did?: 'list' | 'order'; /** where it came from, when it is MindBot's built-in knowledge (a pack): shown with it */
     from?: string;
     /** looked up in the library: the articles gone through, the answer's own last, and how likely the answer is right (0 to 1) */ looked?: {
         articles: string[];
@@ -220,7 +222,9 @@ export type Reply = ({
 }) & {
     language?: string;
     /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the words asked about that none of the files has */
-    lacks?: string[]; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
+    lacks?: string[]; /** found, and not sure of it: the nearest line, said as a guess */
+    guess?: true; /** two lines each say it, and not the same: both are shown */
+    tied?: true; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
     langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
     offer?: Offer;
@@ -253,16 +257,46 @@ export interface Msg {
     };
 }
 export interface Sources {
+    /** This message as it was meant, read once where its turn starts (typing.ts). */
+    meant?: import('./typing').Meant;
+    /** This message as it was typed, where every reader gets it in another form (canonical.ts): the memory of the talk hears it so, with its "now", "moved" and "is staying". */
+    asTyped?: string;
+    /** The problem this message tells of, for every step of its turn (measure-turn.ts): whether the app was asked to measure it, once. */
+    /** what is said with this turn's reply, noted while the message was read; the judge says it, all at once (judge.ts aloud) */
+    /** told once what the judge decided and why, for the replay of an answer (journey/RECORD.md, step `judged`); left out, nothing is made for it */ judged?: (j: import('./brain/judge').Judged) => void;
+    spoken?: {
+        typed: string; /** a hello or a thanks said back */
+        front?: string; /** the language it is written in, not spoken yet */
+        written?: {
+            lead?: string;
+            langDir?: string;
+        }; /** asked to check again */
+        again?: string; /** read the way the person confirmed one like it */
+        confirmed?: string; /** only its first part was read */
+        long?: true; /** the files were asked */
+        looked?: true; /** what this turn kept, to take back with Undo; `has`: the reply carries one of its own */
+        kept?: (has: boolean) => Promise<{
+            q: string;
+        } | null>;
+    };
+    trouble?: {
+        asked?: true; /** nothing is known of it: said so, and never that it was taken in */
+        unknown?: true;
+    };
     /** Which conversation the message is in, for an app with several over one memory (a chat with each bot, a group): what one waits for or was last
      *  about never reaches another. None: the one conversation. */
     chat?: string;
     /** the sentences of this message an amount was kept from (src/amounts/), set by lanes/taught.ts */
     amounts?: string[];
-    /** Whether a source is forgotten (or its forget is still under way) in the MindBot's ledger: nothing learned from it
-     *  answers, whichever store still holds it (index.ts sets it for each turn). */
+    /** The folders whoever asks may use, and nothing of a file outside them, however it was kept (limit.ts). None said: all. */
+    within?: readonly string[];
+    /** Whether a source may not be used in this turn: forgotten (or its forget is still under way) in the MindBot's ledger, or outside `within`. Nothing
+     *  learned from it answers, whichever store still holds it (index.ts sets it for each turn): who hands in what a file says asks this first. */
     refused?(path: string): boolean;
-    /** Questions about bills in words no rule reads are read by what practice taught (learned-reader.ts). Off unless true. */
-    learnedReader?: boolean;
+    /** The question pointed at the open file ("in this lease"): it is asked of that file and nothing else (in-view.ts). */
+    pointedAt?: string;
+    /** The open file, by name, when the others are asked for ("another lease with this tenant"). */
+    apart?: string;
     /** The indexed files (Your files ▸ Folders). */
     docs(): Promise<Doc[]>;
     /** Every file, for what is asked about all of them (is there any file, which names the files hold, what was learned
@@ -364,16 +398,16 @@ export interface Sources {
     };
     /** Where the steps of working out the reply are written, to show as "how I got this". */
     why?: string[];
-    /** What the reading model pointed at in the files this turn, also where it was not sure enough to say it: a second reader that comes to the same makes it sure (brain/turn.ts). */
+    /** What the reading model pointed at in the files this turn, also where it was not sure enough to say it: a second reader that comes to the same makes it sure. */
     pointed?: string[];
     /** false: answer the text as one question (a part of a longer one). */
     whole?: boolean;
+    /** Writes down how this message is answered, for an app that shows it (brain/record.ts); a new one for each message. It changes nothing of the answer. */
+    record?: import('./brain/record').Recorder;
     /** The turn only looks: nothing it says is kept, changed or forgotten (a question from an AI agent). */
     looks?: boolean;
     /** Said as an order to do (the screen's Do mode, or @Do): read as one whatever its form, and nothing of it is kept. */
     doing?: boolean;
-    /** the answer already read for a question that names one file (names-turn.ts) */
-    said?: Reply;
     /** How long to wait for the model (ms); 180 s unless said, as long as the app waits for a model on this PC. */
     wait?: number;
     /** Find in the open file (the reading bar's search): its hits, marked on the pages. */

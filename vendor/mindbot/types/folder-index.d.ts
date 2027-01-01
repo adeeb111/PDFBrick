@@ -1,4 +1,5 @@
 import { type Doc, type Corpus, type Passage } from './find.js';
+export declare const FACTS_VERSION = 3;
 import { type KeptStore } from './space.js';
 import { type Admit } from './lifecycle.js';
 export { idbPages } from './developmental/browser-store.js';

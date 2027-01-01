@@ -1,4 +1,4 @@
-import type { Ask } from './ask';
+import { type Ask } from './ask';
 import { type Ranked, type Words } from './rank';
 import { names, type Val } from './values';
 export interface Pick {
@@ -11,6 +11,7 @@ export interface Pick {
     limit?: true;
 }
 export interface Picked {
+    tied?: Pick[];
     exact?: Pick;
     lines: Ranked[]; /** words of the question nothing near says */
     missing: string[]; /** held-to words (a name, a number, a date) the file doesn't have */
@@ -28,5 +29,8 @@ export interface Picked {
     }[];
 }
 export declare const title: (l: Ranked['l']) => boolean;
+/** What a question wants that is a value of a kind. */
+declare const VALUE: Ask['want'][];
+export { VALUE };
 export declare function pick(a: Ask, rs0: Ranked[], W: Words, opposite: (x: string, y: string) => boolean, whole: (r: Ranked) => Ranked[]): Picked;
 export { names };

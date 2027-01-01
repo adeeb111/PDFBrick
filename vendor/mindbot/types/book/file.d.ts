@@ -1,4 +1,4 @@
-import type { Amount } from '../ontology';
+import { type Amount } from '../ontology';
 import { type Doc } from '../find';
 import { type Order } from './values';
 export type Money = Amount;
@@ -34,6 +34,12 @@ export interface Parts {
 }
 /** A file, as the book keeps it. */
 export interface Rec {
+    /** the number it calls itself by (never a customer's, an order's or an account's) */
+    nos?: string[];
+    /** every number in it that is a paper's: a receipt names the bill it paid */
+    refs?: string[];
+    /** its lines (ontology.ts saidLines) */
+    said?: string[];
     path: string;
     name: string; /** its number, when it is one of several papers in the file (papers.ts) */
     no?: string;

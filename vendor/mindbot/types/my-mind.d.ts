@@ -9,7 +9,8 @@ export interface MindFact {
     source?: 'you' | 'corrected' | 'added' | 'renamed';
     when?: string;
     confidence?: number; /** said as MindBot says it ('Your car is a Civic', 'John manages Sarah') */
-    label?: string;
+    label?: string; /** the words it was told in */
+    said?: string;
 }
 export interface MindConflict {
     s: string;

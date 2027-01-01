@@ -8,8 +8,9 @@ export declare function problemOf(question: string, of: HostProblem[] | undefine
     kind: string;
     sure: boolean;
 } | undefined;
-/** problemOf for Host.measure's context, with the step said */
-export declare function problemFor(question: string, of: HostProblem[], note: (s: string) => void): {
+/** The same, and whether it knows every word of it (the words of English made ready before: grammar/words.ts prepare). */
+export declare function nearest(question: string, of: HostProblem[] | undefined): {
     kind: string;
     sure: boolean;
+    whole: boolean;
 } | undefined;

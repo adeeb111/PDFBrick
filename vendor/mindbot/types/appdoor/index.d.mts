@@ -13,4 +13,7 @@ export { AppDoorMcpConsumer } from './mcp-consumer.mjs';
 export { ExternalAskBridge } from './ask-bridge.mjs';
 export { diffCapabilityManifests } from './capability-diff.mjs';
 export { inspectExposure, measureRuntimeExposure } from './exposure-monitor.mjs';
+export { ACTIVITY_STATES, ActivityPage, lastStop, readActivity, stopEverywhere } from './activity.mjs';
+export { TaskManager, TaskState } from './tasks.mjs';
+export { sharedFolder } from './shared.mjs';
 export { createAppDoorClient, createAppDoorHost, diagnoseHostIntegration, scaffoldCapabilityTemplate, } from './appdoor-sdk.mjs';

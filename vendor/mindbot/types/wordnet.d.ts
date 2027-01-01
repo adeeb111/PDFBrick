@@ -14,8 +14,14 @@ export type Related = 'same' | 'opposite' | 'one sort' | undefined;
 export declare function related(a: Word, b: Word): Related;
 /** Whether a noun, in one of its two commonest meanings, is a kind of what the other word mostly means: a family is a group. What is only somebody's name (Singer, who made sewing machines) counts where the word is nothing else. */
 export declare function isKindOf(w: string, kind: string): boolean;
+/** Whether what a verb does, in one of its two commonest meanings, is a way of doing the other: to buy is to get. */
+export declare function isWayOf(verb: string, of: string): boolean;
+/** Whether a word is used for something done more than as anything else: "redact", "flatten". */
+export declare function mostlyDone(w: string): boolean;
 /** Whether two verbs have a meaning in common: to charge and to bill. */
 export declare function sameDoing(a: string, b: string): boolean;
+/** Of some words of a question, those that a text says in another word. None when the card can't be read. */
+export declare function inOtherWords(asked: readonly string[], found: string): Promise<string[]>;
 /** What a text speaks of: its nouns, each once. A word used more often as something else ("leave", "have") is none. */
 export declare function nouns(text: string): Map<string, Word>;
 /** The card of a question: its words looked up once, to hold what is found against. */

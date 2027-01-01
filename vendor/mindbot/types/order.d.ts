@@ -28,6 +28,13 @@ export declare function filesNamed(text: string, files: readonly string[]): {
 }[];
 /** How near two texts lie in meaning, by their numbers. */
 export declare const closeness: (a: Int8Array, b: Int8Array) => number;
+/** What one input is to be given, as the order says it, and how sure that is. */
+export declare function given(text: string, s: Slot, m: ReadModel, names: readonly {
+    as: string;
+}[]): {
+    v: string;
+    sure: number;
+} | null;
 /** The command an order means, with what it is to be given; null when none is near enough. `likely`: the commands the words alone
  *  point at. */
 export declare function readOrder(text: string, can: readonly Doable[], m: ReadModel, o?: {

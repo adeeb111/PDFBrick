@@ -2,7 +2,7 @@
   "name": "mindbot",
   "version": "1.1.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT AND Apache-2.0",
   "exports": {
     ".": {
       "types": "./index.d.ts",

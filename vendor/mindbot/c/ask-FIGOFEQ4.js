@@ -1,1 +1,0 @@
-import{a,b,c,d,e,f,g}from"./chunk-HMYFPRSG.js";import"./chunk-KYJZN7QJ.js";import"./chunk-TRHUJS5K.js";import"./chunk-2Y5IUQ5T.js";import"./chunk-VDBHMORV.js";import"./chunk-OAILRKZZ.js";import"./chunk-MVDNKBA2.js";import"./chunk-PZIIQEWS.js";export{g as askWorld,e as everyday,d as kindsOf,a as load,c as noun,f as properName,b as singular};

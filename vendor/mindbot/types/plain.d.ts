@@ -26,6 +26,8 @@ export declare function keepWords(words: Iterable<string>): void;
 /** keepWords for a word source that does not change (the vocabulary): its words are kept once for each loading of the
  *  tables, not on every turn. */
 export declare function keepWordsOf(from: object, words: () => Iterable<string>): void;
+/** Whether a message is written all in capitals. */
+export declare const LOUD: (text: string) => boolean;
 export interface Plain {
     text: string;
     changes: [string, string][]; /** the changes picked as the nearest word (a slip), not from a table of known ones: guesses */

@@ -1,9 +1,10 @@
 import type { Want } from '../evidence/ask';
 import type { Value } from '../amounts/read';
-/** Where something was said, and whose word it is. The order is the order of trust in what is about the person. */
-export type Trust = 'corrected' | 'told' | 'file' | 'app' | 'taught' | 'known' | 'world';
+/** Where something was said, and whose word it is. The order is the owner's (31 December 2026): what he told, what the app reads now, his files, the rest. It speaks only between two that fit the question as well (judge.ts). */
+export type Trust = 'corrected' | 'told' | 'app' | 'file' | 'taught' | 'known' | 'world';
 export declare const TRUST: readonly Trust[];
 export interface From {
+    no?: string; /** the source that gave it */
     source: string;
     trust: Trust; /** a file's path, an article, a talk's turn */
     at: string; /** how people call it */
@@ -30,7 +31,8 @@ interface Base {
     when?: When; /** the evidence this was worked out from */
     because?: Evidence[]; /** what keeps something worked out from being sure, said to the person */
     open?: string; /** others may hold beside it: one of several brothers */
-    several?: true; /** it answers the question as it was asked, not a step a plan made of it: how likely that plan is does not count */
+    several?: true; /** how far off what was asked for it was found: it counts only where the same paper says nothing nearer (what a thing is: where nobody of that source does) */
+    near?: number; /** it answers the question as it was asked, not a step a plan made of it: how likely that plan is does not count */
     whole?: true;
 }
 /** A thing, one of its properties, and the value. */
@@ -119,7 +121,8 @@ export interface Turn {
 }
 /** One place answers come from. It gives an empty list for what it does not have, and never guesses. `q` is the question as it stands alone. */
 export interface Source {
-    name: string; /** what the person told: on this device, quick and all of it theirs, so it is always looked through to the end, whatever the time */
+    name: string; /** it has to run something to know: asked only for what none of the others has */
+    runs?: true; /** what the person told: on this device, quick and all of it theirs, so it is always looked through to the end, whatever the time */
     whole?: true; /** whether it could have an answer at all: quick, reads nothing big */
     has(f: Find, t: Turn): boolean | Promise<boolean>;
     find(f: Find, of: Thing | null, q: string, t: Turn): Promise<Evidence[]>;

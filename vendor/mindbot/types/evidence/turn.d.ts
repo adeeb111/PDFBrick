@@ -3,8 +3,8 @@ import type { Doc } from '../find';
 import { type Line } from './lines';
 import { type Ranked } from './rank';
 import { answers } from './values';
-export declare const OTHER_KIND: RegExp;
 export interface Given {
+    opened?: ReadonlyMap<string, number>;
     docs: Doc[];
     now: Date;
     meaning: import('../meaning').Meaning | null;
@@ -13,5 +13,5 @@ export interface Given {
     every?: () => Promise<Line[]>; /** files about a name, from a folder not all held */
     more?: (name: string) => Promise<Doc[]>;
 }
-export declare function evidence(text: string, before: Reply, g: Given): Promise<Reply | null>;
+export declare function evidence(text: string, g: Given): Promise<Reply | null>;
 export { answers, type Ranked };

@@ -99,8 +99,9 @@ export declare function diagnoseHostIntegration({ manifest, adapters, journalPat
  * Wires PolicyEngine, AgentSettingsManager, JobEngine, AppDoorMcpProvider,
  * ExternalAskBridge, Exposure Monitor, Capability Diff, and Integration Assistant.
  */
-export declare function createAppDoorHost({ manifest, adapters, settingsPath, journalPath, productionMode, listingMode, syncWaitMs, approvalWaitMs, sweepIntervalMs, askAnswerProvider, clock, policyOptions, jobOptions, }?: {
+export declare function createAppDoorHost({ manifest, adapters, settingsPath, journalPath, productionMode, listingMode, syncWaitMs, approvalWaitMs, sweepIntervalMs, askAnswerProvider, clock, policyOptions, jobOptions, appName, sharedDir, }?: {
     adapters?: {} | undefined;
+    appName?: null | undefined;
     approvalWaitMs?: number | undefined;
     askAnswerProvider?: null | undefined;
     clock?: undefined;
@@ -110,6 +111,7 @@ export declare function createAppDoorHost({ manifest, adapters, settingsPath, jo
     policyOptions?: {} | undefined;
     productionMode?: boolean | undefined;
     settingsPath?: null | undefined;
+    sharedDir?: null | undefined;
     sweepIntervalMs?: number | undefined;
     syncWaitMs?: number | undefined;
 }): {
@@ -119,6 +121,8 @@ export declare function createAppDoorHost({ manifest, adapters, settingsPath, jo
     provider: AppDoorMcpProvider;
     askBridge: ExternalAskBridge;
     readonly disposed: boolean;
+    /** This app's page among what agents do in all apps; null when it is not shown. A TaskManager in this app writes on it too. */
+    readonly activityPage: any;
     attachStdio(input?: NodeJS.ReadStream & {
         fd: 0;
     }, output?: NodeJS.WriteStream & {

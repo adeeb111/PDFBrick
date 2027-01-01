@@ -9,6 +9,8 @@ export interface Span {
     to: number;
     said: string;
 }
+/** A day that is in no calendar ("February 30", "31st of April", "29 Feb 2027"), with how many days its month has; null when each day said is one. */
+export declare function noDay(text: string): string | null;
 /** The time a text names, if any, and the words that named it (to leave out when looking for what it is about). */
 export declare function whenSaid(text: string, now?: Date, /** read as looking ahead, whatever the words */ forward?: boolean): Span | null;
 /** Dates written in a text ("March 4, 2026", "4 March 2026", "2026-03-04", "03/04/2026", "03.04.2026", "4 mars 2026").

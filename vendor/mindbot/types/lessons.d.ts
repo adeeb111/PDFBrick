@@ -1,6 +1,7 @@
 import type { Teacher } from './host';
-import { LISTS, type Advice, type Answer, type Book, type Cause, type Claim, type Gap, type Like, type Pending, type Pref, type Prop, type Rel, type Revision, type Steps, type Study, type Tried, type Unsure, type Was, quote, taught } from './lessons/types';
-export { LISTS, taught, quote, type Unsure };
+import { entityTurn } from './entity-talk';
+import { LISTS, type Advice, type Answer, type Book, type Cause, type Claim, type Gap, type Like, type Pending, type Pref, type Prop, type Rel, type Revision, type Steps, type Study, type Tried, type Unsure, type Was, quote, taught, settled } from './lessons/types';
+export { LISTS, settled, taught, quote, type Unsure };
 export type { Advice, Answer, Book, Cause, Claim, Gap, Like, Pending, Pref, Prop, Rel, Revision, Steps, Study, Tried, Was };
 export declare function book(): Book;
 export declare const save: (b: Book) => void;
@@ -14,6 +15,11 @@ export declare function oneWayAsked(t: string): string;
 export declare function keepable(text: string): Promise<boolean>;
 /** Reads what you taught, keeps it, and says back what was kept; null when nothing in it reads as a lesson. */
 export declare function learn(text: string, now?: number, src?: string[]): Promise<string | null>;
+/** The lesson in a message, said back, and the book as it would be with it. Nothing is kept, unless `named` keeps what is told of somebody by name. */
+export declare function lessonIn(text: string, now?: number, src?: string[], named?: typeof entityTurn): Promise<{
+    said: string;
+    book: Book;
+} | null>;
 export declare const OWN: readonly ['claims', 'causes', 'advice', 'steps', 'tried', 'was'];
 export type Newest = {
     said: string;
@@ -23,7 +29,7 @@ export declare const newestOf: (b: Book) => Newest;
 /** Keeps what a sentence says only as possible ("round people are said to be kind"), read by another reader into plain
  *  ones ("If someone is round then they are kind."): an answer that rests on it is said as possible. Whether it was kept. */
 export declare function learnUnsure(text: string, plain: readonly string[], now?: number): Promise<boolean>;
-export declare function absorb(b: Book, text: string, now: number, src?: string[], newest?: Newest): {
+export declare function absorb(b: Book, text: string, now: number, src?: string[], newest?: Newest, named?: typeof entityTurn): {
     said: string[];
     notes: string[];
 } | null;

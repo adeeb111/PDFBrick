@@ -1,4 +1,5 @@
 import { type Span } from './when';
+export declare const DUE: RegExp;
 /** True when a file is from that time: what it covers or when it was issued, in its first pages, falls in it (when it is due, for a question about that), or (with no date written) it
  *  last changed then. */
 type FileLike = {

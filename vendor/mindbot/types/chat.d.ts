@@ -2,7 +2,7 @@ export { indexedFiles } from './turn-files';
 export type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { WorkStep } from './host';
-export { aboutMe, clockAsked, correctedTo, corrects, factLine, factsFor, followUp, itWhich, mixedAsk } from './lanes/follow';
+export { aboutMe, correctedTo, corrects, factLine, factsFor, followUp, itWhich, mixedAsk } from './lanes/follow';
 export { FILES_WAIT_MS, filesUnread, unreadText } from './files-wait';
 export { gibberish } from './made-up';
 /** " You can remove it in Memory." when the app has a screen for what it keeps; nothing when it has none. */
@@ -37,7 +37,6 @@ export declare const sess: {
 /** The whole question a turn was read as, from its steps (a follow-up or a correction made whole), or undefined. */
 export declare const readAs: (why: string[]) => string | undefined;
 export declare function respond(text: string, given: Sources): Promise<Reply>;
-export declare function respondGuarded(text: string, given: Sources): Promise<Reply>;
 export declare const FIXING: RegExp;
 export { toYou } from './assemble';
 export declare const MODEL_WAIT = 180000;

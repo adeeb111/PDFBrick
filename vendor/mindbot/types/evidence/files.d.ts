@@ -1,3 +1,3 @@
 import type { Reply, Sources } from '../chat-types';
-/** The reply after the evidence path, or the reply as it was. */
-export declare function fromFiles(text: string, r: Reply, src: Sources): Promise<Reply>;
+/** What the lines of the files come to; null when they come to nothing. */
+export declare function fromFiles(text: string, src: Sources): Promise<Reply | null>;

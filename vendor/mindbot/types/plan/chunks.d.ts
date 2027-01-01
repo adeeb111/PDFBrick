@@ -24,9 +24,12 @@ export declare function reworded(text: string): {
     was: string;
 } | null;
 type R = import('../chat').Reply;
-/** After a turn (chat.ts respond): a question that found nothing is read as a rewording you confirmed for its shape,
- *  said as a guess, or waits for one; an answer to a rewording waits for whether it was right. */
-export declare function settle(text: string, r: R, again: (t: string) => Promise<R>): Promise<R>;
+/** The way of asking this message is read as, when the person confirmed one like it before. */
+export declare const confirmed: (text: string) => ReturnType<typeof reworded>;
+/** A question read that way was answered: what is said of it, that it is a guess, and the person's no undoes it. */
+export declare function asConfirmed(text: string, as: string): string;
+/** What came of a question: a way of asking that found nothing is learned from what the person asks instead. */
+export declare function after(text: string, r: R): void;
 /** Every kept rewording forgotten. */
 export declare function forgetChunks(): void;
 export {};

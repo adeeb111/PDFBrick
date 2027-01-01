@@ -8,50 +8,11 @@ export declare function v4(s: string): {
 };
 export declare const v4n: (s: string) => number | null;
 export declare const v4s: (n: number) => string;
-/** The mask of a prefix length, as a number: /24 is 255.255.255.0. */
-export declare const maskOf: (len: number) => number;
-/** A dotted mask's prefix length (255.255.255.192 is 26), or null when its ones are not all on the left. */
-export declare function lenOfMask(s: string): number | null;
-/** A wildcard (inverse) mask's prefix length: 0.0.0.255 is 24. */
-export declare function lenOfWildcard(s: string): number | null;
-export interface V4Net {
-    address: string;
-    len: number;
-    network: string;
-    broadcast: string;
-    first: string;
-    last: string;
-    hosts: number;
-    total: number;
-    mask: string;
-    wildcard: string;
-    isNetwork: boolean;
-}
-/** Everything about an IPv4 address and its prefix length. /31 has two usable addresses (RFC 3021), /32 is one host. */
-export declare function v4net(address: string, len: number): V4Net | null;
-/** "10.0.0.0/24", "10.0.0.0 255.255.255.0", "10.0.0.0 mask 255.255.255.0", "10.0.0.0 0.0.0.255" (wildcard) → address and length. */
-export declare function v4cidr(s: string): {
-    address: string;
-    len: number;
-} | null;
-/** Whether an IPv4 address is inside a network. */
-export declare function v4in(address: string, network: string, len: number): boolean | null;
-/** The smallest IPv4 prefix that holds this many hosts (it keeps the network and broadcast addresses aside). */
-export declare function lenForHosts(hosts: number): number | null;
-/** A network cut into equal parts of a longer prefix: 10.0.0.0/24 into /26 is four. At most `max` are listed. */
-export declare function v4split(address: string, len: number, into: number, max?: number): {
-    nets: string[];
-    count: number;
-} | null;
 /** An IPv6 address as a 128-bit number, or null when it is not one. Takes "::", and a dotted IPv4 tail. */
 export declare function v6(s: string): bigint | null;
-/** An IPv6 address written in full: 2001:0db8:0000:0000:0000:0000:0000:0001. */
-export declare const v6full: (n: bigint) => string;
 /** An IPv6 address written the standard short way (RFC 5952): lower case, no leading zeros, the longest run of
  *  two or more zero groups as "::" (the first one when two runs are as long). */
 export declare function v6short(n: bigint): string;
-export declare const v6in: (a: bigint, net: bigint, len: number) => boolean;
-export declare const v6network: (a: bigint, len: number) => bigint;
 /** A data amount in bits, or a rate in bits per second. Bits are b, bytes are B. k M G T are powers of 1000 and
  *  Ki Mi Gi Ti powers of 1024. People write sizes in lower case ("a 4 gb file") meaning bytes, and rates in lower
  *  case ("50 mbps") meaning bits: both are read that way, and `guessed` says so. */

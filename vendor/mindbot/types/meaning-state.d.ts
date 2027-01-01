@@ -4,4 +4,5 @@ export declare const meaningState: {
 /** The same for the trained reader (mind/read-model.ts). */
 export declare const readerState: {
     missing: boolean;
+    rest: boolean;
 };

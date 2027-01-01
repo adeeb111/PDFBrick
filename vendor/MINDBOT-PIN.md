@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `d17e378f` (main on GitHub, 30 December 2026). The pin before it: `b801800` |
+| Commit | `e814abab` (branch `design/one-door` on GitHub, 31 December 2026). **On trial, not for a release.** The pin before it, and the one in `dev-1.5`: `d17e378f` |
 | Package | `mindbot` 1.1.0, the short one (`dist/mindbot`), not `mindbot-plus` |
-| Built | 30 December 2026, `npm ci` then `npm run build:lib`, on Windows, unchanged |
-| Size | 1,194 files, 14,305 KB; the word list and the meaning table (`c/wordnet/words.bin`, `c/meaning-table/table.bin`) are most of it. `vite.config.ts` puts those two beside the code that reads them |
+| Built | 31 December 2026, `npm ci` then `npm run build:lib`, on Windows, unchanged |
+| Size | 1,224 files, 14,548 KB; the word list and the meaning table (`c/wordnet/words.bin`, `c/meaning-table/table.bin`) are most of it. `vite.config.ts` puts those two beside the code that reads them |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach d17e378f
+git checkout --detach e814abab
 npm ci
 npm run build:lib
 ```

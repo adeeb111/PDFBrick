@@ -7,8 +7,9 @@ export interface Card {
     at: number;
 }
 export declare const lifeGet: (q: string) => Card | undefined;
-/** A new note's name, never one kept already (two notes in one millisecond would be one). */
-export declare const factQ: () => string;
+/** The name of the note that says this already, however it was spaced or ended (told twice, it is one note), or a new one, never one kept already (two notes in
+ *  one millisecond would be one). */
+export declare const factQ: (said: string, insteadOf?: string) => string;
 /** Keeps a card (a = null takes it away). */
 export declare function lifeSet(q: string, a: string | null, more?: Partial<Card>): boolean;
 /** Your own line for a moment ("done.file") or for words you say ("said:thanks"), if you gave one. */
@@ -68,7 +69,8 @@ export declare const norm: (s: string) => string;
 /** What you told Ask about how it talks and about your dates, newest first: [label, card]. */
 export declare function told(sayDate: (md: string) => string): {
     label: string;
-    q: string;
+    q: string; /** the sentence it stands for, where the label has other words */
+    said?: string;
 }[];
 /** Takes away one thing you told Ask. */
 export declare const forget: (q: string) => boolean;

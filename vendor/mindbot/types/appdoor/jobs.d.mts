@@ -10,14 +10,6 @@ export declare function parseVerificationResult(raw: any): {
     valid: boolean;
     status: any;
 };
-/**
- * Durable Hybrid Sync-to-Async Job Engine (F10-F11, F21-F24, F27-F30).
- * - F21/F27: Strict verification schema validation; rejects truthy strings/malformed objects.
- * - F22/F30: Integrity-checked WAL journal with .bak recovery, corruption quarantine, unresolved-entry
- *            protection, multi-process lockfile coordination, and optional mandatory durability for mutations.
- * - F23/F28: True non-blocking async execution via real OS worker_threads (workerModule) and macrotask deferral.
- * - F24/F29: Automatic expiration of orphaned pending_approval jobs + bounded retention & memory-pressure cleanup.
- */
 export declare class JobEngine {
     policy: any;
     hostAdapters: {};
@@ -31,6 +23,8 @@ export declare class JobEngine {
     maxRetainedResultBytes: any;
     evictedJobsCount: number;
     journal: any;
+    onWork: any;
+    beforeWork: any;
     jobs: Map<any, any>;
     activeExecutions: Map<any, any>;
     waiters: Map<any, any>;
@@ -39,6 +33,7 @@ export declare class JobEngine {
     _unsubscribeCatalog: any;
     constructor(policy: any, hostAdapters?: {}, options?: {});
     _assertNotDisposed(): void;
+    _tellWork(job: any): void;
     _revokeJobs(sessionId: any): void;
     _cancelAllPendingAndCancellable(reason?: string): void;
     /**
@@ -61,7 +56,22 @@ export declare class JobEngine {
         timed_out: boolean;
     }>;
     registerHostAdapter(capabilityId: any, adapter: any): void;
-    submit({ ctx, capabilityId, inputs, operationId, folderPath, batchResources, profileFeaturedOnly, async: asyncMode, syncWaitMs, approvalWaitMs, onProgress, }: {
+    submit(call: any): Promise<{
+        schema_version: string;
+        app_id: any;
+        app_version: any;
+        capability_id: any;
+        job_id: any;
+        operation_id: any;
+        status: any;
+        as_of: string;
+        source: string;
+        verified: boolean;
+        verification_status: any;
+        data_class: any;
+        trust_boundary: string;
+    }>;
+    _submit({ ctx, capabilityId, inputs, operationId, folderPath, batchResources, profileFeaturedOnly, async: asyncMode, syncWaitMs, approvalWaitMs, onProgress, }: {
         approvalWaitMs?: any;
         async?: boolean | undefined;
         batchResources?: null | undefined;
@@ -73,7 +83,7 @@ export declare class JobEngine {
         operationId?: null | undefined;
         profileFeaturedOnly?: boolean | undefined;
         syncWaitMs?: any;
-    }): Promise<{
+    }, at: any): Promise<{
         schema_version: string;
         app_id: any;
         app_version: any;
@@ -102,7 +112,22 @@ export declare class JobEngine {
         verification_status: any;
         data_class: any;
         trust_boundary: string;
-    }>;
+    } | null>;
+    _reconcileOnce(ctx: any, operationId: any, capabilityId: any, inputDigest: any, correlationId: any): Promise<{
+        schema_version: string;
+        app_id: any;
+        app_version: any;
+        capability_id: any;
+        job_id: any;
+        operation_id: any;
+        status: any;
+        as_of: string;
+        source: string;
+        verified: boolean;
+        verification_status: any;
+        data_class: any;
+        trust_boundary: string;
+    } | null>;
     resolveJobApproval(jobId: any, { approved, waitForCompletion, syncWaitMs }?: {
         syncWaitMs?: any;
         waitForCompletion?: boolean | undefined;
@@ -128,7 +153,7 @@ export declare class JobEngine {
     _executeJob(job: any, { onProgress }?: {
         onProgress?: null | undefined;
     }): Promise<void>;
-    _persistOperation(job: any, stagedRef: any, committedRef: any, resultSummary?: null): void;
+    _persistOperation(job: any, stagedRef: any, committedRef: any, resultSummary?: null, begins?: boolean): void;
     getJobStatus(ctx: any, jobId: any): {
         schema_version: string;
         app_id: any;
@@ -159,6 +184,7 @@ export declare class JobEngine {
         data_class: any;
         trust_boundary: string;
     };
+    _cancel(job: any): void;
     /**
      * F24 + F29:
      * 1. Automatically sweeps expired pending_approval jobs into terminal EXPIRED state

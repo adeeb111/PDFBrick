@@ -18,6 +18,7 @@ export declare class AgentSettingsManager {
     clock: any;
     listeners: Set<any>;
     lastRecoveryEvent: any;
+    beforeChange: any;
     constructor(policy: any, options?: {});
     onChange(listener: any): () => boolean;
     _notify(reason: any): void;
@@ -36,6 +37,8 @@ export declare class AgentSettingsManager {
             max_enabled_level: any;
             allow_personal_data: boolean;
             allow_sensitive_data: boolean;
+            share_activity: any;
+            heard_stop: any;
             allowed_folders: any[];
             folder_data_classes: {};
             allowed_destinations: any[];
@@ -62,7 +65,12 @@ export declare class AgentSettingsManager {
     };
     save(): boolean;
     _commit(reason: any): any;
+    _onDisk(): any;
     setMasterEnabled(enabled: any): any;
+    /** Whether this app is shown among what agents do in all apps (who, which ability, when: never what with, nor the answer). */
+    setShareActivity(share: any): any;
+    /** Someone pressed "stop everywhere": agents are off here until the person turns them on again. */
+    hearStop(id: any): any;
     setAllowHeadlessLaunch(allowed: any): any;
     setMaxEnabledLevel(level: any): any;
     setDataAccess({ allowPersonalData, allowSensitiveData }?: {}): any;

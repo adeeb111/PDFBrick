@@ -7,6 +7,7 @@ type Note = (s: string) => void;
  *  totals answer after it. A question of one document by its number, and one record's own figure, stay that file's. */
 export declare function across(text: string, docs: Doc[], now: Date, note: Note, loose?: boolean, out?: {
     closed?: boolean;
-    read?: boolean;
+    read?: boolean; /** only whether the question is the book's: every file has yet to be read for it */
+    ask?: true;
 }): Reply | undefined;
 export {};

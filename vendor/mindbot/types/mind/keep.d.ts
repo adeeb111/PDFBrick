@@ -1,4 +1,6 @@
 import type { Clause, Heard, Kept, Now, Piece } from './event';
+/** Whether a word points at one person. */
+export declare const somebody: (head: string | undefined) => boolean;
 /** Whether a word only points at somebody or something: who is meant is what `is` of its piece says, once known. */
 export declare const pointing: (head: string | undefined) => boolean;
 /** The word a piece goes by: what a pronoun stands for, else its own. */

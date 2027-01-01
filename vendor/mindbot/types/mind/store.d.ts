@@ -17,6 +17,10 @@ export declare function load(): Held;
 /** What was told as it stands now, message by message: where one thing of it was put right or changed since, what it is now stands in its place
  *  ("Dinner is on Friday at 6", "No, I meant Thursday": "Dinner is on Thursday at 6"). One of which nothing holds any more, and that cannot be put so, is not among them. */
 export declare function asItStands(h: Kept, said: readonly Said[]): Said[];
+/** The messages that what was told between two times had put right, each the first of its line of corrections. */
+export declare function putRightBetween(from: number, to: number): number[];
+/** One of them as it reads now. */
+export declare const messageNow: (n: number) => Said | undefined;
 /** What was told and still holds, clause by clause, with the name each "he" and "it" stands for in its place; one about the person, or
  *  about somebody never made out, is not among them: the memory of the talk answers those itself. */
 export declare function named(h: Kept & {
@@ -26,6 +30,8 @@ export declare function named(h: Kept & {
     id: number;
 }[]>;
 export declare function save(h: Held): void;
+/** The last telling with these words is kept beyond this talk. Whether it was only of this talk. */
+export declare function stays(text: string): boolean;
 /** Whether what was said holds for a while only. */
 export declare const forNow: (text: string) => boolean;
 /** Whether what was said may be kept beyond this talk. `instead`: it takes the place of something that lasts ("I moved to Bergen last month"), so it lasts as that did. */

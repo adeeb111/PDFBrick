@@ -338,6 +338,9 @@ export interface Host {
     /** The app's procedures, for "how do I …?" and "what are the steps to …?" (planned to the goal and told, never
      *  run from chat). */
     procedures?(): HowTo[];
+    /** What the app explains of its own subject (SceneBrick: its evidence chain and black-out copies), or null when the
+     *  question is not about that. Asked beside MindBot's built-in packs, in their order. */
+    explains?(question: string): string | null | Promise<string | null>;
     /** Lets indexing run in the background (still gently and rarely). Off unless true: without it, MindBot indexes
      *  only when the app asks for a manual pass. */
     backgroundIndexing?: boolean;

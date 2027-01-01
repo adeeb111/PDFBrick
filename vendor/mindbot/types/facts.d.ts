@@ -51,6 +51,8 @@ export declare function numbersChanged(before: string, after: string): {
 };
 /** The facts of one passage of a file, read once per version of it (path, date changed, size of the text). */
 export declare function factsOfText(key: string, text: string): Fact[];
+/** The words of a question that name a column of a table: "year to date" for "YTD". */
+export declare const columnSaid: (question: string, col: string) => string | undefined;
 /** How well a fact's label fits what a question asks for (0: not at all, 1: every word of the label is asked). */
 export declare function fieldFit(question: string, f: Fact): number;
 /** Two values are the same: equal amounts in currencies that can be the same (a bare "$" can be CAD or USD; CAD is not

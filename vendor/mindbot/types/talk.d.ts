@@ -42,12 +42,19 @@ export declare function walkout(text: string, locale?: string): string | null;
 export declare const onlyThanksOrBye: (text: string) => boolean;
 /** Small talk: a line to say back, or null when the message is about the files (it goes on to be answered). What
  *  happens in your life (a birthday, an exam, a trip) is kept, so Ask can wish you on the day or ask how it went, once. */
-export declare function reply(text: string, now?: Date): Talk | null;
+export declare const reply: (text: string, now?: Date) => Talk | null;
+/** The same as it is read, with nothing kept or picked yet: what is called keeps it and says the line. */
+export declare function replyAsked(text: string, now?: Date): (() => Talk) | null;
 /** What Ask costs and which languages it speaks: a fixed line, or null. */
 export declare function product(text: string): Talk | null;
 /** "hi, what is the rent?": a short greeting back, and the rest of the message to answer. */
 export declare function greeting(text: string): {
     line: string;
+    rest: string;
+} | null;
+/** The same as it is read: the line back is picked only when it is said. */
+export declare function helloIn(text: string): {
+    line(): string;
     rest: string;
 } | null;
 /** A question asked in frustration gets one kind line before the answer, at most once in 30 minutes. */

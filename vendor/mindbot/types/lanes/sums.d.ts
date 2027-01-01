@@ -3,7 +3,7 @@ import { type Reply } from '../chat';
  *  "minus 5"), a sum in any script's digits, or one shaped like a sum that cannot be read (said so). Null when the
  *  message is not a sum. Asked early in a turn (lanes/steps.ts respondTo), before anything else reads the words, and
  *  again at the front of answering (answerFront). */
-export declare function sumTurn(said: string, note: (s: string) => void): Promise<Reply | null>;
+export declare function sumTurn(said: string, note: (s: string) => void, /** a next sum goes on from this one */ keep?: boolean): Promise<Reply | null>;
 /** "2 meters + 30 centimeters": amounts with units added in the first unit (calc.ts unitSum). Only a message with a
  *  number and a + - or "plus" in it is read. */
 export declare function unitSumTurn(said: string, note: (s: string) => void): Reply | null;

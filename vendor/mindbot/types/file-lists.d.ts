@@ -1,6 +1,8 @@
 import type { Doc } from './find';
 import type { Reply } from './chat';
 import { type Ask, type Facts } from './ontology';
+/** The words that ask for every file, as they stand in the message. */
+export declare const everyAsked: (text: string) => string | undefined;
 /** "what files do I have?", "list my files", "how many documents are there?": every file, by name. */
 export declare function everyFile(text: string, docs: Doc[], note: (s: string) => void): Reply | null;
 /** 'order': "which invoice is due first?" (more than a kind, so not a list); 'when': "when is the Acme invoice due?",

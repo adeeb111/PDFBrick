@@ -114,4 +114,6 @@ export declare const SLOTS: {
     parts(q: string): string[];
 };
 export declare function readQuery(text: string, now: Date): Query | undefined;
+/** What is paid, by its own name: it asks where a measure reads it (pay in what came in, rent in what was paid, exec.ts); under any other it is the thing asked about, and stays a name. */
+export declare const PAID_THINGS: [RegExp, Measure][];
 export declare const OPERATORS: RegExp[];

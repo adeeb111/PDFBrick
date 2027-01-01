@@ -244,9 +244,6 @@ export declare function createMindBot(o?: {
         afterMs?: number;
         gapMs?: number;
     };
-    /** Read questions about bills in unusual words by what practice taught, said as a guess (learned-reader.ts; on trial).
-     *  Off unless true. */
-    learnedReader?: boolean;
     /** Hold back when the machine is short of memory or on a low battery (os/env.ts pressure): let go of what can be
      *  built again after each turn, and keep background study waiting. On unless false. */
     frugal?: boolean;

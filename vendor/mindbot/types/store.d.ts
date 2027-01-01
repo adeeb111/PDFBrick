@@ -3,7 +3,8 @@ import { FactTable } from './fact-table';
 export interface FileDoc {
     path: string;
     name: string;
-    modified?: number;
+    modified?: number; /** given by its saved facts (folder-index.ts) */
+    version?: string;
     units: {
         where: string;
         page?: number;

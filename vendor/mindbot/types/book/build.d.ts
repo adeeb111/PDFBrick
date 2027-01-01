@@ -40,6 +40,9 @@ export declare const boilerOf: (lines: Line[]) => Set<string>;
 export declare const keyOf: (p: Line, boiler?: Set<string>) => string;
 export declare function fingerprint(docs: Doc[]): string;
 export declare function recOf(d: Paper): Rec;
+/** Reads what the book of these files is made of, a file at a time with the thread given back between: many files read in one go froze the window, and
+ *  neither a stop nor the time limit of the turn could end it. What was read is kept (recOf), so the book itself is then put together quickly. */
+export declare function ready(files: Doc[]): Promise<void>;
 export declare function build(files: Doc[]): Book;
 /** The book's events, as objects, made once per book from its columns. */
 export declare function eventsOf(b: Book): Ev[];

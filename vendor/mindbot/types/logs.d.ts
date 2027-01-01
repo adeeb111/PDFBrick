@@ -8,7 +8,7 @@ interface Line {
 export declare const LOG_LINE = 500, LOG_TEXT = 2000000;
 export declare function readLog(text: string): Line[] | null;
 /** Keeps a log pasted in and says what it holds; null when the text is not a log. */
-export declare function keepLog(text: string): string | null;
+export declare function keepLog(text: string, /** only what it comes to, with nothing kept */ keep?: boolean): string | null;
 /** Forgets the log kept. */
 export declare const forgetLog: () => void;
 /** A question about the kept log, or null. */

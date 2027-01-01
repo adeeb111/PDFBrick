@@ -12,6 +12,8 @@ export declare function purgeEntities(): void;
 /** Whether any fact about a named person or thing is kept (the index only: nothing loaded). */
 export declare const hasEntityFacts: () => boolean;
 export declare function load(): E.Book;
+/** What entityTurn would say of a message, with nothing kept or asked yet. */
+export declare function entityRead(text: string, read?: string): Turned | null;
 export declare function save(b: E.Book): void;
 interface Told {
     name: string;
@@ -34,14 +36,21 @@ export declare function toldOf(text: string): Told | null;
 /** `again`: the question asked before, now with the name that was meant. */
 interface Turned {
     text: string;
-    note: string;
-    again?: string;
+    note: string; /** it is asked which one is meant: nothing is kept before that is said */
+    asks?: true;
 }
+/** What was meant: the question to ask again with it, or what is said, and written down, of it. */
+type Meant = {
+    again: string;
+} | {
+    again?: undefined;
+    say(): Turned;
+};
 /** The answer to "which one do you mean?", or null when nothing was asked or the message is no answer to it. Read before anything takes the
  *  message for something told: "not the first, the second" is nobody's news. */
-export declare function whichAnswered(text: string): Turned | null;
+export declare function whichAnswered(text: string): Meant | null;
 /** One turn about named things, or null when the message is not one (the rest of Ask answers it). */
-export declare function entityTurn(text: string, now?: Date, /** the guess it rests on, when it was read with one */ read?: string): Turned | null;
+export declare function entityTurn(text: string, /** the guess it rests on, when it was read with one */ read?: string): Turned | null;
 /** Every "they are the same" and "they are different" told, with how to take it back: part of what a sentence made (forget-told.ts). */
 export declare function ties(): {
     a: string;
@@ -58,6 +67,10 @@ export declare function toldOfName(mention: string, now: Date): {
 } | null;
 /** Asks which of the known ones a name means, and waits for it: the question is asked again with that name. */
 export declare function askWhich(q: string, mention: string): string;
+export declare function aboutName(text: string, now: Date): {
+    text: string;
+    note: string;
+} | null;
 /** The facts kept about named people and things ("Mia lives in Ottawa", "Sam worked at Acme from 2019 to 2022"),
  *  with the name each is about, for an app's Memory screen (my-mind.ts). */
 export declare function entityFacts(): {
@@ -82,16 +95,8 @@ export declare function recallAllFacts(now: Date): {
     inYear(y: number): boolean;
     nowHolds: boolean;
 }[];
-export declare function recallFacts(now: Date): {
-    name: string;
-    rel: string;
-    o: string;
-    past: boolean;
-    dated: boolean;
-    text: string;
-    inYear(y: number): boolean;
-    nowHolds: boolean;
-}[];
+/** Whether a text names anyone or anything told of by name. */
+export declare const namesTold: (text: string) => boolean;
 /** Forgets named people and things whole: every entity `hit` takes, with what identifies it, how it is
  *  yours, every fact about it and every merge or "kept apart" that names it. How many entities went. */
 export declare function forgetEntities(hit: (name: string) => boolean): number;

@@ -1,5 +1,5 @@
 export interface Pending {
-    kind: 'last';
+    kind: 'last' | 'rules';
     what: string;
 }
 export declare const YES: RegExp;

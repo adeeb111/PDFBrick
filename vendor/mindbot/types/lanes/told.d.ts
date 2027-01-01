@@ -1,11 +1,12 @@
+import type { Act } from '../brain/judge';
 import { Reply } from '../chat';
-/** What you told Ask, kept, and said back in a line you can undo. */
-/** "forget everything", and the yes after it (its own function, compiled only when asked). */
-export declare function wipeTurn(t: string, _Sd: typeof import('../said'), note: (s: string) => void): Promise<Reply | null>;
-/** A question about someone of yours, asked by their name (its own function, compiled only when asked). */
-export declare function namedTurn(t: string, Sd: typeof import('../said'), note: (s: string) => void): Promise<Reply | null>;
-/** Your reminders, and your birthday, said back (its own function, compiled only when asked). */
-export declare function remindersTurn(t: string, V: typeof import('../voice'), T: typeof import('../talk'), note: (s: string) => void): Reply | null;
-export declare function toldAsk(ins: import('../voice').Instruction, T: typeof import('../talk'), V: typeof import('../voice'), Sd: typeof import('../said'), lessons?: {
-    label: string;
-}[], said?: string): Promise<Reply>;
+/** "forget everything": asked first, since it can't be undone; null when the order is about less. Your files and what was learned from them stay: the app's own Forget does that. */
+export declare function wipeAsked(text: string, note: (s: string) => void): Promise<Act | null>;
+/** The yes or no right after that question: then what you told me (facts, notes, dates, names, taught answers) goes, or stays. The question lapses with the message after it, whatever that says. */
+export declare function wipeAnswered(t: string, note: (s: string) => void): Act | null;
+/** Your reminders, said back. */
+export declare function remindersTurn(V: typeof import('../voice'), T: typeof import('../talk'), note: (s: string) => void): Reply;
+/** Your birthday, as you told it or as the wish you set for it says. */
+export declare function birthdayTurn(t: string, V: typeof import('../voice'), T: typeof import('../talk'), note: (s: string) => void): Reply | null;
+/** What the person set, or asked to see of what is kept: the reply says itself which of the two was done. */
+export declare function toldAsk(ins: import('../voice').Instruction, T: typeof import('../talk'), V: typeof import('../voice'), Sd: typeof import('../said'), said?: string): Promise<Reply>;

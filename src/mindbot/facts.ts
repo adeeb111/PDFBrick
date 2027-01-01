@@ -6,7 +6,7 @@ import type { Doc } from '../agent/find';
 import type { Entry } from '../search/store';
 
 /** What the saved facts were made by: a new MindBot that makes them another way changes this, and they are made again. */
-export const FACTS_V = 'mb3';
+export const FACTS_V = 'mb4';
 
 type Given = Parameters<typeof import('mindbot/folder').savedFacts>[0];
 /** How long one file may take: past it the file is left without facts, and docs() gives it whole if an answer needs it. */

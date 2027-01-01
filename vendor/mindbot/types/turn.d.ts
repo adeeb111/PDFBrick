@@ -1,3 +1,4 @@
+import { orderIn, type Order } from './imperative';
 export type TurnKind = 'talk' | 'sum' | 'tell' | 'ask' | 'command' | 'teach' | 'request' | 'problem' | 'reply';
 /** What a question asks for: a sender, an amount, a date, a count, a place, a reason, a way, yes or no, or plain text */
 export type Asks = 'who' | 'amount' | 'date' | 'count' | 'where' | 'why' | 'how' | 'yesno' | 'which' | 'text';
@@ -26,6 +27,8 @@ export interface Turn {
     /** the language, when plainly not English ('es', 'fr', ..., or a script: 'bn', 'ar', ...); null for English */
     lang: string | null;
     frame: TurnFrame;
+    /** what it orders done with what is kept (forget, take away, remind), or null: the one reading of it, for every store and lane */
+    order: Order | null;
     /** the question before, when this one follows on from it ("why?", "and the deposit?") */
     follows?: string;
     level: Level;
@@ -54,6 +57,10 @@ export declare function askedToDo(text: string): boolean;
 /** The reading of an order by its form (imperative.ts, with the dictionary and the app's doing words), given before
  *  a turn is read: order-ready.ts. The turn reader loads none of them itself, to stay small. */
 export declare function ordersByForm(f: (text: string) => boolean): void;
+export declare function remindsFirst(f: Parameters<typeof orderIn>[1]): void;
+export declare function sentencesBy(f: Parameters<typeof orderIn>[2]): void;
+/** The order in this text: the turn's own, or read the same way. */
+export declare const orderOf: (text: string) => Order | null;
 /** A sum said as a story: two numbers or more and what's left, each one's share, the whole, or a part of one ("I had
  *  1200, spent 345 on groceries, whats left", "split an 84 dollar dinner three ways", "a twenty percent tip on 65",
  *  "divide 1000 by 8") */
@@ -94,4 +101,6 @@ export declare function turnNow(text?: string): Turn;
 export declare function doingTurn(t: Turn): void;
 export declare function mayKeep(text?: string): boolean;
 export declare function endTurn(): void;
+/** A message longer than this is read only this far: a turn's cost stays bounded whatever is pasted in (some patterns cost the square of the text's length). */
+export declare const MAX_TEXT = 4000;
 export {};

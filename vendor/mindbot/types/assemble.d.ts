@@ -37,7 +37,8 @@ export declare function evidenceOf(r: Reply): Evidence[];
 /** words that make a question about files */
 export declare const FILE_WORDS: RegExp;
 export declare function negated(s: string): boolean;
-export declare function settle(r0: Reply): Reply;
+export declare function settle(r: Reply): Reply;
+export declare function asGuess(text: string, r: Reply): Reply;
 /** "Is the Zebra code red?" answered with the one line that says red: the files are asked what it is, and when another
  *  file gives it another value, the files disagree. The answer is the same whichever value the question names, never
  *  the one the question suggested (chat.ts respond). */
@@ -47,5 +48,7 @@ export declare function yesNoAcross(text: string, r: Reply, given: {
 }, ask: (q: string) => Promise<Reply>): Promise<Reply>;
 /** The reply that may be said, judged by every rule (chat.ts respond: every reply goes through here) */
 export declare function assemble(text: string, given: Reply): Promise<Reply>;
+/** How any reply may be said: its private details masked, its state in words, its order marks taken out. */
+export declare const sayable: (text: string, r: Reply) => Promise<Reply>;
 /** A reply made after the rules (the evidence path, src/evidence/): its private details masked and its order marks taken out. */
 export declare const masked: (text: string, r: Reply) => Promise<Reply>;

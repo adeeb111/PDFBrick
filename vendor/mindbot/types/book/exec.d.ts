@@ -11,7 +11,7 @@ type Note = (s: string) => void;
 export declare function missingOf(book: Book, recs: number[], S: {
     from: number;
     to: number;
-} | null | undefined, usage?: boolean, leftOut?: (i: number) => boolean): RecT[];
+} | null | undefined, usage?: boolean, leftOut?: (i: number) => boolean, /** of every company, when the set is */ all?: boolean): RecT[];
 /** The query, carried out over the book's events; undefined when the book doesn't settle it. */
 export declare function run(Q: Query, book: Book, note: Note, now?: Date, _sel?: {
     one?: boolean;

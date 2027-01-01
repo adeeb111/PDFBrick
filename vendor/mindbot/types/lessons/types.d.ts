@@ -163,11 +163,15 @@ export interface Answer {
     files?: string[];
     /** how it stands beside what another reader makes of the same telling (brain/judge.ts). "worked": it follows from a rule; "hedged": only
      *  probably, possibly, or on a condition; "open": what was told speaks of it and decides neither (two that disagree, what someone
-     *  believes). Absent: said back as told, or nothing was found */
-    as?: 'worked' | 'hedged' | 'open';
+     *  believes); "told": it is so, said back as told; "unknown": the thing is known, and nothing taught answers this. Absent: no yes or no was asked */
+    as?: 'told' | 'worked' | 'hedged' | 'open' | 'unknown';
     /** the sentences it rests on, as they were told */
     rests?: string[];
 }
+/** Whether an answer says how it is, and does not only say that it can't be told. */
+export declare const settled: (a: Answer | null | undefined) => a is Answer & {
+    as?: 'told' | 'worked' | 'hedged';
+};
 export interface Study {
     asked: string[];
     accepted: string[];

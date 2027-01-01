@@ -6,9 +6,11 @@ export type Both = {
     value?: string;
     sure?: number;
     from: string;
-    how: 'exact' | 'read' | 'quoted' | 'not told';
+    how: 'exact' | 'read' | 'quoted' | 'not told'; /** a yes or a no off a line that is only near in words: no proof, so whoever works it out is asked first, and it is said with doubt */
+    doubt?: true;
 };
 export declare const plain: (s: string) => string;
+export declare const DOUBT = "I may be wrong here, so correct me if I am:";
 export declare const UNSURE = "I don't know for sure.";
 /** What a reading says, worked out; none when its parts don't go together. */
 export declare function said(r: Reading, told: readonly string[]): {

@@ -60,6 +60,8 @@ export declare class AppDoorMcpConsumer {
      * Progressive compact search via appdoor_search_tools.
      */
     searchTools(query: any): Promise<any>;
+    _nativeJobs(): Promise<boolean>;
+    _nativeJob(action: any, jobId: any): Promise<any>;
     getJobStatus(jobId: any): Promise<any>;
     cancelJob(jobId: any): Promise<any>;
     /**

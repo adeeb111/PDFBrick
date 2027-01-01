@@ -2,6 +2,8 @@ import type { Machine } from './os/env';
 import type { Pressure } from './os/pressure';
 export interface Fit {
     light: boolean;
+    /** light because the machine is small, with memory to spare now: what a question needs may be made ready in small idle steps */
+    later?: true;
     /** why, in plain words (for the app's log and MindBot.fit()) */
     why: string;
 }

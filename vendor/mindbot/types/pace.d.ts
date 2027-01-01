@@ -14,9 +14,7 @@ export declare const doingNow: () => string;
  *  big case is then several short tasks, and the window paints and takes input between them. Called
  *  between the steps of a turn; costs nothing when the step before was short. */
 export declare function breathe(most?: number): Promise<void>;
-/** How many times slower this machine is right now than the one the times were set on, 1 at least and 4 at most: a fixed piece of work,
- *  timed a few times, the quickest counted. It takes a few milliseconds, so it is measured each time it is asked: a machine may be busy. */
-export declare const slowness: (time?: () => number) => number;
+export declare function slowness(time?: () => number): number;
 /** For background work no one waits on (reading files ahead): a step to await between small pieces of work, that
  *  rests so the work uses at most `share` of one core on average, as indexing does (restraint.ts maxDutyCycle). After
  *  `sliceMs` of work it rests worked × (1 − share) / share; `stop()` true ends the rest at once (a turn is waiting). */

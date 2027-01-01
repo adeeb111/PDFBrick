@@ -16,7 +16,8 @@ export type Plan =
  | {
     say: 'unknown';
     s: string;
-    rel: string;
+    rel: string; /** somebody, not something */
+    who?: boolean;
 }
 /** a chain from one to another ("John is above David, through Sarah") */
  | {

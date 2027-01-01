@@ -39,6 +39,8 @@ export declare const p01: (x: number) => number, odds: (p: number) => number;
 export declare const best: (es: readonly Evidence[], most: number) => Evidence[];
 export declare const iso: (d: Date) => string;
 export declare const NEGATED: RegExp, figures: (s: string) => string;
+/** Whether the words say it is not so: "not $500"; what stands after the value is about something else ("$1,100: lease.txt, no date on it"). */
+export declare const denies: (s: string) => boolean;
 /** The one value a fact's words hold; none when they hold several, or are about something else than an amount. */
 export declare function valueOf(f: Told): Value | undefined;
 /** What a count is of, when the units don't know it ("atomic mass unit", "Swiss francs"): each word in its plain form. */
@@ -55,5 +57,9 @@ export declare function sameValue(a: Told, b: Told): boolean;
 export declare function polar(f: Fact, find: Find): 'yes' | 'no' | null;
 export declare const ofKind: (value: string, want: Want) => boolean;
 /** What the evidence of one step comes to. */
+export declare function nearest(find: {
+    is: string;
+    all?: Find['all'];
+}, es: readonly Evidence[]): Evidence[];
 export declare function decide(find: Find, evidence: readonly Evidence[], now: Date, of?: Thing | null): Choice;
 export {};

@@ -1,7 +1,7 @@
 import { type Val, type Order } from './values';
 import { type Role } from '../domains/book-words';
 /** The version of this reader: a page the book kept from another version is read again (build.ts recOf). */
-export declare const READER = "r6";
+export declare const READER = "r8";
 export interface Obs {
     role: Role | 'unknown'; /** how much of its label named the role: its head noun 2, the words around it 1 */
     sure: number;
@@ -67,6 +67,8 @@ export declare function labelRole(label: string, v: Val): {
     sure: number;
 };
 export declare const roleOf: (label: string, v: Val) => "unknown" | Role;
+/** Whether a line says that the figure at this place in it is money: by the words before it, or as a cell of a row of its own. */
+export declare const saysMoney: (line: string, at: number, end: number) => boolean;
 /** A document's text, read. `year` is its own year where a date prints none (the first full date in it). */
 export declare function readDoc(lines: {
     text: string;

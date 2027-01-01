@@ -95,6 +95,7 @@ export declare class AppDoorMcpProvider {
                 appdoor_code: any;
                 correlation_id: string;
                 retry_after_ms?: undefined;
+                nothing_done?: undefined;
             };
         };
     }>;
@@ -147,6 +148,7 @@ export declare class AppDoorMcpProvider {
                 appdoor_code: any;
                 correlation_id: string;
                 retry_after_ms?: undefined;
+                nothing_done?: undefined;
             };
         };
     }>;
@@ -204,7 +206,7 @@ export declare class AppDoorMcpProvider {
             isError: boolean;
         };
     };
-    _rpcError(id: any, rpcCode: any, appdoorCode: any, message: any, retryAfterMs?: undefined): {
+    _rpcError(id: any, rpcCode: any, appdoorCode: any, message: any, retryAfterMs?: undefined, nothingDone?: undefined): {
         jsonrpc: string;
         id: any;
         error: {
@@ -214,6 +216,7 @@ export declare class AppDoorMcpProvider {
                 appdoor_code: any;
                 correlation_id: string;
                 retry_after_ms?: undefined;
+                nothing_done?: undefined;
             };
         };
     };

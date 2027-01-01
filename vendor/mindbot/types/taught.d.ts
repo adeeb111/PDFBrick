@@ -29,13 +29,13 @@ export declare const TAUGHT_LONG = "That answer is too long for me to keep whole
 export declare const selfQuestion: (text: string, attached: number) => boolean;
 /** Whether two wordings keep the same roles: the words both have, in the same order, and the same operators ("does
  *  John manage Sarah" is not "does Sarah manage John", "2 + 3" is not "2 * 3"). For a question asked in other words
- *  (recall.ts), where the wording may differ but who does what to whom may not. */
+ *  (taughtLike), where the wording may differ but who does what to whom may not. */
 export declare const sameRoles: (a: string, b: string) => boolean;
 /** The same question, worded nearly the same: at least 80% of the words in common, and the same negation (with what it
  *  is a no of), the same numbers and names, the same words in the same order, and no word of a state that the other
  *  lacks ("is John allowed" is not "is John not allowed", "does sam manage omar" is not "does omar manage sam", "when
  *  the red light is on" is not "...is off"). */
-export declare function sameQuestion(a: string, b: string): boolean;
+export declare function sameQuestion(typedA: string, typedB: string): boolean;
 /** "When I ask that, say PDFBrick" (that: the question before), "if I ask "who made this", say Adeeb". */
 export declare function answerTeaching(text: string, prev?: string): {
     q: string;
@@ -56,6 +56,8 @@ export declare function bareCode(a: string): boolean;
 export declare function keepAnswer(q: string, a: string): boolean;
 export declare function forgetAnswer(q: string): void;
 export declare const taughtFor: (text: string) => Taught | null;
+/** The same, asked in other words: every word that matters in the taught question is in this one, with at most two more, neither of them a name, a number, a no or a state. */
+export declare function taughtLike(text: string): Taught | null;
 /** "say PDFBrick", "tell me about this app": an answer that is the app itself, said from its own description. */
 export declare const namesApp: (a: string) => boolean;
 export declare function againUnanswered(text: string): boolean;

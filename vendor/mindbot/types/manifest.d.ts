@@ -9,8 +9,9 @@ export interface Stamp {
     lessons: string | null;
     said: string;
     told: string;
+    mind: string;
 }
-export declare function stamp(): Promise<Stamp>;
+export declare const stamp: () => Promise<Stamp>;
 /** Which stores changed between two stamps */
 export declare function changedSince(was: Stamp): Promise<{
     said: boolean;
@@ -19,7 +20,7 @@ export declare function changedSince(was: Stamp): Promise<{
     told: boolean;
 }>;
 export declare const sign: (v: string | null) => string;
-/** A fingerprint of everything told and taught (the paged store's index, lessons, named things): any change, another
+/** A fingerprint of everything told and taught (the paged store's index, lessons, named things, standing rules): any change, another
  *  fingerprint (reuse.ts keys answers with it) */
 export declare function toldSign(): string;
 /** A fingerprint of a set of files by their content (path, then lifecycle.ts docVersion: every part's text, checked

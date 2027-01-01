@@ -25,8 +25,6 @@ export declare const factsFor: (rows: {
 }[], d: Doc) => Facts;
 /** "Invoice · Acme Supplies Ltd · $3,100.00 · 4 Mar 2026" */
 export declare function factLine(f: Facts, /** the file, to add its bill's stage when the connections show one ("Paid · receipt-12.pdf") */ path?: string): string;
-/** The clock asked for, as the whole message: 0 for now, 1 for tomorrow, -1 for yesterday; null when it is not. */
-export declare function clockAsked(text: string): number | null;
 /** A question about Ask itself: how it works, whether it is online or an AI ("how does Ask <the app's name> work"). */
 export declare const aboutMe: (q: string) => boolean;
 export declare const SUMS: RegExp;
