@@ -21,6 +21,7 @@ import { chooseFiles, readFiles, toast } from '../src/app/dom';
 import { muteAsk } from '../src/ai/switch';
 import { home } from './home';
 import { giveByItself } from './keep';
+import { doesWork } from './ask';
 import { ACCEPT, PHOTOS, opens } from './files';
 import { WORDS } from './words';
 import { BUNDLED, FALLBACK } from '../src/text/fonts';
@@ -47,6 +48,7 @@ mountMobile({ home, kinds: ['doc', 'xls', 'ppt', 'pdf'] });
 wireKeys();
 watchMenus();
 giveByItself();
+if (parent !== self) doesWork();
 /* a cell is mostly a number: keys drawn by the program this page stands in come up as a number pad */
 document.addEventListener('focusin', e => { const f = e.target as HTMLElement; if (f.matches?.('.phs .finput')) f.dataset.keys = 'num'; }, true);
 /* a touch chooses a cell; a second one on it brings the keys, and with the keys up they stay for the next cell */

@@ -4,6 +4,10 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
 ## 1.5.0 (in work)
 
+### New
+- Raspberry Pi: the program PDFBrick's page stands in can ask for a PDF of a Word, Excel, PowerPoint or CSV file, without
+  anything being opened. It hears what the PDF leaves out, or why there is none
+
 ### Changed
 - A PDF opened with its password keeps that password, and its author's limits, when it is saved. One opened with a
   certificate stays locked for the same people. Remove password takes either off. A project no longer takes in such a file,
