@@ -1,0 +1,1 @@
+export{a as readNumber}from"./amount-BncQMCjC.js";

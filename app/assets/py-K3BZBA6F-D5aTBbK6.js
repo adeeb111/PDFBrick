@@ -1,0 +1,1 @@
+var e={pyramid:[`v`,[],[],[]]};export{e as default};

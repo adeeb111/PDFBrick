@@ -1,0 +1,1 @@
+export{t as installed,n as ownFetch}from"./app-fonts-CurfO8ZM.js";

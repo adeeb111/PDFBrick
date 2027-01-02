@@ -1,0 +1,1 @@
+import{c as e}from"./say-CbJ35vTv.js";import"./i18n-DlPHwgkj.js";import{r as t}from"./rights-BMq0wGvj.js";async function n(n){n.docId&&!t(n.docId,`edit`)?(n.goto(`home`),n.toast(e(`Select text on the page to highlight it or add a note.`))):(n.goto(`draw`),n.toast(e(`Pen, highlighter, notes and stamps are in Draw.`)))}export{n as run};

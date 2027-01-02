@@ -1,0 +1,1 @@
+import{i as e}from"./es-C_-GTKWg.js";var t=0,n=null;function r(r){if(n?.bytes===r)return n.doc;let i=e.load(r,{ignoreEncryption:!0,updateMetadata:!1});return t&&(n={bytes:r,doc:i}),i}function i(){t++}function a(){--t<=0&&(t=0,n=null)}export{a as n,r,i as t};

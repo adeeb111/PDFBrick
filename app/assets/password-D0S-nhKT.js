@@ -1,0 +1,1 @@
+var e=e=>e.normalize(`NFKC`);function t(e){return[...new Set([e,e.normalize(`NFKC`),e.normalize(`NFC`),e.normalize(`NFD`)])]}async function n(e,n){let r;for(let i of t(e))try{return await n(i)}catch(e){r??=e}throw r}export{n,e as t};

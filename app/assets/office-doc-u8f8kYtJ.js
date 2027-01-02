@@ -1,0 +1,1 @@
+export{r as compoundNames,a as rootStreams}from"./office-doc-CfudtwoA.js";

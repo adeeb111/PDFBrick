@@ -1,0 +1,1 @@
+var e={umpire:[`v`,[1876,7692],[],[`arbitrator`]],umbrella:[`a`,[],[],[]],umbilical:[`a`,[],[],[]]};export{e as default};

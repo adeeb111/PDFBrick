@@ -1,0 +1,1 @@
+export{t as TEMPLATES}from"./template-list-BVBRAa2T.js";

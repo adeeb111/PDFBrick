@@ -1,0 +1,1 @@
+export{t as notesText,n as setNotesText}from"./speaker-notes-ti2R0Wlz.js";

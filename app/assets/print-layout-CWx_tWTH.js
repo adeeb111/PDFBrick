@@ -1,0 +1,1 @@
+export{t as LABELS,n as MARGIN,r as ONE_SIDED,i as PAPERS,a as PHOTOS,o as POSTER_MAX,s as TEXT_ROOM,c as areaFromDrag,l as areaOn,u as chosenPages,d as duplexFor,f as fitToPrinter,p as layoutSheets,m as marginOn,h as paperSize,g as paperUse,_ as perLabelSheet,v as textOver}from"./print-layout-BC-bfJ5W.js";

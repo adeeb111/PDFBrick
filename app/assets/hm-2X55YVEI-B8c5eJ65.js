@@ -1,0 +1,1 @@
+var e={hmong:[`a`,[],[],[]]};export{e as default};

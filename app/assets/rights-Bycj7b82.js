@@ -1,0 +1,1 @@
+export{t as FULL,n as forgetRights,r as may,i as needOf,a as raise,o as refused,s as rightsFromP,c as rightsOf,l as setRights}from"./rights-BMq0wGvj.js";

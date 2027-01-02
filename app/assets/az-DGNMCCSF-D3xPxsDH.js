@@ -1,0 +1,1 @@
+var e={azure:[`va`,[2016],[],[`sapphire`]]};export{e as default};

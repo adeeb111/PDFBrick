@@ -1,0 +1,1 @@
+function e(e,t){let n=typeof e.title==`string`?e.title.length:0,r=e=>typeof e==`string`?e.length:0;for(let i of Array.isArray(e.boxes)?e.boxes:[])if(n+=8+r(i?.id)+r(i?.label)+r(i?.group),n>t)return n;for(let i of Array.isArray(e.links)?e.links:[])if(n+=8+r(i?.id)+r(i?.from)+r(i?.to)+r(i?.label),n>t)return n;return n}export{e as t};

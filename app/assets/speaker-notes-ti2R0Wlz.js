@@ -1,0 +1,2 @@
+import{o as e}from"./base-BAmeiA1P.js";function t(e){return e.notes.map(e=>e.text).join(`
+`)}function n(t,n){if(!n.trim()){t.notes=[];return}let r=t.notes[0];t.notes=[r?{...r,text:n}:{id:e(`DN:`),text:n,x:10,y:10}]}export{n,t};

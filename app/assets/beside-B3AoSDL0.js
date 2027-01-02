@@ -1,0 +1,2 @@
+async function e(e,t,n,r){let i=async t=>{let n=await e.pdfReader().read(t);return new Map(n.pages.map(e=>[e.page-1,[...e.form??[],``,...e.comments??[]].join(`
+`)]))},a=await i(t),o=await i(n);return r.filter(e=>(a.get(e.a)??``)!==(o.get(e.b)??``)).map(e=>e.a+1)}export{e as commentsDiffer};

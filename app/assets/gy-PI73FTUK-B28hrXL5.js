@@ -1,0 +1,1 @@
+var e={gypsy:[``,[2284],[],[`bohemian`,`roma`]],gym:[``,[4161],[],[`gymnasium`]],gymnasium:[``,[4161],[],[`gym`]]};export{e as default};

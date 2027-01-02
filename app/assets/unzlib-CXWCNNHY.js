@@ -1,0 +1,1 @@
+import{n as e}from"./browser-Dw5sYlUv.js";function t(t,n){let r=[],i=0,a=new e(e=>{let t=e.subarray(0,n-i);t.length&&(r.push(t.slice()),i+=t.length)});for(let e=0;e<t.length&&i<n;e+=16384)a.push(t.subarray(e,e+16384),e+16384>=t.length);let o=new Uint8Array(i),s=0;for(let e of r)o.set(e,s),s+=e.length;return o}export{t};

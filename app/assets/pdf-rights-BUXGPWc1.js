@@ -1,0 +1,1 @@
+export{t as pdfRights,n as refusedOf}from"./pdf-rights--OjrBG3T.js";

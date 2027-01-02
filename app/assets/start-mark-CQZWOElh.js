@@ -1,0 +1,1 @@
+import{c as e}from"./say-CbJ35vTv.js";import"./i18n-DlPHwgkj.js";import{i as t,r as n,t as r}from"./shop-CGjEyHiU.js";function i(){let i=document.querySelector(`.stright [data-counter]`),a=i?.querySelector(`small`);i&&(i.hidden=!n()),a&&(a.textContent=r()?e(`Open, {n} waiting`,{n:t()}):``)}export{i as mark};

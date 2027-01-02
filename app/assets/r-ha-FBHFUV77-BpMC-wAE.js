@@ -1,0 +1,1 @@
+var e={Hair_configuration:[`curl|Hair_configuration|8|s=Hair|27404`],Halt:[],Have_associated:[]};export{e as default};

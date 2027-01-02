@@ -1,0 +1,1 @@
+var e=/[­​-‍⁠﻿]/g,t=t=>t.normalize(`NFKC`).replace(e,``);export{t};

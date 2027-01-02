@@ -1,0 +1,1 @@
+export{n as pptWords}from"./ppt-records-Bf3D0WMX.js";

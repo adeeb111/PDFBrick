@@ -1,0 +1,1 @@
+var e=e=>/^bold/i.test(e)||parseInt(e)>=600;export{e as t};

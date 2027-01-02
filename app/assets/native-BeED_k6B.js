@@ -1,0 +1,1 @@
+export{t as askPrinter,n as cancelJob,r as fitPaper,i as jobs,a as noPrinter,o as printPdf,s as printers,c as queueWord}from"./native-BR_OMD3u.js";

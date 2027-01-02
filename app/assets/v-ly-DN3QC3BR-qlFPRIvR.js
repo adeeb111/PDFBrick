@@ -1,0 +1,1 @@
+var e={lynch:[`lynch|Killing|12|s=Killer,by=Killer,o=Victim|99999`]};export{e as default};

@@ -1,0 +1,1 @@
+var e={ftp:[`v`,[],[],[]]};export{e as default};

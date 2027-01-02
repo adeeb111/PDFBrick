@@ -1,0 +1,1 @@
+var e={izmir:[``,[4492],[],[`smyrna`]]};export{e as default};

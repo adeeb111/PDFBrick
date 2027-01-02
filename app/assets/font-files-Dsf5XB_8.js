@@ -1,0 +1,1 @@
+var e={own:async()=>null,installed:async()=>null},t=t=>{e.own=t};export{t as n,e as t};

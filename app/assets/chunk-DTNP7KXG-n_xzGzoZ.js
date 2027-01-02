@@ -1,0 +1,1 @@
+var e=e=>Object.isExtensible(e)?Object.setPrototypeOf(e,null):Object.freeze(Object.assign(Object.create(null),e)),t=new Set,n=e=>(t.add(e),()=>{t.delete(e)});export{e as n,n as t};

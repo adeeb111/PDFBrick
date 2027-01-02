@@ -1,0 +1,1 @@
+export{t as collect,n as openSuggestions,r as registerSuggestions,i as updateDot}from"./suggest-B7Gj8_I7.js";

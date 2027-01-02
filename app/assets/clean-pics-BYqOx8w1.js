@@ -1,0 +1,1 @@
+export{i as uprightPage}from"./clean-pics-B_Mt2bhF.js";

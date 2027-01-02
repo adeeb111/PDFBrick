@@ -1,0 +1,1 @@
+var e={Knot_creation_scenario:[`braid|Knot_creation_scenario|5|s=Rope,into=Knot|20685`,`knot|Knot_creation_scenario|37|s=Agent,around=Locus,at=Locus,round=Locus,o=Rope|29064`]};export{e as default};

@@ -1,0 +1,1 @@
+export{n as compoundNames,r as rootStreams}from"./office-doc-Dy9nQdct.js";

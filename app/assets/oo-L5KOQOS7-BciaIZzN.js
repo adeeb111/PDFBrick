@@ -1,0 +1,1 @@
+var e={ooh:[`v`,[],[],[]],ooze:[`v`,[4088],[],[`goo`,`muck`,`slime`,`sludge`]]};export{e as default};

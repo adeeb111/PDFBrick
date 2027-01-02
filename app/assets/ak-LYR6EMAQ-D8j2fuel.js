@@ -1,0 +1,1 @@
+var e={akin:[`a`,[101,102],[],[]]};export{e as default};

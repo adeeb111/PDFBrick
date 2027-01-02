@@ -1,0 +1,1 @@
+import{a as e,c as t,d as n,f as r,i,l as a,n as o,o as s,r as c,s as l,t as u,u as d}from"./say-CbJ35vTv.js";import{n as f,r as p,t as m}from"./i18n-DlPHwgkj.js";export{u as LANGS,o as RTL,c as currentLang,i as dateTime,e as inWords,s as locale,m as pickLang,l as plain,f as setLang,t,a as timeOfDay,d as tn,n as useTable,p as wordsIn,r as wordsOf};

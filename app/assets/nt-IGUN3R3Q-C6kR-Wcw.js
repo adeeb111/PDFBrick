@@ -1,0 +1,1 @@
+var e={nth:[`a`,[],[],[]]};export{e as default};

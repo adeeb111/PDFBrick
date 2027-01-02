@@ -1,0 +1,1 @@
+var e={Hearsay:[],Heralding:[]};export{e as default};

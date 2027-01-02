@@ -1,0 +1,1 @@
+import{n as e}from"./system-BDSOPWtj.js";var t=/\\\\\?\\(UNC\\)?/gi,n=e=>e.replace(t,(e,t)=>t?`\\\\`:``),r=new Map;function i(e,t){e===t?r.delete(e):r.set(e,t)}var a=t=>e()?r.get(t)??t:n(t.replace(/\//g,`\\`)).replace(/\\/g,`/`).toLowerCase(),o=t=>e()?t:t.toLowerCase();export{i,a as n,n as r,o as t};

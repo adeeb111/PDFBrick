@@ -1,0 +1,1 @@
+export{m as showInstall}from"./shell-Cs5PyDR_.js";

@@ -1,0 +1,1 @@
+var e={aortic:[`a`,[],[`aorta`],[`aorta`]],aorta:[``,[],[`aortic`],[`aortic`]]};export{e as default};

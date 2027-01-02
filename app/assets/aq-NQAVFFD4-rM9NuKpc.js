@@ -1,0 +1,1 @@
+var e={aquatic:[`a`,[],[],[]],aqueous:[`a`,[169],[],[`sedimentary`]],aqua:[``,[1874],[],[`aquamarine`,`turquoise`]],aquamarine:[``,[1874],[],[`aqua`,`turquoise`]]};export{e as default};

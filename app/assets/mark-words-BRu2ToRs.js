@@ -1,0 +1,1 @@
+import"./patterns-BlTbcYFN.js";export{n as placesOf}from"./mark-words-Dz7hL1wo.js";

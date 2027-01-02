@@ -1,0 +1,1 @@
+var e=()=>!!globalThis.__PDFBRICK_LINUX__;function t(){let e=globalThis.__PDFBRICK_LINUX__;return e&&typeof e==`object`?e:{}}export{e as n,t};

@@ -1,0 +1,1 @@
+export{t as apply,n as forget,r as isReading,i as lastPage,a as readDoc,o as readOnly,s as reads,c as rememberPage,l as setTint,u as startReading,d as stopReading,f as tint,p as toggleFullscreen}from"./reader-CDCVA0B_.js";

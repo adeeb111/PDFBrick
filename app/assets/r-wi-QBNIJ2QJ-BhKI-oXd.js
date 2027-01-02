@@ -1,0 +1,1 @@
+var e={Win_prize:[],Withdraw_from_participation:[]};export{e as default};

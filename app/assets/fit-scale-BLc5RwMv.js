@@ -1,0 +1,1 @@
+function e(e,t,n){let r=e*t*n*n,i=n<1?16e6:64e6;return r>i?Math.sqrt(i/e)/Math.sqrt(t):n}export{e as t};

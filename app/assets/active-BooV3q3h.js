@@ -1,0 +1,1 @@
+var e=new Map;async function t(t,n,r){let i=r();e.set(n,{name:t,done:i.catch(()=>void 0)});try{return await i}finally{e.delete(n)}}var n=()=>[...e.values()].map(e=>e.name);async function r(t=2e4){let n=[...e].map(([e,t])=>(e.now=!0,t.done));n.length&&await Promise.race([Promise.all(n),new Promise(e=>setTimeout(e,t))])}export{n,r,t};

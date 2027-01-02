@@ -1,0 +1,1 @@
+function e(e){let t=``;for(let n=0;n<e.length;n+=32768)t+=String.fromCharCode(...e.subarray(n,n+32768));return t}const t=t=>btoa(e(t));export{t as n,e as t};

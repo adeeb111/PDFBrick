@@ -1,0 +1,1 @@
+var e={own:[`va`,[98,7318],[`owner`],[`owner`,`ain`,`possess`]],owe:[`v`,[],[],[]],owned:[`a`,[],[],[]],owing:[`a`,[1319],[],[`outstanding`]],owner:[``,[4948],[`own`,`ownership`],[`own`,`ownership`,`proprietor`]],ownership:[``,[4949],[`owner`],[`owner`,`possession`]]};export{e as default};

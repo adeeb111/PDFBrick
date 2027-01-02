@@ -1,0 +1,1 @@
+export{t as MAX_TEXT,n as MAX_UNITS,r as htmlUnits,i as markupText,a as textUnits,o as whereLabel}from"./extract-CjfSqlvd.js";

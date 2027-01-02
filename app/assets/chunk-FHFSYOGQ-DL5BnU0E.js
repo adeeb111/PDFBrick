@@ -1,0 +1,1 @@
+var e=new Map,t=new Map;function n(n){let r=e.get(n.name)??[];r.includes(n)||r.push(n),e.set(n.name,r);let i=t.get(n.name);i&&n.cap?.(i[0],i[1])}var r=[];function i(e){r.push(e)}export{i as n,n as t};

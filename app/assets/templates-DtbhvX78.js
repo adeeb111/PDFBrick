@@ -1,0 +1,1 @@
+export{t as TEMPLATES,n as blank,r as newBlockId}from"./templates-fkfD4FWK.js";

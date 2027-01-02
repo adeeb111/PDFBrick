@@ -1,0 +1,1 @@
+var e={Others_situation_as_stimulus:[`empathize|Others_situation_as_stimulus|9|s=Experiencer,with=Other|99999`]};export{e as default};

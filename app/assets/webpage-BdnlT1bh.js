@@ -1,0 +1,1 @@
+export{i as readWebPage}from"./webpage-Ywe16OF0.js";

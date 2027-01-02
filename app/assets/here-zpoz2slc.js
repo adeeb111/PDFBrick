@@ -1,0 +1,1 @@
+export{t as chapters,n as docAsk,r as inOwnWords,i as numberOf,a as partOf,o as summarize}from"./here-CbI4nSHp.js";

@@ -1,0 +1,1 @@
+import{u as e}from"./say-CbJ35vTv.js";import{o as t}from"./ops-J9XjH5sG.js";import{a as n}from"./_shared-CskzuJWV.js";import"./i18n-DlPHwgkj.js";async function r(r){let i=n(r),a=await r.pickPdfs(!0);if(!a.length)return;let o=t(a);await r.controller.apply(i,o),r.toast([e(a.length,`Added {n} file at the end.`,`Added {n} files at the end.`),...o.left].join(` `))}export{r as run};

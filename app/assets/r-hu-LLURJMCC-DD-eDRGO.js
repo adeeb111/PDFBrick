@@ -1,0 +1,1 @@
+var e={Hunting:[`hunt|Hunting|40|with=Co-participant,for=Purpose,s=Hunter,o=Food,in=Ground,by=Hunter|21615`]};export{e as default};

@@ -1,0 +1,1 @@
+export{t as PHOTO_LABELS,n as photoHead,r as photoKind,i as webpParts,a as webpSize}from"./photo-kind-dAxqszhJ.js";

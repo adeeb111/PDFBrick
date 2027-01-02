@@ -1,0 +1,1 @@
+var e={type:[`type|Text_creation|53|s=Author,by=Author,for=Beneficiary,in=Place,into=Place,on=Place,o=Text|11016`],typecast:[`typecast|Categorization|9|as=Category,s=Item|99999`]};export{e as default};

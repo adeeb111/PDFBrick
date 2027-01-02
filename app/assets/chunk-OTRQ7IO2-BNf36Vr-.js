@@ -1,0 +1,1 @@
+import{r as e}from"./chunk-I73RNM26-B9oc1hpH.js";var t=0,n=0;e(()=>{t=0,n=0});var r=e=>e.reduce((e,t)=>e+200+t.units.reduce((e,t)=>e+64+t.text.length*2,0),0);function i(e){t+=e,t>n&&(n=t)}function a(){t=0}var o=()=>t;function s(){let e=Math.max(n,t);return n=t,e}export{a,o as i,i as n,r,s as t};

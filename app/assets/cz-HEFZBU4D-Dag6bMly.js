@@ -1,0 +1,1 @@
+var e={czech:[`a`,[],[],[]]};export{e as default};

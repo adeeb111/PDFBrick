@@ -1,0 +1,1 @@
+import"./chunk-I73RNM26-B9oc1hpH.js";var e={short:{say:`Answer in one or two sentences.`,max:400},normal:{say:`Answer in a few sentences at most.`,max:800},long:{say:`Answer fully, in a short paragraph or a list if it helps.`,max:2e3}};export{e as LENGTH};

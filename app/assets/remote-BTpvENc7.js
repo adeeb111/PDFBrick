@@ -1,0 +1,1 @@
+export{t as aboutFront,n as around,r as askFrom,i as remoteFrom}from"./remote-BxhLOQH_.js";

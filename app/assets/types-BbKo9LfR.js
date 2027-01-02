@@ -1,0 +1,1 @@
+var e=[`pdf`,`image`,`word`,`sheet`,`slides`,`text`,`html`,`other`],t=e=>`module`in e,n=class extends Error{brick;byYou;constructor(e,t,n){super(e),this.brick=t,this.byYou=n}};export{n,t as r,e as t};

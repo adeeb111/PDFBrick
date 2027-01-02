@@ -1,0 +1,1 @@
+export{a as sendTo}from"./sendto-C8ipXy8x.js";

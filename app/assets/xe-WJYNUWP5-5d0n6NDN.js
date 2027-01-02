@@ -1,0 +1,1 @@
+var e={xerox:[`v`,[7592],[],[`photocopy`]]};export{e as default};

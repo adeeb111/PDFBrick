@@ -1,0 +1,1 @@
+export{t as ALL_EXTS,n as BY_CONTENT,r as FORMATS,i as MENU_EXTS,a as PHOTO_ACCEPT,o as byContent,s as decodeText,c as formatOf,l as looksLike,u as partName,d as readText,f as routeOf,p as sniff,m as zipDirectory,h as zipKind,g as zipNames}from"./registry-COvm0YT5.js";

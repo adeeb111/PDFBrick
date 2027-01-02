@@ -1,0 +1,1 @@
+export{n as pdfLocked}from"./marks-CcrHRl-C.js";

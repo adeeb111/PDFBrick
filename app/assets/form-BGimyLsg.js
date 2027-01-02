@@ -1,0 +1,1 @@
+export{t as ask,n as askForm,r as askText,i as askUnsaved,a as currentAnswers,o as fromText,s as parsePages,c as setFormTool,l as toText,u as unattendedAnswers}from"./form-Df_b3vrr.js";

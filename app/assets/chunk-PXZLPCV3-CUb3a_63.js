@@ -1,0 +1,1 @@
+function e(e){return e.normalize(`NFC`).replace(/[\p{L}\p{M}]+/gu,e=>/\p{Script=Latin}/u.test(e)?e.replace(/[\u0370-\u04FF]/g,e=>`aeopcyxijshABEKMHOPCTXIJSoaABEZHIKMNOPTYX`[`аеорсухіјѕһАВЕКМНОРСТХІЈЅοαΑΒΕΖΗΙΚΜΝΟΡΤΥΧ`.indexOf(e)]??e):e)}export{e as t};

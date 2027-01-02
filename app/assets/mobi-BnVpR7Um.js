@@ -1,0 +1,1 @@
+export{n as readMobi}from"./mobi-D55Y3-GW.js";

@@ -1,0 +1,1 @@
+export{t as OCR_LANGS,n as langFields,r as langName,i as langOf,a as ownLangs}from"./ocr-langs-BqWUslna.js";

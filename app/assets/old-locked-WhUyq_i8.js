@@ -1,0 +1,1 @@
+var e=class extends Error{constructor(){super(`it is protected with a password: open it in Office and save it without one`)}};export{e as t};

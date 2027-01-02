@@ -1,0 +1,1 @@
+import{t as e}from"./chunk-4G3URY6T-DpTuxco3.js";var t=async t=>await e().books?.isBook(t)??!1,n=async(t,n)=>await e().books?.readBook(t,n)??[],r=async(t,n,r)=>await e().books?.askBooks(t,n,r)??null,i=()=>!!e().books;export{r as askBooks,i as booksHosted,t as isBook,n as readBook};

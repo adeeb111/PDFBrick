@@ -1,0 +1,1 @@
+new TextDecoder(`latin1`);const e=4194304,t=new TextDecoder(`latin1`);function n(n){return n.length<=16777216?t.decode(n):`${t.decode(n.subarray(0,e))}\n${t.decode(n.subarray(n.length-e))}`}const r=/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/,i=e=>r.test(n(e));export{i as pdfLocked};
